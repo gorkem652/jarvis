@@ -135,16 +135,69 @@ export function newsSnapshot(): Promise<{ items: NewsItem[]; scanned: number; so
 }
 
 export interface GetNewsArgs {
+  query?: string;
   categories?: string[];
   exclude_categories?: string[];
   since_hours?: number;
   limit?: number;
 }
 
+const aramaNorm = (s: string) =>
+  s.replace(/[İIıi]/g, 'i').toLocaleLowerCase('tr').replace(/[çğıöşü]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c] ?? c);
+
+/** Google Haberler RSS (anahtarsız, ücretsiz): belirli bir kişi/konu arandığında taze başlıklar getirir */
+async function googleHaberAra(sorgu: string, limit: number): Promise<NewsItem[]> {
+  try {
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(sorgu)}&hl=tr&gl=TR&ceid=TR:tr`;
+    const feed = await parser.parseURL(url);
+    return (feed.items ?? []).slice(0, limit).map((it: any, idx: number) => {
+      const ham = stripHtml(it.title || '');
+      const parca = ham.lastIndexOf(' - ');
+      const title = parca > 10 ? ham.slice(0, parca).trim() : ham;
+      const source = parca > 10 ? ham.slice(parca + 3).trim() : 'Google Haberler';
+      return {
+        id: `gn${idx + 1}`,
+        title,
+        summary: stripHtml(it.contentSnippet || it.content || '').slice(0, 300),
+        category: 'gundem',
+        source,
+        published_at: new Date(it.isoDate || it.pubDate || Date.now()).toISOString(),
+        url: (it.link || '').trim(),
+        image_url: null,
+      };
+    }).filter(x => x.title);
+  } catch {
+    return [];
+  }
+}
+
 export async function getNews(args: GetNewsArgs = {}) {
+  const sorgu = typeof args.query === 'string' ? args.query.trim() : '';
+  const limit = Math.min(args.limit ?? (sorgu ? 15 : 30), 50);
+
+  if (sorgu) {
+    const [{ items, scanned }, gn] = await Promise.all([fetchAll(), googleHaberAra(sorgu, limit)]);
+    const kelimeler = aramaNorm(sorgu).split(/\s+/).filter(w => w.length >= 2);
+    const yerelEslesen = items.filter(it => {
+      const metin = aramaNorm(`${it.title} ${it.summary}`);
+      return kelimeler.every(k => metin.includes(k));
+    });
+    const birlesik = [...yerelEslesen, ...gn].sort((a, b) => b.published_at.localeCompare(a.published_at));
+    const out: (NewsItem & { other_sources: string[] })[] = [];
+    for (const it of birlesik) {
+      const dup = out.find(o => similar(o.title, it.title));
+      if (dup) {
+        if (dup.source !== it.source && !dup.other_sources.includes(it.source)) dup.other_sources.push(it.source);
+        continue;
+      }
+      out.push({ ...it, other_sources: [] });
+      if (out.length >= limit) break;
+    }
+    return { fetched_at: new Date().toISOString(), query: sorgu, sources_scanned: scanned + (gn.length ? 1 : 0), items: out };
+  }
+
   const { items, scanned } = await fetchAll();
   const since = Date.now() - (args.since_hours ?? 18) * 3600_000;
-  const limit = Math.min(args.limit ?? 30, 50);
   const filtered = items.filter(it => {
     if (new Date(it.published_at).getTime() < since) return false;
     if (args.categories?.length && !args.categories.includes(it.category)) return false;

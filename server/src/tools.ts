@@ -21,10 +21,11 @@ export const TOOLS = [
     function: {
       name: 'get_news',
       description:
-        "Türkiye ve dünya gündeminden güncel haberleri birden fazla kaynaktan getirir. Gündem, haber veya 'bugün ne oldu' sorularında mutlaka kullanılır.",
+        "Türkiye ve dünya gündeminden güncel haberleri ve belirli bir kişi/konu hakkındaki son haberleri getirir. Gündem, haber, 'bugün ne oldu' veya 'X hakkında son haberler' sorularında mutlaka kullanılır.",
       parameters: {
         type: 'object',
         properties: {
+          query: { type: 'string', description: 'Belirli bir kişi, şirket veya konu hakkında haber aranıyorsa arama kelimesi (ör. "Elon Musk", "yapay zeka", "Galatasaray"). Genel gündem için boş bırak.' },
           categories: {
             type: 'array',
             items: { type: 'string', enum: ['gundem', 'ekonomi', 'teknoloji', 'spor', 'dunya', 'bilim', 'kultur-sanat', 'saglik'] },

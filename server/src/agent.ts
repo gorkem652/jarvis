@@ -395,9 +395,8 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   const denenenModeller = new Set<string>([model]);
   let yogunTekrar = 0;
 
-  // Komut yoksa haber aracı hiç sunulmaz: Jarvis kendiliğinden gündem anlatamaz. Diğer araçlar her zaman açık.
-  // Her aracın çıktısı toolText'e eklenir; verifyVisual sayı/grafik/harita/alıntı görsellerini bu gerçek veriyle doğrular.
-  const tools = isBrief ? TOOLS : TOOLS.filter(t => t.function.name !== 'get_news');
+  // Tüm araçlar her zaman açık (haber/gündem sorularında get_news doğal olarak çağrılabilir; brifing komutunda ilk tur zorunlu).
+  const tools = TOOLS;
   let forceNews = isBrief;
   let noTools = false;
   let retriedJson = false;
