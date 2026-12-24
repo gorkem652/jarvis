@@ -76,7 +76,7 @@ export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   VISION_MODEL = m.vision || (v.vision && v.vision !== v.chat ? v.vision : CHAT_MODEL);
   PHOTO_MODEL = s.id === 'abacus' ? m.vision || CHAT_MODEL : VISION_MODEL;
   STT_MODEL = s.stt ? m.stt || v.stt || '' : '';
-  TTS_MODEL = s.tts === 'speech' ? m.tts || v.tts || '' : '';
+  TTS_MODEL = s.tts === 'speech' || s.tts === 'gemini-tts' ? m.tts || v.tts || '' : '';
   IMAGE_MODEL = s.gorselUretim ? process.env.IMAGE_MODEL ?? s.gorselUretim : '';
   MOCK = process.env.MOCK === '1' || (!API_KEY && !s.anahtarsiz) || !BASE_URL || !CHAT_MODEL;
   KAYNAK = MOCK ? (kaynak === 'yok' ? 'yok' : 'demo') : kaynak;

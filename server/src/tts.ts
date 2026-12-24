@@ -95,15 +95,31 @@ export function envVoice(): { sel: VoiceSel; warning?: string } {
   return { sel: { model, voice, speed: DEFAULT_RATE } };
 }
 
+const GEMINI_SES_AD: Record<string, string> = {
+  Charon: 'Charon · Derin & Sakin (Erkek)',
+  Orus: 'Orus · Tok & Kararlı (Erkek)',
+  Fenrir: 'Fenrir · Güçlü (Erkek)',
+  Enceladus: 'Enceladus · Yumuşak (Erkek)',
+  Puck: 'Puck · Dinamik (Erkek)',
+};
+
 /**
  * Sağlayıcının sunduğu sesler. Abacus: ölçülmüş katalog (npm run voices); OpenAI: /audio/speech sesleri;
- * seslendirmesi olmayan sağlayıcıda (Gemini, Groq, Claude …) boş: ElevenLabs ya da tarayıcı sesi.
+ * Gemini: yerel nöral Türkçe erkek sesleri; diğerlerinde ElevenLabs ya da tarayıcı sesi.
  */
 export function providerVoices(): Pick<VoiceEntry, 'id' | 'model' | 'voice' | 'label' | 'provider' | 'f0' | 'wpm'>[] {
   if (MOCK) return [];
   if (PROVIDER.tts === 'chat-audio') return usableVoices();
-  if (PROVIDER.tts === 'speech' && TTS_MODEL)
-    return (PROVIDER.sesler ?? []).map(v => ({ id: `${TTS_MODEL}:${v}`, model: TTS_MODEL, voice: v, label: `${v[0].toUpperCase()}${v.slice(1)} · ${TTS_MODEL}`, provider: PROVIDER.ad, f0: null, wpm: null }));
+  if ((PROVIDER.tts === 'speech' || PROVIDER.tts === 'gemini-tts') && TTS_MODEL)
+    return (PROVIDER.sesler ?? []).map(v => ({
+      id: `${TTS_MODEL}:${v}`,
+      model: TTS_MODEL,
+      voice: v,
+      label: PROVIDER.tts === 'gemini-tts' ? (GEMINI_SES_AD[v] ?? `${v} · ${TTS_MODEL}`) : `${v[0].toUpperCase()}${v.slice(1)} · ${TTS_MODEL}`,
+      provider: PROVIDER.ad,
+      f0: null,
+      wpm: null,
+    }));
   return [];
 }
 
@@ -116,16 +132,16 @@ export function defaultVoice(): { sel: VoiceSel; warning?: string } {
   const elevenSel = elevenReady() && eleven ? { model: process.env.ELEVENLABS_MODEL || 'eleven_v4_turbo', voice: eleven, speed: DEFAULT_RATE } : null;
   if (MOCK) return { sel: { model: BROWSER, voice: 'tr', speed: DEFAULT_RATE } };
   if (PROVIDER.tts === 'chat-audio') return envVoice();
-  if (PROVIDER.tts === 'speech' && TTS_MODEL) {
+  if ((PROVIDER.tts === 'speech' || PROVIDER.tts === 'gemini-tts') && TTS_MODEL) {
     const sesler = PROVIDER.sesler ?? [];
-    const v = sesler.includes(process.env.TTS_VOICE || '') ? process.env.TTS_VOICE! : sesler[0] ?? 'onyx';
+    const v = sesler.includes(process.env.TTS_VOICE || '') ? process.env.TTS_VOICE! : sesler[0] ?? (PROVIDER.tts === 'gemini-tts' ? 'Charon' : 'onyx');
     return { sel: { model: TTS_MODEL, voice: v, speed: DEFAULT_RATE } };
   }
   return { sel: elevenSel ?? { model: BROWSER, voice: 'tr', speed: DEFAULT_RATE } };
 }
 
 export const ttsEnabled = (sel: VoiceSel) =>
-  sel.model !== BROWSER && (isEleven(sel.model) ? elevenReady() : !MOCK && !!API_KEY && !!PROVIDER.tts);
+  sel.model !== BROWSER && (isEleven(sel.model) ? elevenReady() : !MOCK && !!API_KEY && !!PROVIDER.tts && (PROVIDER.tts !== 'gemini-tts' || /^gemini-/.test(sel.model)));
 
 // ---------------------------------------------------------------- Üretim
 
@@ -145,6 +161,40 @@ async function viaSpeech(text: string, sel: VoiceSel): Promise<Speech | 'yok'> {
   if (!r.ok) throw new Error(`/audio/speech HTTP ${r.status}`);
   const buf = Buffer.from(await r.arrayBuffer());
   return { buf, mime: isWav(buf) ? 'audio/wav' : 'audio/mpeg' };
+}
+
+async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
+  const adaylar = [...new Set([sel.model, 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts'])];
+  let sonHata = 'Gemini TTS hatası';
+  for (const model of adaylar) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
+      signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `${READ}. ${STYLE}: ${text}` }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: sel.voice } } },
+        },
+      }),
+    }).catch(() => null);
+    if (r?.ok) {
+      const j: any = await r.json().catch(() => ({}));
+      const inline = j?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData;
+      if (inline?.data) {
+        const raw = Buffer.from(inline.data, 'base64');
+        const buf = isMp3(raw) || isWav(raw) ? raw : pcmToWav(raw);
+        return { buf, mime: isMp3(buf) ? 'audio/mpeg' : 'audio/wav' };
+      }
+      sonHata = 'Gemini TTS boş ses döndü';
+      continue;
+    }
+    const st = r?.status ?? 0;
+    sonHata = `Gemini TTS HTTP ${st}`;
+    if (st === 401 || st === 403) break;
+  }
+  throw new Error(sonHata);
 }
 
 async function viaChat(text: string, sel: VoiceSel): Promise<Speech & { transcript?: string }> {
@@ -174,10 +224,14 @@ function plausible(s: Speech, text: string) {
   return sec >= expected * 0.4 && sec <= expected * 2.2 + 1.5;
 }
 
-async function generateOnce(text: string, sel: VoiceSel, ctx: ElevenCtx): Promise<{ speech: Speech; method: 'speech' | 'chat' | 'elevenlabs' } | { error: string }> {
+async function generateOnce(text: string, sel: VoiceSel, ctx: ElevenCtx): Promise<{ speech: Speech; method: 'speech' | 'chat' | 'elevenlabs' | 'gemini-tts' } | { error: string }> {
   if (isEleven(sel.model)) {
     const buf = await elevenSpeak(text, sel.voice, sel.model, sel.speed, ctx);
     return { speech: { buf, mime: 'audio/mpeg' }, method: 'elevenlabs' };
+  }
+  if (PROVIDER.tts === 'gemini-tts') {
+    const r = await viaGeminiTts(text, sel).catch(e => ({ error: String(e.message) }));
+    return 'error' in r ? r : { speech: r, method: 'gemini-tts' };
   }
   if (PROVIDER.tts === 'speech') {
     const r = await viaSpeech(text, sel).catch(e => ({ error: String(e.message) }));

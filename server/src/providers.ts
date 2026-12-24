@@ -25,12 +25,12 @@ export interface Saglayici {
   /** Anahtarın alındığı sayfa */
   anahtarAdresi: string;
   stt: 'transcriptions' | 'chat-audio' | null;
-  tts: 'speech' | 'chat-audio' | null;
+  tts: 'speech' | 'chat-audio' | 'gemini-tts' | null;
   /** /models listesinden seçim: her rol için kalıplar, öncelik sırasıyla (aynı kalıbın içinde en yeni ad) */
   tercih: Partial<Record<Rol, RegExp[]>>;
   /** Liste alınamazsa */
   varsayilan: Partial<Record<Rol, string>>;
-  /** Seslendirme sesleri (tts: 'speech') */
+  /** Seslendirme sesleri (tts: 'speech' | 'gemini-tts') */
   sesler?: string[];
   /** Varsayılan ek başlıklar (Anthropic'in OpenAI uyumlu ucu x-api-key de bekler) */
   basliklar?: (anahtar: string) => Record<string, string>;
@@ -63,12 +63,18 @@ export const SAGLAYICILAR: Saglayici[] = [
   },
   {
     id: 'gemini', ad: 'Google Gemini', ucretsiz: true,
-    aciklama: 'Ücretsiz anahtar (kart istemez). Türkçe, görüntü ve ses tanıma güçlü; seslendirme tarayıcıdan.',
+    aciklama: 'Ücretsiz anahtar (kart istemez). Türkçe sohbet, görüntü, ses tanıma ve doğal Türkçe erkek seslendirme dahil.',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     anahtarAdresi: 'https://aistudio.google.com/apikey',
-    stt: 'chat-audio', tts: null,
-    tercih: { chat: [/^gemini-\d+(\.\d+)?-flash$/], vision: [/^gemini-\d+(\.\d+)?-flash$/], stt: [/^gemini-\d+(\.\d+)?-flash$/] },
-    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash' },
+    stt: 'chat-audio', tts: 'gemini-tts',
+    tercih: {
+      chat: [/^gemini-\d+(\.\d+)?-flash$/],
+      vision: [/^gemini-\d+(\.\d+)?-flash$/],
+      stt: [/^gemini-\d+(\.\d+)?-flash$/],
+      tts: [/^gemini-3\.8-flash-lite-tts$/, /^gemini-3\.8-flash-tts$/, /^gemini-2\.5-flash-preview-tts$/],
+    },
+    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash', tts: 'gemini-3.8-flash-lite-tts' },
+    sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck'],
   },
   {
     id: 'groq', ad: 'Groq', ucretsiz: true,
