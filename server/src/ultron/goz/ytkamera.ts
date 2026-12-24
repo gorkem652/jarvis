@@ -83,91 +83,193 @@ export async function canliAyrinti(f: F, idler: string[]): Promise<Map<string, a
   return out;
 }
 
-/** Türkiye'deki canlı kamera yayınları */
-export async function ytKameralar(f: F): Promise<YtKamera[]> {
-  if (!ytAnahtari()) throw new Error('YOUTUBE_API_KEY tanımlı değil');
-  const aday = new Map<string, { baslik: string; kanal: string }>();
-  for (const q of SORGULAR) {
-    const j = await yt(f, 'search', { part: 'snippet', type: 'video', eventType: 'live', maxResults: '50', regionCode: 'TR', relevanceLanguage: 'tr', q });
-    for (const it of j.items ?? []) {
-      const b = temizle(it.snippet?.title ?? ''), k = temizle(it.snippet?.channelTitle ?? '');
-      if (it.id?.videoId && kameraYayini(b, k)) aday.set(it.id.videoId, { baslik: b, kanal: k });
-    }
-  }
-  const ayr = await canliAyrinti(f, [...aday.keys()]);
-  type Yer = { ad: string; lat: number; lon: number; il: string };
-  let geo = 0;
-  /** Başlıktaki adaylardan yer: önce istenen ildeki eşleşme, yoksa (il istenmiyorsa) ilk eşleşme */
-  const bul = async (baslik: string, il: string[], gevsek: boolean): Promise<Yer | null> => {
-    let ilk: Yer | null = null;
-    for (const y of yerAdaylari(baslik)) {
-      if (geo++ > 200) break;
-      const l = await trYerler(f, y);
-      const m = il.length ? l.find(x => il.includes(x.il)) : l[0];
-      if (m) return m;
-      ilk ??= l[0] ?? null;
-    }
-    return gevsek ? ilk : null;
-  };
-  const ilMerkezi = async (il: string): Promise<Yer | null> => (await trYerler(f, il)).find(x => x.il === il || sadele(x.ad).startsWith(il)) ?? null;
-  const kanalAnahtari = (k: string) => sadele(k).split(/\s+/).slice(0, 2).join(' ');
-  const ham: { vid: string; a: { baslik: string; kanal: string }; yer: Yer; konum: 'video' | 'baslik'; ilAcik: boolean }[] = [];
-  for (const [vid, a] of aday) {
-    const v = ayr.get(vid);
-    if (!v) continue;
-    const loc = v.recordingDetails?.location;
-    if (typeof loc?.latitude === 'number' && typeof loc?.longitude === 'number' && trIcinde(loc.latitude, loc.longitude)) {
-      ham.push({ vid, a, yer: { ad: v.recordingDetails?.locationDescription ?? '', lat: loc.latitude, lon: loc.longitude, il: '' }, konum: 'video', ilAcik: true });
-      continue;
-    }
-    const il = gecenIller(`${a.baslik} ${a.kanal}`);
-    // İl yazıyorsa: o ildeki yer, bulunamazsa il merkezi. Yazmıyorsa: ilk eşleşme.
-    const yer = (await bul(a.baslik, il, !il.length)) ?? (il.length ? await ilMerkezi(il[0]) : null);
-    if (yer) ham.push({ vid, a, yer, konum: 'baslik', ilAcik: il.length > 0 });
-  }
-  // Aynı kanalın kameraları çoğunlukla aynı ildedir: ili yazmayan yayını, kanalın baskın ilinde yeniden ara
-  const kanalIl = new Map<string, Map<string, number>>();
-  for (const h of ham) if (h.yer.il) { const k = kanalAnahtari(h.a.kanal); const m = kanalIl.get(k) ?? new Map(); m.set(h.yer.il, (m.get(h.yer.il) ?? 0) + 1); kanalIl.set(k, m); }
-  for (const h of ham) {
-    if (h.konum !== 'baslik' || h.ilAcik) continue;
-    const m = kanalIl.get(kanalAnahtari(h.a.kanal));
-    if (!m) continue;
-    const [baskin, n] = [...m.entries()].sort((x, y) => y[1] - x[1])[0];
-    const toplam = [...m.values()].reduce((x, y) => x + y, 0);
-    if (baskin === h.yer.il || n < 2 || n * 2 <= toplam) continue;
-    const yeni = (await bul(h.a.baslik, [baskin], false)) ?? (await ilMerkezi(baskin));
-    if (yeni) h.yer = yeni;
-  }
-  const out: YtKamera[] = ham.map(h => ({ id: 'yt-' + h.vid, vid: h.vid, ad: h.a.baslik, kanal: h.a.kanal, lat: h.yer.lat, lon: h.yer.lon, yer: h.yer.ad, ulke: 'Türkiye', konum: h.konum }));
-  // Dünya şehirlerinden de canlı YouTube kameraları (Tokyo, New York, Londra, Paris, Roma)
-  const dunyaAday = new Map<string, { baslik: string; kanal: string; sehir: (typeof DUNYA_SORGULAR)[number] }>();
-  for (const d of DUNYA_SORGULAR) {
-    const j = await yt(f, 'search', { part: 'snippet', type: 'video', eventType: 'live', maxResults: '8', q: d.q }).catch(() => ({ items: [] }));
-    for (const it of j.items ?? []) {
-      const vid = it.id?.videoId;
-      if (!vid || aday.has(vid) || dunyaAday.has(vid)) continue;
-      const b = temizle(it.snippet?.title ?? ''), k = temizle(it.snippet?.channelTitle ?? '');
-      if (/(cam|webcam|live|shibuya|times square|street|harbor|harbour|bridge|tower|plaza|square|skyline)/i.test(`${b} ${k}`) && !/(news|music|lofi|gaming|podcast|radio)/i.test(`${b} ${k}`)) {
-        dunyaAday.set(vid, { baslik: b, kanal: k, sehir: d });
+const ANAHTARSIZ_SEHIRLER: { q: string; yer: string; ulke: string; lat: number; lon: number; esles: RegExp; enFazla?: number }[] = [
+  { q: 'istanbul airport live cam', yer: 'İstanbul', ulke: 'Türkiye', lat: 41.26, lon: 28.74, esles: /istanbul|iga|bosphorus|boğaz|bogaz|taksim|galata/i, enFazla: 2 },
+  { q: 'istanbul canlı kamera mobese', yer: 'İstanbul', ulke: 'Türkiye', lat: 41.04, lon: 29.02, esles: /istanbul|bosphorus|boğaz|bogaz|taksim|galata|eminönü|kadıköy|üsküdar|beşiktaş/i, enFazla: 2 },
+  { q: 'izmir canlı kamera', yer: 'İzmir', ulke: 'Türkiye', lat: 38.42, lon: 27.14, esles: /izmir|konak|alsancak|çeşme|cesme|alaçatı|alacati|kordon|foça|urla/i, enFazla: 2 },
+  { q: 'antalya canlı kamera', yer: 'Antalya', ulke: 'Türkiye', lat: 36.89, lon: 30.71, esles: /antalya|alanya|kaş|kemer|konyaaltı|belek|side|fethiye|bodrum/i, enFazla: 2 },
+  { q: 'trabzon rize karadeniz canlı kamera', yer: 'Trabzon', ulke: 'Türkiye', lat: 41.0, lon: 39.72, esles: /trabzon|rize|uzungöl|uzungol|ayder|karadeniz|ordu|giresun|samsun|artvin/i, enFazla: 2 },
+  { q: 'london abbey road tower bridge live cam', yer: 'Londra', ulke: 'İngiltere', lat: 51.51, lon: -0.13, esles: /london|abbey|tower|heathrow|thames|big ben|westminster/i, enFazla: 3 },
+  { q: 'paris eiffel tower live cam', yer: 'Paris', ulke: 'Fransa', lat: 48.86, lon: 2.35, esles: /paris|eiffel|seine|france|montmartre/i, enFazla: 2 },
+  { q: 'venice rome live cam', yer: 'Venedik / Roma', ulke: 'İtalya', lat: 45.44, lon: 12.33, esles: /venice|venezia|rome|roma|italy|trevi|rialto|san marco|colosseum/i, enFazla: 3 },
+  { q: 'amsterdam live cam', yer: 'Amsterdam', ulke: 'Hollanda', lat: 52.37, lon: 4.9, esles: /amsterdam|dam square|netherlands|holland|schiphol/i, enFazla: 2 },
+  { q: 'times square new york live cam', yer: 'New York', ulke: 'ABD', lat: 40.76, lon: -73.99, esles: /new york|times square|manhattan|brooklyn|nyc|broadway|statue of liberty/i, enFazla: 3 },
+  { q: 'miami beach live cam', yer: 'Miami', ulke: 'ABD', lat: 25.79, lon: -80.13, esles: /miami|south beach|biscayne|florida/i, enFazla: 2 },
+  { q: 'los angeles venice beach live cam', yer: 'Los Angeles', ulke: 'ABD', lat: 33.99, lon: -118.47, esles: /los angeles|venice beach|hollywood|santa monica|lax|california/i, enFazla: 2 },
+  { q: 'shibuya tokyo live cam', yer: 'Tokyo', ulke: 'Japonya', lat: 35.66, lon: 139.7, esles: /tokyo|shibuya|shinjuku|akihabara|fuji|japan|渋谷|新宿|東京/i, enFazla: 3 },
+  { q: 'seoul live cam', yer: 'Seul', ulke: 'Güney Kore', lat: 37.56, lon: 126.98, esles: /seoul|korea|hangang|gangnam|myeongdong|서울|한강/i, enFazla: 2 },
+  { q: 'dubai live cam', yer: 'Dubai', ulke: 'BAE', lat: 25.2, lon: 55.27, esles: /dubai|burj|marina|palm jumeirah/i, enFazla: 2 },
+  { q: 'sydney harbour live cam', yer: 'Sidney', ulke: 'Avustralya', lat: -33.86, lon: 151.21, esles: /sydney|harbour|harbor|opera|bondi|australia/i, enFazla: 2 },
+];
+
+const YASAK_BASLIK = /(haber|news|ntv|cnn|trt|habertürk|haberturk|a haber|sözcü|sozcu|halk tv|tele1|tgrt|tvnet|show tv|kanal d|star tv|now tv|tv8|dizi|bölüm|bolum|sezon|film|sinema|radyo|radio|müzik|muzik|music|lofi|jazz|gaming|oyun|podcast|maç|mac|ezan|kuran|vaaz|sohbet|relaxing|sleep|study|meditation|highlights|reaction|trailer|around the world|world live)/i;
+const KAMERA_ISARET = /(cam|webcam|kamera|camera|airport|havaliman|crossing|square|bridge|harbour|harbor|beach|street|plaza|view|skyline|boğaz|bogaz|meydan|sahil|liman|mobese|ライブカメラ)/i;
+
+async function ytCanliAraAnahtarsiz(f: F, sorgu: string, esles: RegExp): Promise<{ vid: string; baslik: string; kanal: string }[]> {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(sorgu)}&sp=EgJAAQ%253D%253D`;
+  const r = await f(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8',
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) return [];
+  const html = await r.text();
+  const m = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+  if (!m) return [];
+  let veri: any;
+  try { veri = JSON.parse(m[1]); } catch { return []; }
+  const out: { vid: string; baslik: string; kanal: string }[] = [];
+  const gorulen = new Set<string>();
+  const gez = (o: any) => {
+    if (!o || typeof o !== 'object') return;
+    const vr = o.videoRenderer;
+    if (vr?.videoId && !gorulen.has(vr.videoId)) {
+      const canliMi = JSON.stringify(vr.badges || vr.thumbnailOverlays || '').includes('LIVE');
+      if (canliMi) {
+        const baslik = temizle((vr.title?.runs ?? []).map((x: any) => x.text ?? '').join(''));
+        const kanal = temizle(vr.ownerText?.runs?.[0]?.text ?? '');
+        const birlesik = `${baslik} ${kanal}`;
+        if (baslik && !YASAK_BASLIK.test(birlesik) && KAMERA_ISARET.test(birlesik) && esles.test(birlesik)) {
+          gorulen.add(vr.videoId);
+          out.push({ vid: vr.videoId, baslik, kanal });
+        }
       }
     }
-  }
-  if (dunyaAday.size) {
-    const dAyr = await canliAyrinti(f, [...dunyaAday.keys()]).catch(() => new Map());
+    for (const v of Object.values(o)) gez(v);
+  };
+  gez(veri);
+  return out;
+}
+
+export async function ytAnahtarsizCanliKameralar(f: F): Promise<YtKamera[]> {
+  const sonuclar = await Promise.allSettled(
+    ANAHTARSIZ_SEHIRLER.map(async s => ({ sehir: s, bulunan: await ytCanliAraAnahtarsiz(f, s.q, s.esles) })),
+  );
+  const eklenen = new Set<string>();
+  const out: YtKamera[] = [];
+  for (const r of sonuclar) {
+    if (r.status !== 'fulfilled') continue;
+    const { sehir, bulunan } = r.value;
     let sayac = 0;
-    for (const [vid, info] of dunyaAday) {
-      if (!dAyr.has(vid)) continue;
-      // Aynı şehirdeki birden fazla kamera üst üste binmesin diye çok küçük açısal serpme
-      const j = (sayac++ % 6) * 0.08;
-      out.push({ id: 'yt-' + vid, vid, ad: info.baslik, kanal: info.kanal, lat: info.sehir.lat + j * 0.5, lon: info.sehir.lon + j, yer: info.sehir.yer, ulke: info.sehir.ulke, konum: 'baslik' });
+    for (const b of bulunan) {
+      if (sayac >= (sehir.enFazla ?? 2) || eklenen.has(b.vid)) continue;
+      eklenen.add(b.vid);
+      const j = sayac * 0.06;
+      sayac++;
+      out.push({
+        id: 'yt-' + b.vid,
+        vid: b.vid,
+        ad: b.baslik,
+        kanal: b.kanal || 'Canlı Kamera',
+        lat: sehir.lat + j * 0.5,
+        lon: sehir.lon + j,
+        yer: sehir.yer,
+        ulke: sehir.ulke,
+        konum: 'baslik',
+      });
     }
   }
   return out;
 }
-/** Tek yayın hâlâ canlı mı (1 birim) */
+
+/** Türkiye ve dünya canlı kamera yayınları (YOUTUBE_API_KEY varsa API v3, yoksa anahtarsız canlı keşif) */
+export async function ytKameralar(f: F): Promise<YtKamera[]> {
+  if (!ytAnahtari()) {
+    const anahtarsiz = await ytAnahtarsizCanliKameralar(f);
+    if (!anahtarsiz.length) throw new Error('Canlı YouTube kamerası bulunamadı');
+    return anahtarsiz;
+  }
+  try {
+    const aday = new Map<string, { baslik: string; kanal: string }>();
+    for (const q of SORGULAR) {
+      const j = await yt(f, 'search', { part: 'snippet', type: 'video', eventType: 'live', maxResults: '50', regionCode: 'TR', relevanceLanguage: 'tr', q });
+      for (const it of j.items ?? []) {
+        const b = temizle(it.snippet?.title ?? ''), k = temizle(it.snippet?.channelTitle ?? '');
+        if (it.id?.videoId && kameraYayini(b, k)) aday.set(it.id.videoId, { baslik: b, kanal: k });
+      }
+    }
+    const ayr = await canliAyrinti(f, [...aday.keys()]);
+    type Yer = { ad: string; lat: number; lon: number; il: string };
+    let geo = 0;
+    const bul = async (baslik: string, il: string[], gevsek: boolean): Promise<Yer | null> => {
+      let ilk: Yer | null = null;
+      for (const y of yerAdaylari(baslik)) {
+        if (geo++ > 200) break;
+        const l = await trYerler(f, y);
+        const m = il.length ? l.find(x => il.includes(x.il)) : l[0];
+        if (m) return m;
+        ilk ??= l[0] ?? null;
+      }
+      return gevsek ? ilk : null;
+    };
+    const ilMerkezi = async (il: string): Promise<Yer | null> => (await trYerler(f, il)).find(x => x.il === il || sadele(x.ad).startsWith(il)) ?? null;
+    const kanalAnahtari = (k: string) => sadele(k).split(/\s+/).slice(0, 2).join(' ');
+    const ham: { vid: string; a: { baslik: string; kanal: string }; yer: Yer; konum: 'video' | 'baslik'; ilAcik: boolean }[] = [];
+    for (const [vid, a] of aday) {
+      const v = ayr.get(vid);
+      if (!v) continue;
+      const loc = v.recordingDetails?.location;
+      if (typeof loc?.latitude === 'number' && typeof loc?.longitude === 'number' && trIcinde(loc.latitude, loc.longitude)) {
+        ham.push({ vid, a, yer: { ad: v.recordingDetails?.locationDescription ?? '', lat: loc.latitude, lon: loc.longitude, il: '' }, konum: 'video', ilAcik: true });
+        continue;
+      }
+      const il = gecenIller(`${a.baslik} ${a.kanal}`);
+      const yer = (await bul(a.baslik, il, !il.length)) ?? (il.length ? await ilMerkezi(il[0]) : null);
+      if (yer) ham.push({ vid, a, yer, konum: 'baslik', ilAcik: il.length > 0 });
+    }
+    const kanalIl = new Map<string, Map<string, number>>();
+    for (const h of ham) if (h.yer.il) { const k = kanalAnahtari(h.a.kanal); const m = kanalIl.get(k) ?? new Map(); m.set(h.yer.il, (m.get(h.yer.il) ?? 0) + 1); kanalIl.set(k, m); }
+    for (const h of ham) {
+      if (h.konum !== 'baslik' || h.ilAcik) continue;
+      const m = kanalIl.get(kanalAnahtari(h.a.kanal));
+      if (!m) continue;
+      const [baskin, n] = [...m.entries()].sort((x, y) => y[1] - x[1])[0];
+      const toplam = [...m.values()].reduce((x, y) => x + y, 0);
+      if (baskin === h.yer.il || n < 2 || n * 2 <= toplam) continue;
+      const yeni = (await bul(h.a.baslik, [baskin], false)) ?? (await ilMerkezi(baskin));
+      if (yeni) h.yer = yeni;
+    }
+    const out: YtKamera[] = ham.map(h => ({ id: 'yt-' + h.vid, vid: h.vid, ad: h.a.baslik, kanal: h.a.kanal, lat: h.yer.lat, lon: h.yer.lon, yer: h.yer.ad, ulke: 'Türkiye', konum: h.konum }));
+    const dunyaAday = new Map<string, { baslik: string; kanal: string; sehir: (typeof DUNYA_SORGULAR)[number] }>();
+    for (const d of DUNYA_SORGULAR) {
+      const j = await yt(f, 'search', { part: 'snippet', type: 'video', eventType: 'live', maxResults: '8', q: d.q }).catch(() => ({ items: [] }));
+      for (const it of j.items ?? []) {
+        const vid = it.id?.videoId;
+        if (!vid || aday.has(vid) || dunyaAday.has(vid)) continue;
+        const b = temizle(it.snippet?.title ?? ''), k = temizle(it.snippet?.channelTitle ?? '');
+        if (/(cam|webcam|live|shibuya|times square|street|harbor|harbour|bridge|tower|plaza|square|skyline)/i.test(`${b} ${k}`) && !/(news|music|lofi|gaming|podcast|radio)/i.test(`${b} ${k}`)) {
+          dunyaAday.set(vid, { baslik: b, kanal: k, sehir: d });
+        }
+      }
+    }
+    if (dunyaAday.size) {
+      const dAyr = await canliAyrinti(f, [...dunyaAday.keys()]).catch(() => new Map());
+      let sayac = 0;
+      for (const [vid, info] of dunyaAday) {
+        if (!dAyr.has(vid)) continue;
+        const j = (sayac++ % 6) * 0.08;
+        out.push({ id: 'yt-' + vid, vid, ad: info.baslik, kanal: info.kanal, lat: info.sehir.lat + j * 0.5, lon: info.sehir.lon + j, yer: info.sehir.yer, ulke: info.sehir.ulke, konum: 'baslik' });
+      }
+    }
+    return out.length ? out : await ytAnahtarsizCanliKameralar(f);
+  } catch {
+    return await ytAnahtarsizCanliKameralar(f);
+  }
+}
+/** Tek yayın hâlâ canlı mı (API anahtarı yoksa ücretsiz oEmbed ile doğrulanır) */
 export async function ytHalaCanli(f: F, vid: string): Promise<boolean> {
-  if (!ytAnahtari()) return false;
-  return (await canliAyrinti(f, [vid]).catch(() => new Map())).has(vid);
+  if (ytAnahtari()) {
+    const ok = (await canliAyrinti(f, [vid]).catch(() => new Map())).has(vid);
+    if (ok) return true;
+  }
+  try {
+    const r = await f(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${vid}`)}&format=json`, { signal: AbortSignal.timeout(5000) });
+    return r.ok;
+  } catch {
+    return true;
+  }
 }
 export const ytGom = (vid: string) => `https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`;
 export const ytKucuk = (vid: string) => `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault_live.jpg`;

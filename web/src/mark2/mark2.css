@@ -46,20 +46,22 @@
 .m2-vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 3, 8, 0.9) 100%); }
 .mk2::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px); z-index: 4; }
 
-/* ---------- Üst: gün cetveli ---------- */
-.m2-top { grid-area: top; display: flex; align-items: center; gap: 16px; min-width: 0; }
-.m2-ruler { flex: 1; display: flex; align-items: center; gap: 14px; min-width: 0; }
-.m2-ruler-m { font-weight: 700; letter-spacing: 0.22em; color: var(--m2); font-size: 14px; white-space: nowrap; }
-.m2-ruler-days { flex: 1; display: flex; justify-content: space-between; min-width: 0; border-bottom: 1px solid var(--m2-dim); padding-bottom: 3px; position: relative; }
-.m2-ruler-days span { font-weight: 700; font-size: 15px; color: rgba(150, 215, 255, 0.75); padding: 1px 4px; letter-spacing: 0.04em; }
+/* ---------- Üst: gün cetveli + finans/ses şeridi ---------- */
+.m2-top { grid-area: top; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.m2-top-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.m2-top-sub { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.m2-ruler { flex: 1 1 0; display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
+.m2-ruler-m { font-weight: 700; letter-spacing: 0.2em; color: var(--m2); font-size: 13px; white-space: nowrap; flex-shrink: 0; }
+.m2-ruler-days { flex: 1 1 0; display: flex; justify-content: space-between; min-width: 0; overflow: hidden; border-bottom: 1px solid var(--m2-dim); padding-bottom: 2px; position: relative; }
+.m2-ruler-days span { font-weight: 700; font-size: clamp(11px, 1.05vw, 14px); color: rgba(150, 215, 255, 0.75); padding: 1px 2px; letter-spacing: 0.02em; flex-shrink: 0; }
 .m2-ruler-days span.past { color: rgba(150, 215, 255, 0.3); }
-.m2-ruler-days span.today { color: #01060d; background: var(--m2); box-shadow: 0 0 14px var(--m2); }
-.m2-top-r { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.m2-ruler-days span.today { color: #01060d; background: var(--m2); box-shadow: 0 0 12px var(--m2); padding: 1px 5px; }
+.m2-top-r { display: flex; align-items: center; gap: 10px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
 .m2-link { letter-spacing: 0.14em; }
 .m2-link.on { color: var(--m2-ok); }
 .m2-link.off { color: var(--m2-warn); }
 .m2-demo { color: var(--m2-warn); border: 1px solid var(--m2-warn); padding: 1px 6px; background: none; font: inherit; cursor: pointer; pointer-events: auto; }
-.m2-brain { color: var(--m2-hi); border: 1px solid var(--m2-dim); padding: 2px 8px; max-width: 26vw; overflow: hidden; text-overflow: ellipsis; }
+.m2-brain { color: var(--m2-hi); border: 1px solid var(--m2-dim); padding: 2px 8px; max-width: min(260px, 24vw); overflow: hidden; text-overflow: ellipsis; }
 .m2-brain-btn { background: none; font: inherit; cursor: pointer; pointer-events: auto; transition: border-color 0.2s, box-shadow 0.2s; }
 .m2-brain-btn:hover { border-color: var(--m2); box-shadow: 0 0 10px rgba(63, 184, 255, 0.35); }
 .m2-pc-open { position: absolute; inset: 0; background: none; border: 0; cursor: pointer; z-index: 2; }

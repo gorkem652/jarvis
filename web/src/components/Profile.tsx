@@ -43,14 +43,22 @@ export function ProfileSettings({ flash }: { flash(t: string): void }) {
             </button>
           ) : (
             <>
-              <textarea className="profile-text" value={text} onChange={e => setText(e.target.value)} rows={14} maxLength={8000} />
+              <textarea
+                className="profile-text"
+                value={text}
+                onChange={e => setText(e.target.value)}
+                rows={7}
+                style={{ minHeight: 110, maxHeight: '34vh', resize: 'vertical' }}
+                placeholder="Kendinizden kısaca bahsedin (adınız, şehriniz, ilgi alanlarınız…)"
+                maxLength={8000}
+              />
               <div className="seg">
-                <button className={dirty ? 'on' : ''} disabled={!dirty} onClick={save}>Kaydet</button>
+                <button className={text.trim() ? 'on' : ''} disabled={!text.trim()} onClick={save}>Kaydet</button>
                 <button onClick={() => { setText(saved); setOpen(false); }}>{dirty ? 'Vazgeç' : 'Kapat'}</button>
               </div>
             </>
           )}
-          <p className="muted small">Yalnızca bu bilgisayarda saklanır, GitHub'a gitmez. Her soruda modele (RouteLLM) gönderilir; TC no, adres, sağlık gibi hassas bilgileri yazmayın.</p>
+          <p className="muted small">Kişisel hesabınızda (bulut/yerel) saklanır, GitHub'a gitmez. Her soruda seçili yapay zekâ modeline bağlam olarak gönderilir; TC no, şifre veya kart bilgisi gibi hassas verileri yazmayın.</p>
         </>
       )}
 

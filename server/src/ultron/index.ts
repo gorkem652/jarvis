@@ -342,7 +342,7 @@ export function ultronRouter() {
   /** Karargâh ayarları: ajan sayfası (ABACUS_AGENT_URL); yoksa null */
   r.get('/api/ultron/goz/ayar', (_req, res) => {
     const u = (process.env.ABACUS_AGENT_URL || '').trim();
-    res.json({ ajanUrl: /^https:\/\//.test(u) ? u : null, kamera: !!windyAnahtari() || !!ytAnahtari() });
+    res.json({ ajanUrl: /^https:\/\//.test(u) ? u : null, kamera: true });
   });
 
   /** Yer adı → koordinat (yalnızca yazılan yer adı gider; kullanıcı konumu gitmez) */
@@ -352,23 +352,21 @@ export function ultronRouter() {
     res.json({ yer: await sehirBul(ad).catch(() => null) });
   });
   // Kamera: en yakın kamera (deprem/yangın/hedef noktası ya da ekran ortası; kullanıcının konumu değil). Windy + YouTube canlı yayınları.
-  // Resim adresleri kısa ömürlü olduğundan her açılışta taze alınır; YouTube yayını açılışta hâlâ canlı mı diye bakılır.
   const ytAyrinti = async (k: KameraNokta, yer: { lat: number; lon: number } | null): Promise<KameraAyrinti | null> => {
     const vid = k.id.slice(3);
     if (!(await ytHalaCanli(fetch, vid))) return null;
     return { ...k, resim: ytKucuk(vid), kucuk: ytKucuk(vid), oynatici: null, canliOynatici: ytGom(vid), sayfa: ytSayfa(vid), km: yer ? kmArasi(yer, k) : null };
   };
   const ytListe = async () => ((await KATMAN.kamera.getir(fetch, false)).items as KameraNokta[]).filter(k => k.kaynak === 'youtube');
-  // Kamera duvarı: şu an canlı olan YouTube yayınlarından (tek istekle denetlenir, 1 birim) farklı yerlerden en çok 9 tane
+  // Kamera duvarı: şu an canlı olan YouTube yayınlarından farklı yerlerden en çok 9 tane
   r.get('/api/ultron/goz/kamera/duvar', async (_req, res) => {
-    if (!ytAnahtari()) return res.json({ kameralar: [], sebep: 'anahtar' });
     try {
       const l = await ytListe();
-      const canli = await canliAyrinti(fetch, [...new Set(l.map(k => k.id.slice(3)))]);
+      const canli = ytAnahtari() ? await canliAyrinti(fetch, [...new Set(l.map(k => k.id.slice(3)))]).catch(() => null) : null;
       const secilen: KameraNokta[] = [], yerler = new Set<string>();
-      // Önce her yerden bir yayın, sonra kalanlar
       for (const tur of [0, 1]) for (const k of l) {
-        if (secilen.length >= 9 || secilen.includes(k) || !canli.has(k.id.slice(3))) continue;
+        if (secilen.length >= 9 || secilen.includes(k)) continue;
+        if (canli && !canli.has(k.id.slice(3))) continue;
         const y = (k.sehir ?? '').split(',')[0];
         if (tur === 0 && yerler.has(y)) continue;
         yerler.add(y); secilen.push(k);
@@ -379,14 +377,14 @@ export function ultronRouter() {
   r.get('/api/ultron/goz/kamera/yakin', async (req, res) => {
     const lat = Number(req.query.lat), lon = Number(req.query.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.status(400).json({ error: 'konum' });
-    if (!windyAnahtari() && !ytAnahtari()) return res.json({ kamera: null, sebep: 'anahtar' });
     const yer = { lat, lon };
     try {
       const [w, yl] = await Promise.all([windyAnahtari() ? enYakinKamera(fetch, lat, lon).catch(() => null) : null, ytListe().catch(() => [])]);
-      // YouTube adayları uzaklığa göre; canlı video, aynı mesafedeki fotoğraftan önce gelir (30 km pay)
-      const yAday = yl.map(k => ({ k, d: kmArasi(yer, k) })).filter(x => x.d <= 250).sort((a, b) => a.d - b.d);
+      const tumSirali = yl.map(k => ({ k, d: kmArasi(yer, k) })).sort((a, b) => a.d - b.d);
+      const yAday = tumSirali.filter(x => x.d <= 600);
+      const liste = yAday.length ? yAday : tumSirali;
       const wPuan = w ? (w.km ?? 999) - (w.canliOynatici ? 30 : 0) : Infinity;
-      for (const a of yAday.slice(0, 3)) {
+      for (const a of liste.slice(0, 3)) {
         if (a.d - 30 >= wPuan) break;
         const y = await ytAyrinti(a.k, yer);
         if (y) return res.json({ kamera: y, sebep: null });
@@ -493,7 +491,7 @@ export function ultronRouter() {
   r.post('/api/ultron/goz/sor', express.json(), async (req, res) => {
     // Açılış selamı: bilgi yok, yalnızca selam (bilgi sorulunca ya da tıklanınca gelir)
     if (req.body?.selam) {
-      const ad = (process.env.USER_NAME || '').trim().split(/\s+/)[0];
+      const ad = (process.env.USER_NAME || 'Görkem').trim().split(/\s+/)[0];
       return res.json({ niyet: { tip: 'konu', konu: 'acilis' }, metin: `Selam${ad ? ` ${ad}` : ''}. Tüm dünyayı görüyorum.`, kaynak: 'sablon' });
     }
     const metin = String(req.body?.metin ?? '').slice(0, 300);

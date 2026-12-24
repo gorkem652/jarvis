@@ -180,6 +180,59 @@ export function openskyAyristir(j: any, enFazla = 5000): Ham<Ucak> {
   return { kaynak: 'OpenSky', items, summary: { flights_now: havada.length, tr_flights: tr, ornek: items.length } };
 }
 
+const ADSB_HUBS: [number, number][] = [
+  [41.0, 29.0],   // İstanbul · Marmara · Batı Türkiye
+  [38.5, 35.0],   // Orta Anadolu · Akdeniz · Karadeniz
+  [50.0, 8.5],    // Orta Avrupa (Frankfurt)
+  [51.5, -0.1],   // Batı Avrupa (Londra)
+  [41.9, 12.5],   // İtalya · Akdeniz
+  [25.2, 55.3],   // Orta Doğu (Dubai)
+  [40.7, -74.0],  // ABD Doğu (New York)
+  [34.0, -118.2], // ABD Batı (Los Angeles)
+  [41.8, -87.6],  // ABD Orta (Chicago)
+  [35.6, 139.7],  // Japonya (Tokyo)
+  [1.35, 103.8],  // Güneydoğu Asya (Singapur)
+  [-23.5, -46.6], // Güney Amerika (São Paulo)
+];
+
+async function adsbLolKureselUcaklar(f: F, enFazla = 5000): Promise<Ham<Ucak>> {
+  const sonuclar = await Promise.allSettled(
+    ADSB_HUBS.map(([lat, lon]) =>
+      f(`https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/250`, {
+        headers: { 'User-Agent': 'jarvis-ultron-goz/1.0' },
+        signal: AbortSignal.timeout(9000),
+      }).then(r => (r.ok ? r.json() : null)),
+    ),
+  );
+  const tekil = new Map<string, Ucak>();
+  for (const s of sonuclar) {
+    if (s.status !== 'fulfilled' || !Array.isArray(s.value?.ac)) continue;
+    for (const a of s.value.ac) {
+      if (typeof a?.lat !== 'number' || typeof a?.lon !== 'number') continue;
+      if (a.alt_baro === 'ground') continue;
+      const hex = String(a.hex ?? '').trim().toLowerCase();
+      if (!hex || tekil.has(hex)) continue;
+      const irtifaM = typeof a.alt_baro === 'number' ? Math.max(0, Math.round(a.alt_baro * 0.3048)) : typeof a.alt_geom === 'number' ? Math.max(0, Math.round(a.alt_geom * 0.3048)) : 0;
+      const hizKm = typeof a.gs === 'number' ? Math.round(a.gs * 1.852) : 0;
+      const yon = typeof a.track === 'number' ? Math.round(a.track) : 0;
+      const cs = String(a.flight ?? '').trim();
+      const ulke = String(a.r ?? '');
+      tekil.set(hex, [a.lat, a.lon, yon, irtifaM, cs, ulke, hex, hizKm]);
+    }
+  }
+  const havada = [...tekil.values()];
+  if (!havada.length) throw new Error('adsb.lol uçuş verisi boş');
+  const tr = havada.filter(u => icinde(BOLGE.turkiye, u[0], u[1])).length;
+  let items = havada;
+  if (havada.length > enFazla) {
+    const trU = havada.filter(u => icinde(BOLGE.turkiye, u[0], u[1]));
+    const diger = havada.filter(u => !icinde(BOLGE.turkiye, u[0], u[1]));
+    const adim = diger.length / Math.max(1, enFazla - trU.length);
+    items = [...trU, ...Array.from({ length: Math.max(0, enFazla - trU.length) }, (_, i) => diger[Math.floor(i * adim)]).filter(Boolean)];
+  }
+  return { kaynak: 'adsb.lol', items, summary: { flights_now: havada.length, tr_flights: tr, ornek: items.length } };
+}
+
 // ---------------------------------------------------------------- 🔥 Yangınlar · NASA FIRMS
 
 /** [lat, lon, frp (MW)] */
@@ -305,11 +358,21 @@ export const KATMAN = {
       return trOzet(kandilliAyristir(new TextDecoder('windows-1254').decode(await r.arrayBuffer())), 'Kandilli');
     }
   }),
-  ucus: new Katman<Ucak>('ucus', 'OpenSky', () => (openskyAnahtarli() ? sn('ucus', 30)() : sn('ucus_anahtarsiz', 90)()), async f => {
-    const r = await iste(f, 'https://opensky-network.org/api/states/all', { headers: await openskyBaslik(f) });
-    if (r.status === 429) throw new Error('OpenSky günlük kotası doldu (429)');
-    if (!r.ok) throw new Error(`OpenSky HTTP ${r.status}`);
-    return openskyAyristir(await r.json(), Number(ayar().goz?.en_fazla_ucak) || 5000);
+  ucus: new Katman<Ucak>('ucus', 'OpenSky · adsb.lol', () => (openskyAnahtarli() ? sn('ucus', 30)() : sn('ucus_anahtarsiz', 90)()), async f => {
+    const enFazla = Number(ayar().goz?.en_fazla_ucak) || 5000;
+    try {
+      const r = await f('https://opensky-network.org/api/states/all', {
+        headers: { 'User-Agent': 'jarvis-ultron-goz/1.0', ...(await openskyBaslik(f)) },
+        signal: AbortSignal.timeout(openskyAnahtarli() ? zamanAsimi() : 3500),
+      });
+      if (!r.ok) throw new Error(`OpenSky HTTP ${r.status}`);
+      const h = openskyAyristir(await r.json(), enFazla);
+      if (h.items.length > 0) return h;
+      throw new Error('OpenSky boş döndü');
+    } catch (e) {
+      console.warn(`[ultron-göz] OpenSky alınamadı (${(e as Error).message}); adsb.lol küresel yedeğe geçiliyor`);
+      return adsbLolKureselUcaklar(f, enFazla);
+    }
   }),
   // Gemiler: Fintraffic Digitraffic Marine AIS (ücretsiz, anahtarsız canlı gemi konumları + adları)
   gemi: new Katman<[number, number, number, number, string, number]>('gemi', 'Digitraffic AIS', sn('gemi', 120), async f => {
@@ -406,8 +469,8 @@ export const KATMAN = {
     const h = await askeriGetir(f);
     return askeriOzet(h);
   }),
-  // Kameraların yeri seyrek değişir: 12 saatte bir. Dünya geneli 7 büyük bölge + canlı YouTube kameraları.
-  kamera: new Katman<KameraNokta>('kamera', 'Windy Webcams · YouTube', sn('kamera', 43200), async f => {
+  // Kameralar: 30 dakikada bir taze canlı YouTube + Windy yayınları.
+  kamera: new Katman<KameraNokta>('kamera', 'YouTube · Windy', sn('kamera', 1800), async f => {
     const ozelKutu = ayar().goz?.kamera_bolgesi as [number, number, number, number] | undefined;
     const bolgeler: { kutu: [number, number, number, number]; sayfa: number }[] = ozelKutu
       ? [{ kutu: ozelKutu, sayfa: 4 }]

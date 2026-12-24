@@ -26,8 +26,8 @@ function writeJson(file: string, v: unknown) {
 
 export function getProfile(): Profile {
   const p = readJson<Profile>(PROFILE_FILE, { text: '', updated_at: null });
-  // Profil boşsa .env'deki kısa tanım (eski davranış)
-  if (!p.text.trim()) return { text: process.env.USER_ABOUT || "Türkiye'de yaşıyor, yazılımcı ve içerik üreticisi.", updated_at: null };
+  // Profil boşsa .env'deki kısa tanım ya da Görkem Yorulmaz varsayılanı
+  if (!p.text.trim()) return { text: process.env.USER_ABOUT || "Adı Görkem Yorulmaz. Türkiye'de yaşıyor, Samsung Galaxy Tab S12 Ultra kullanıyor.", updated_at: null };
   return p;
 }
 export function saveProfile(text: string): Profile {

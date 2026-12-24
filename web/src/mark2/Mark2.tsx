@@ -122,18 +122,24 @@ export default function Mark2(p: Mark2Props) {
       <div className="m2-bg"><div className="m2-grid" /><div className="m2-rings-bg" /><div className="m2-vig" /></div>
 
       <header className="m2-top">
-        <DayRuler day={now.getDate()} month={now.getMonth()} year={now.getFullYear()} />
-        <div className="m2-top-r">
-          {p.finans && p.finans.length > 0 && <FinansSeridi kalemler={p.finans} onTikla={() => p.onHatirlatici?.('finans')} />}
-          {p.onHeyJarvis && (
-            <button className={`jx-hey-btn${p.heyJarvis ? ' on' : ''}`} onClick={p.onHeyJarvis} title="Eller serbest 'Hey Jarvis' sürekli dinleme">
-              {p.heyJarvis ? '🎙 HEY JARVİS · AÇIK' : '🎙 HEY JARVİS'}
-            </button>
-          )}
-          <span className={'m2-link ' + (p.connected ? 'on' : 'off')}>{p.connected ? 'BAĞLI' : 'BAĞLANIYOR'}</span>
-          {p.mock && <button className="m2-demo" onClick={p.onDemo} title="Ollama veya bulut beyin bağla">DEMO · OLLAMA / BEYİN BAĞLA</button>}
-          {!p.mock && p.model && <button className="m2-brain m2-brain-btn" onClick={p.onDemo} title="Beyin ayarlarını aç">BEYİN · {p.model}</button>}
+        <div className="m2-top-row">
+          <DayRuler day={now.getDate()} month={now.getMonth()} year={now.getFullYear()} />
+          <div className="m2-top-r">
+            <span className={'m2-link ' + (p.connected ? 'on' : 'off')}>{p.connected ? 'BAĞLI' : 'BAĞLANIYOR'}</span>
+            {p.mock && <button className="m2-demo" onClick={p.onDemo} title="Ollama veya bulut beyin bağla">DEMO · OLLAMA / BEYİN BAĞLA</button>}
+            {!p.mock && p.model && <button className="m2-brain m2-brain-btn" onClick={p.onDemo} title="Beyin ayarlarını aç">BEYİN · {p.model}</button>}
+          </div>
         </div>
+        {((p.finans && p.finans.length > 0) || p.onHeyJarvis) && (
+          <div className="m2-top-sub">
+            {p.finans && p.finans.length > 0 && <FinansSeridi kalemler={p.finans} onTikla={() => p.onHatirlatici?.('finans')} />}
+            {p.onHeyJarvis && (
+              <button className={`jx-hey-btn${p.heyJarvis ? ' on' : ''}`} onClick={p.onHeyJarvis} title="Eller serbest 'Hey Jarvis' sürekli dinleme">
+                {p.heyJarvis ? '🎙 HEY JARVİS · AÇIK' : '🎙 HEY JARVİS'}
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       <aside className="m2-left" key={'l' + p.panelKey}>
