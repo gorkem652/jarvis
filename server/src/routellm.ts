@@ -147,11 +147,13 @@ export interface StreamResult {
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
   const t0 = performance.now();
+  const timeout = AbortSignal.timeout(35_000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const res = await fetch(BASE_URL + '/chat/completions', {
     method: 'POST',
     headers: { ...yetki(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, stream: true }),
-    signal, // Toplantı Odası: kullanıcı araya girince üretim iptal edilir
+    signal: combined, // Toplantı Odası: kullanıcı araya girince iptal; genel sohbette 35 sn zaman aşımı
   });
   if (!res.ok || !res.body) throw new RouteLLMError(res.status, await res.text());
   const dec = new TextDecoder();

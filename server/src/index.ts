@@ -82,7 +82,7 @@ function saveState() {
  */
 function validVoice(v: VoiceSel | undefined): v is VoiceSel {
   if (!v || typeof v.model !== 'string' || typeof v.voice !== 'string') return false;
-  if (v.model === BROWSER) return true;
+  if (v.model === BROWSER) return MOCK || PROVIDER.tts !== 'gemini-tts';
   // ElevenLabs: anahtar varsa ve ses kimliği biçimi doğruysa (sesler hesaptan gelir, npm run voices'tan değil)
   if (isEleven(v.model)) return elevenReady() && /^[A-Za-z0-9]{8,40}$/.test(v.voice);
   if (isRoutedModel(v.model) || MOCK || !PROVIDER.tts) return false;
@@ -189,7 +189,8 @@ app.get('/api/events', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\n: bağlandı\n\n');
   // Kopup yeniden bağlanan istemci: son gördüğü kimlikten sonraki önemli olaylar (kaçırılan uyanış/uyku) tekrar gönderilir
-  const sonId = Number(req.header('last-event-id') || req.query.son || 0);
+  const hamSon = Number(req.header('last-event-id') || req.query.son || 0);
+  const sonId = hamSon > olayTamponu.sonId ? 0 : hamSon;
   for (const veri of olayTamponu.sonrakiler(sonId)) res.write(veri);
   clients.set(id, { id, device, role, res });
   broadcast({ type: 'presence', online: presence() });
@@ -558,6 +559,7 @@ app.post('/api/clear', (_req, res) => {
 
 // ---------- Sohbet: sahneler hazır oldukça akar ----------
 let busy = false;
+let busySince = 0;
 app.post('/api/chat', async (req, res) => {
   // Tarayıcının ses tanımasından gelen metinde de yanlış duyulmuş hitap düzelir ("Cervis" → "Jarvis")
   const text = hitapDuzelt(String(req.body.text || '').trim().slice(0, 2000));
@@ -579,8 +581,10 @@ app.post('/api/chat', async (req, res) => {
     void toplantiBaslat({ mod: 'tartisma', konu: text, origin: client }).catch(e => console.warn('[toplantı]', e));
     return res.json({ ok: true, toplanti: true });
   }
+  if (busy && Date.now() - busySince > 45_000) busy = false;
   if (busy) return res.status(409).json({ error: 'Jarvis şu an başka bir cevabı hazırlıyor' });
   busy = true;
+  busySince = Date.now();
   const t0 = Date.now();
 
   const prevDevice = state.lastDevice;
@@ -641,7 +645,7 @@ app.post('/api/chat', async (req, res) => {
     state.messages.push(msg);
     saveState();
     broadcast({ type: 'reply', message: msg, origin: client });
-    res.json({ ok: true, scenes: total });
+    res.json({ ok: true, scenes: total, message: msg });
   } catch (e: any) {
     console.error(e);
     broadcast({ type: 'error', error: String(e?.message || e), origin: client });

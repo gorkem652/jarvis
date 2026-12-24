@@ -411,28 +411,29 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     let res;
     try {
       res = await routellmStream(body, (_d, full) => parser.push(full.replace(/<think>[\s\S]*?<\/think>/gi, '')).forEach(enqueue));
-    } catch (e) {
+    } catch (e: any) {
       if (forceNews && e instanceof RouteLLMError && e.status === 400) {
         forceNews = false; // sağlayıcı zorunlu tool_choice'u desteklemiyorsa 'auto' ile tekrar dene
         round--;
         continue;
       }
-      if (!noTools && e instanceof RouteLLMError && e.status === 400 && /does not support tools|tool.*not supported/i.test(e.body)) {
-        noTools = true; // araç çağrısı desteklemeyen yerel Ollama modelleri için araçsız devam et
+      if (!noTools && e instanceof RouteLLMError && e.status === 400 && /does not support tools|tool.*not supported|thought_signature|function_call/i.test(e.body)) {
+        noTools = true; // araç çağrısı desteklemeyen veya sıkı imza isteyen modellerde araçsız devam et
         round--;
         continue;
       }
-      if (e instanceof RouteLLMError && (yogunlukHatasi(e.status, e.body) || e.status === 429 || e.status === 404) && yogunTekrar < 4) {
+      const zamanAsimi = e?.name === 'TimeoutError' || e?.name === 'AbortError' || /timeout|aborted/i.test(String(e?.message || ''));
+      if ((zamanAsimi || (e instanceof RouteLLMError && (yogunlukHatasi(e.status, e.body) || e.status === 429 || e.status === 404))) && yogunTekrar < 4) {
         const yedek = yedekSohbetModelleri(PROVIDER, model).find(m => !denenenModeller.has(m));
         if (yedek) {
           yogunTekrar++;
           denenenModeller.add(yedek);
-          log(`${model} kullanılamıyor, ${yedek} deneniyor`);
+          log(`${model} yanıt vermedi, ${yedek} deneniyor`);
           model = yedek;
           round--;
           continue;
         }
-        if (yogunlukHatasi(e.status, e.body) && yogunTekrar === 0) {
+        if ((zamanAsimi || (e instanceof RouteLLMError && yogunlukHatasi(e.status, e.body))) && yogunTekrar === 0) {
           yogunTekrar++;
           log(`${model} yoğun, tekrar deneniyor`);
           await new Promise(r => setTimeout(r, 800));

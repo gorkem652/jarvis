@@ -91,11 +91,14 @@ export async function getState(): Promise<AppState> {
 
 let hizliPoll: (() => void) | null = null;
 
-/** image: kamera/fotoğraf (data URL). lab: Uzay Laboratuvarı açıksa ekrandaki durum. Cevap SSE veya JSON poll ile sahne sahne gelir. */
-export async function sendChat(text: string, device: Device, image?: string, lab?: object | null, kitapSohbeti?: { id: string; ilk: boolean } | null, gok?: object | null) {
+export interface ChatPostResult { ok: boolean; scenes?: number; toplanti?: boolean; message?: StoredMessage }
+/** image: kamera/fotoğraf (data URL). lab: Uzay Laboratuvarı açıksa ekrandaki durum. Cevap SSE veya JSON poll ile sahne sahne gelir; SSE koparsa doğrudan HTTP cevabından da oynatılır. */
+export async function sendChat(text: string, device: Device, image?: string, lab?: object | null, kitapSohbeti?: { id: string; ilk: boolean } | null, gok?: object | null): Promise<ChatPostResult> {
   const r = await fetch('/api/chat', { method: 'POST', headers: headers(), body: JSON.stringify({ text, device, client: clientId, image, ...(lab ? { lab } : {}), ...(kitapSohbeti ? { kitapSohbeti } : {}), ...(gok ? { gok } : {}) }) });
   hizliPoll?.();
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'hata');
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Sunucu hatası (HTTP ${r.status})`);
+  return data as ChatPostResult;
 }
 
 export interface ElevenUsage { used: number; limit: number; resetAt: string | null; tier: string }
@@ -264,11 +267,25 @@ export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onS
     };
   };
 
+  const onVisible = () => {
+    if (closed || document.visibilityState !== 'visible') return;
+    if (dogrudanSse && (!es || es.readyState !== EventSource.OPEN)) {
+      es?.close();
+      es = null;
+      sonId = '';
+      openSse();
+    } else if (!dogrudanSse) {
+      hizliPoll?.();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisible);
+
   if (dogrudanSse) openSse();
   else startPoll();
 
   return () => {
     closed = true;
+    document.removeEventListener('visibilitychange', onVisible);
     if (role === 'screen') hizliPoll = null;
     if (pollTimer) clearTimeout(pollTimer);
     es?.close();

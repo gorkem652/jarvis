@@ -939,8 +939,8 @@ export default function App() {
           break;
         }
         case 'reply': {
-          setMessages(m => [...m, e.message]);
           const r = e.message.reply;
+          setMessages(m => (r && m.some(x => x.reply?.id === r.id) ? m : [...m, e.message]));
           if (!r) break;
           setModel(brainLabel(r)); // cevap başına rozet
           console.info(`[beyin] ${r.router ?? '?'} → ${r.model ?? '?'}`);
@@ -962,6 +962,7 @@ export default function App() {
           const l = liveRef.current;
           if (l) { l.ended = true; wakeLive(l); }
           setPreCaption(''); setCore('idle'); setTelemetry(t => [...t, 'hata: ' + e.error]);
+          flash(`Cevap alınamadı: ${e.error}`);
           break;
         }
         case 'handoff':
@@ -1273,10 +1274,20 @@ export default function App() {
       // Uzay Laboratuvarı açıksa ekrandaki durum da gider ("neden dondu?" gibi sorular için)
       const ks = sohbetRef.current;
       if (ks) ks.at = simdi();
-      await sendChat(t, device, image, handsRef.current && elMod.current === 'uzay' ? labContext() : null, ks ? { id: ks.id, ilk: sohbetIlk } : null, gokRef.current ? gokContext() : null);
+      const res = await sendChat(t, device, image, handsRef.current && elMod.current === 'uzay' ? labContext() : null, ks ? { id: ks.id, ilk: sohbetIlk } : null, gokRef.current ? gokContext() : null);
+      const msg = res?.message;
+      const r = msg?.reply;
+      if (r && liveRef.current?.id !== r.id) {
+        setMessages(m => (m.some(x => x.reply?.id === r.id) ? m : [...m, msg]));
+        play(r);
+      } else if (!res?.toplanti && !r && coreRef.current === 'thinking') {
+        setCore('idle');
+      }
     } catch (e: any) {
       setCore('idle');
-      setTelemetry(['hata: ' + e.message]);
+      const hata = e?.message || 'Sunucuya ulaşılamadı';
+      setTelemetry(['hata: ' + hata]);
+      flash(`Cevap alınamadı: ${hata}`);
     }
   };
 
