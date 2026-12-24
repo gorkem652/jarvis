@@ -162,7 +162,7 @@ export function modelSec(s: Saglayici, rol: Rol, liste: string[]): string | unde
   return s.varsayilan[rol];
 }
 
-const GEMINI_YEDEK = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-flash-lite-latest'];
+const GEMINI_YEDEK = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
 const GEMINI_SOHBET_DISI = /embedding|imagen|image|nano-banana|veo|tts|audio|realtime|aqa|bison|learnlm|robotics|computer-use|deep-research|live|transcribe|decision/i;
 
 /** Birincil sohbet modeli yoğun (503) ya da erişilemezse denenebilecek yedek sohbet modelleri */
@@ -176,10 +176,10 @@ export function yedekSohbetModelleri(s: Saglayici, birincil: string, liste: stri
     const lite = sohbet.filter(m => /^gemini-\d+(\.\d+)?-flash-lite$/i.test(m)).sort(yeniSirala);
     const digerFlash = sohbet.filter(m => /flash/i.test(m)).sort(yeniSirala);
     const pro = sohbet.filter(m => /^gemini-\d+(\.\d+)?-pro$/i.test(m)).sort(yeniSirala);
-    // İlk 3 adayda hem standart flash hem flash-lite çeşitliliği olsun (paralel yarışta lite hızla yanıt verir)
+    // İlk 3 adayda en güçlü çalışan flash + flash-lite + preview çeşitliliği olsun
     ekle(flash[0]);
     ekle(lite[0]);
-    ekle(lite[1] ?? digerFlash[0]);
+    ekle(sohbet.find(m => m === 'gemini-3-flash-preview') ?? digerFlash[0]);
     for (const g of [flash, lite, digerFlash, pro]) g.forEach(ekle);
     if (!liste.length) GEMINI_YEDEK.forEach(ekle);
     return adaylar.slice(0, 5);

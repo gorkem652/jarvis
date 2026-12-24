@@ -81,9 +81,9 @@ function Ekran({ k, g, onYuklendi, onTikla }: { k: Kamera; g: Gorunum; onYuklend
   // YouTube resmî gömme oynatıcısı (Chrome Android'de Error 153 olmasın diye referrerPolicy ekli)
   if (g === 'canli' && k.canliOynatici) return k.kaynak === 'youtube'
     ? <iframe src={k.canliOynatici} title={k.ad} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen" onLoad={onYuklendi} />
-    : <iframe src={k.canliOynatici} title={k.ad} allowFullScreen allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" onLoad={onYuklendi} />;
-  if (g === 'zaman' && k.oynatici) return <iframe src={k.oynatici} title={k.ad} allowFullScreen allow="autoplay; fullscreen" onLoad={onYuklendi} />;
-  return k.resim ? <img src={k.resim} alt={k.ad} onLoad={onYuklendi} onClick={onTikla} title={onTikla ? 'Büyütmek için tıkla' : 'Küçültmek için tıkla'} className={onTikla ? 'tikla' : ''} /> : null;
+    : <iframe src={k.canliOynatici} title={k.ad} referrerPolicy="no-referrer" allowFullScreen allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" onLoad={onYuklendi} />;
+  if (g === 'zaman' && k.oynatici) return <iframe src={k.oynatici} title={k.ad} referrerPolicy="no-referrer" allowFullScreen allow="autoplay; fullscreen" onLoad={onYuklendi} />;
+  return k.resim ? <img src={k.resim} alt={k.ad} referrerPolicy="no-referrer" onLoad={onYuklendi} onClick={onTikla} title={onTikla ? 'Büyütmek için tıkla' : 'Küçültmek için tıkla'} className={onTikla ? 'tikla' : ''} /> : null;
 }
 function Dugmeler({ k, g, setG, ekstra }: { k: Kamera; g: Gorunum; setG(g: Gorunum): void; ekstra?: React.ReactNode }) {
   const yt = k.kaynak === 'youtube';

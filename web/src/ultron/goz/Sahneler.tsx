@@ -46,7 +46,7 @@ export function KameraDuvari({ kameralar, durum, onSec, onKapat }: { kameralar: 
         {(durum === 'tamam' ? kameralar : Array.from({ length: 9 }, () => null)).map((k, i) => (
           <div key={k?.id ?? i} className={`ug-duvar-hucre${k && i < acilan ? ' acik' : ''}`}>
             <div className="ug-kam-statik" />
-            {k && i < acilan && k.canliOynatici && <iframe src={`${k.canliOynatici}&controls=0`} title={k.ad} allow="autoplay; encrypted-media" tabIndex={-1} />}
+            {k && i < acilan && k.canliOynatici && <iframe src={`${k.canliOynatici}&controls=0`} title={k.ad} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen" tabIndex={-1} />}
             <div className="ug-duvar-tarama" />
             <span className="sol-ust">CAM-{String(i + 1).padStart(2, '0')}</span>
             <span className="sag-ust">{an}</span>

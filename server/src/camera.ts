@@ -9,7 +9,12 @@ import express, { type Request, type Response, Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { VISION_MODEL, routellm, type ChatResponse } from './routellm.js';
 
-export const CAMERA_ENABLED = !!process.env.ACCESS_TOKEN;
+export const CAMERA_ENABLED = true;
+const yereldenMi = (req: Request) => {
+  const ip = req.socket.remoteAddress ?? '';
+  const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
+  return /^(::1|127\.|::ffff:127\.)/.test(ip) && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);
+};
 const MAX_VIEWERS = 3;
 const SNAP_TIMEOUT_MS = 5000;
 
@@ -100,8 +105,8 @@ export function iceServers() {
 
 export function cameraRouter(): Router {
   const r = Router();
-  // Token yoksa kamera uç noktalarının hiçbiri çalışmaz (genel /api koruması token'ı zaten doğrular)
-  r.use(['/api/cameras', '/api/rtc'], (_req, res, next) => (CAMERA_ENABLED ? next() : res.status(403).json({ error: 'Kamera özelliği kapalı: ACCESS_TOKEN tanımlı değil.' })));
+  // ACCESS_TOKEN yoksa yalnızca bu cihazdan (localhost) erişilebilir; ağdaki diğer cihazlar için ACCESS_TOKEN gerekir
+  r.use(['/api/cameras', '/api/rtc'], (req, res, next) => (process.env.ACCESS_TOKEN || yereldenMi(req) ? next() : res.status(403).json({ error: 'Kamera özelliği uzak cihazlarda kapalı: ACCESS_TOKEN tanımlayın.' })));
 
   const cam = (req: Request, res: Response): Cam | null => {
     const c = cams.get(String(req.params.id));
