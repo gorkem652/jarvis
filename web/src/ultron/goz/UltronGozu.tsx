@@ -8,7 +8,7 @@ import { metric } from '../../lib/api';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { voice } from '../../lib/speech';
-import { gozArastir, gozAyar, gozKameraDuvar, gozKameraId, gozKameraYakin, gozKatmanlar, gozNobet, gozSor, gozTvUlkeler, gozUcak, gozUlkeTv, gozUydular, gozYer, konusYolu, sesCoz, type DepremAlarmi, type Gecis, type GozVeri, type NobetDurumu, type NobetOlayi, type SorCevap, type TvKanal, type TvUlke, type UcakHedefi, type Kamera } from '../api';
+import { gozArastir, gozAyar, gozKameraDuvar, gozKameraId, gozKameraYakin, gozKatmanlar, gozNobet, gozSor, gozTvUlkeler, gozUcak, gozUlkeTv, gozUydular, gozYer, konusYolu, sesCoz, type DepremAlarmi, type Gecis, type GozVeri, type NobetDurumu, type NobetOlayi, type SorCevap, type TvUlke, type UcakHedefi, type Kamera } from '../api';
 import { KameraDuvari, KokpitHud, SinyalAlarmi, UlkeTvModal, UyanisPerdesi, type Sinyal } from './Sahneler';
 import { UltronMuzik } from './muzik';
 import { SnapDetector, ekKare, startClapListener, type ClapListener } from '../../lib/clap';
@@ -25,7 +25,7 @@ import { AjanKarti, AlarmKarti, AltBant, Daktilo, DosyaKarti, GecisKarti, Kaynak
 import '../ultron.css';
 import './goz.css';
 
-const KATMAN_ADI: Record<string, GorselKatman> = { ucus: 'ucus', deprem: 'deprem', yangin: 'yangin', uydu: 'uydu', haber: 'haber', siber: 'siber', hava: 'hava', askeri: 'askeri', kamera: 'kamera' };
+const KATMAN_ADI: Record<string, GorselKatman> = { ucus: 'ucus', gemi: 'gemi', deprem: 'deprem', yangin: 'yangin', uydu: 'uydu', haber: 'haber', siber: 'siber', hava: 'hava', askeri: 'askeri', kamera: 'kamera' };
 const BILINMIYOR = 'Bunu göremiyorum. Başının üstündeki uçakları, Uzay İstasyonu geçişini, casus uçaklarını, depremleri, uyduları, yangınları ya da haberleri sor.';
 const FILTRE_SOZ: Record<Filtre, string> = { normal: 'Normal görüş.', termal: 'Termal görüş.', gece: 'Gece görüşü.', crt: 'Tüplü ekran.' };
 const tr = (x: number) => x.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
@@ -107,7 +107,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
   const [duvar, setDuvar] = useState<{ durum: 'yukleniyor' | 'tamam' | 'yok' | 'anahtar' | 'hata'; kameralar: Kamera[] } | null>(null);
   const [tvUlkeler, setTvUlkeler] = useState<TvUlke[]>([]);
   const tvUlkelerRef = useRef<TvUlke[]>([]);
-  const [ulkeTv, setUlkeTv] = useState<{ durum: 'yukleniyor' | 'tamam' | 'yok' | 'hata'; ulke: TvUlke | null; kanallar: TvKanal[] } | null>(null);
+  const [ulkeTv, setUlkeTv] = useState<{ ulke: TvUlke | null; url: string } | null>(null);
   const [sinyal, setSinyal] = useState<Sinyal | null>(null);
   const sinyalSonra = useRef<(() => void) | null>(null);
   const [kokpit, setKokpit] = useState(false);
@@ -609,23 +609,24 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
   const duvarKapat = () => setDuvar(null);
   const ulkeTvAc = async (kodVeyaAd: string) => {
     const aranan = sade(kodVeyaAd).trim();
-    const u = tvUlkelerRef.current.find(x => sade(x.kod) === aranan || sade(x.ad) === aranan) ?? null;
+    const u = tvUlkelerRef.current.find(x => sade(x.kod) === aranan || sade(x.ad) === aranan)
+      ?? tvUlkelerRef.current.find(x => sade(x.ad).includes(aranan) || aranan.includes(sade(x.ad)))
+      ?? null;
     if (u) {
       kureRef.current?.odakla(u.lat, u.lon, 2.2, zamanRef.current);
       efekt.kilit();
-    }
-    setUlkeTv({ durum: 'yukleniyor', ulke: u, kanallar: [] });
-    const r = await gozUlkeTv(u?.kod ?? kodVeyaAd).catch(() => null);
-    if (!r) {
-      setUlkeTv({ durum: 'hata', ulke: u, kanallar: [] });
-      void konus('Televizyon yayınına ulaşamadım.');
+      setUlkeTv({ ulke: u, url: u.tvgardenUrl });
+      void konus(`${u.ad} televizyon kanalları açılıyor.`);
       return;
     }
-    const durum = r.kanallar.length ? 'tamam' : 'yok';
-    setUlkeTv({ durum, ulke: r.ulke ?? u, kanallar: r.kanallar });
-    if (r.ulke && !u) kureRef.current?.odakla(r.ulke.lat, r.ulke.lon, 2.2, zamanRef.current);
-    if (durum === 'tamam') void konus(`${r.ulke?.ad ?? kodVeyaAd} canlı televizyon kanalları açıldı.`);
-    else void konus(`${r.ulke?.ad ?? kodVeyaAd} için şu an canlı kanal bulunamadı.`);
+    const r = await gozUlkeTv(kodVeyaAd).catch(() => null);
+    const hedefUrl = r?.tvgardenUrl || 'https://tvgarden.world/';
+    if (r?.ulke) {
+      kureRef.current?.odakla(r.ulke.lat, r.ulke.lon, 2.2, zamanRef.current);
+      efekt.kilit();
+    }
+    setUlkeTv({ ulke: r?.ulke ?? null, url: hedefUrl });
+    void konus(`${r?.ulke?.ad ?? 'Dünya'} televizyon kanalları açılıyor.`);
   };
   // Kokpitteyken motor uğultusu (efekt sesi kapalıysa çalmaz)
   useEffect(() => { if (kokpit && !sessiz) efekt.motor(true); return () => efekt.motor(false); }, [kokpit, sessiz]);
@@ -941,7 +942,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
         )}
         {kokpit && kilit?.tur === 'ucak' && <KokpitHud h={kilit.hedef} onCik={() => kokpitAc(false)} />}
         {duvar && <KameraDuvari kameralar={duvar.kameralar} durum={duvar.durum} onKapat={duvarKapat} onSec={c => { duvarKapat(); kameraKilitle({ id: c.id, ad: c.ad, lat: c.lat, lon: c.lon }); }} />}
-        {ulkeTv && <UlkeTvModal ulke={ulkeTv.ulke} ulkeler={tvUlkeler} kanallar={ulkeTv.kanallar} durum={ulkeTv.durum} onUlkeSec={kod => void ulkeTvAc(kod)} onKapat={() => setUlkeTv(null)} />}
+        {ulkeTv && <UlkeTvModal ulke={ulkeTv.ulke} ulkeler={tvUlkeler} url={ulkeTv.url} onUlkeSec={kod => void ulkeTvAc(kod)} onKapat={() => setUlkeTv(null)} />}
         {sinyal && <SinyalAlarmi s={sinyal} onBitti={() => { setSinyal(null); const f = sinyalSonra.current; sinyalSonra.current = null; f?.(); }} />}
         <div className="ug-tarama" aria-hidden />
         <div className="ug-kose" aria-hidden><i /><i /><i /><i /></div>

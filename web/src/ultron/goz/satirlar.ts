@@ -5,6 +5,7 @@ import type { GorselKatman } from './kure';
 export interface Satir { id: string; gorsel: GorselKatman; veri: KatmanAd; ad: string; ikon: string; anahtar: string; birim: string }
 export const SATIRLAR: Satir[] = [
   { id: 'ucus', gorsel: 'ucus', veri: 'ucus', ad: 'Uçuşlar', ikon: '✈', anahtar: 'flights_now', birim: 'uçak havada' },
+  { id: 'gemi', gorsel: 'gemi', veri: 'gemi', ad: 'Gemiler', ikon: '⛴', anahtar: 'ships_now', birim: 'gemi denizde' },
   { id: 'deprem_dunya', gorsel: 'deprem', veri: 'deprem_dunya', ad: 'Depremler · dünya', ikon: '◎', anahtar: 'quakes_1h', birim: 'son 1 saatte' },
   { id: 'deprem_tr', gorsel: 'deprem', veri: 'deprem_tr', ad: 'Depremler · Türkiye', ikon: '◉', anahtar: 'tr_quakes_24h', birim: 'son 24 saatte' },
   { id: 'yangin', gorsel: 'yangin', veri: 'yangin', ad: 'Yangınlar', ikon: '▲', anahtar: 'fires_24h', birim: 'aktif nokta (24 sa)' },

@@ -10,15 +10,15 @@ export type Lens = 'dunya' | 'hava' | 'deniz' | 'afet' | 'kamera';
 /** bakis: null = serbest dönüş (bütün dünya); zoom: kürede 1 + 3/zoom kamera uzaklığı */
 export interface LensTanim { id: Lens; ad: string; katmanlar: string[]; bakis: { lat: number; lon: number; zoom: number } | null }
 export const LENSLER: LensTanim[] = [
-  { id: 'dunya', ad: 'DÜNYA', katmanlar: ['deprem', 'ucus', 'askeri', 'yangin', 'uydu', 'haber', 'siber', 'hava', 'kamera'], bakis: null },
+  { id: 'dunya', ad: 'DÜNYA', katmanlar: ['deprem', 'ucus', 'gemi', 'askeri', 'yangin', 'uydu', 'haber', 'siber', 'hava', 'kamera'], bakis: null },
   { id: 'hava', ad: 'HAVA', katmanlar: ['ucus', 'askeri', 'uydu'], bakis: { lat: 44, lon: 24, zoom: 1.5 } },
-  { id: 'deniz', ad: 'DENİZ', katmanlar: ['gemi', 'askeri'], bakis: { lat: 42.5, lon: 33, zoom: 2.3 } },
+  { id: 'deniz', ad: 'DENİZ', katmanlar: ['gemi', 'askeri'], bakis: { lat: 59.5, lon: 23.0, zoom: 2.3 } },
   { id: 'afet', ad: 'AFET', katmanlar: ['deprem', 'yangin', 'hava'], bakis: { lat: 30, lon: 35, zoom: 1.15 } },
   { id: 'kamera', ad: 'KAMERALAR', katmanlar: ['kamera', 'deprem', 'yangin'], bakis: { lat: 39.5, lon: 33, zoom: 1.6 } },
 ];
 // Kürenin çizebildiği katmanlar (kure.ts GORSEL_KATMANLAR ile aynı; burada three.js yüklenmesin diye ayrı)
-const GORSEL = new Set<string>(['deprem', 'ucus', 'askeri', 'yangin', 'uydu', 'haber', 'siber', 'hava', 'kamera'] satisfies GorselKatman[]);
-/** Lens → açılacak görsel katmanlar; projede karşılığı olmayan (ör. gemi) katmanlar `eksik`te döner */
+const GORSEL = new Set<string>(['deprem', 'ucus', 'gemi', 'askeri', 'yangin', 'uydu', 'haber', 'siber', 'hava', 'kamera'] satisfies GorselKatman[]);
+/** Lens → açılacak görsel katmanlar; projede karşılığı olmayan katmanlar `eksik`te döner */
 export function lensKatmanlari(l: Lens): { acik: GorselKatman[]; eksik: string[] } {
   const t = LENSLER.find(x => x.id === l)!;
   return { acik: t.katmanlar.filter(k => GORSEL.has(k)) as GorselKatman[], eksik: t.katmanlar.filter(k => !GORSEL.has(k)) };
@@ -30,7 +30,7 @@ export function lensKatmanlari(l: Lens): { acik: GorselKatman[]; eksik: string[]
 export interface Sayac { id: string; ad: string; veri: KatmanAd | null; anahtar: string | null }
 export const SAYACLAR: Sayac[] = [
   { id: 'ucak', ad: 'UÇAK', veri: 'ucus', anahtar: 'flights_now' },
-  { id: 'gemi', ad: 'GEMİ', veri: null, anahtar: null },
+  { id: 'gemi', ad: 'GEMİ', veri: 'gemi', anahtar: 'ships_now' },
   { id: 'uydu', ad: 'UYDU', veri: 'uydu', anahtar: 'uydu_sayisi' },
   { id: 'deprem', ad: 'DEPREM 24S', veri: 'deprem_dunya', anahtar: 'quakes_24h' },
   { id: 'yangin', ad: 'YANGIN', veri: 'yangin', anahtar: 'fires_24h' },
@@ -254,6 +254,8 @@ export const KAYNAKLAR: { katman: string; kaynak: string; lisans: string; url: s
   { katman: 'Depremler · dünya', kaynak: 'USGS Earthquake Hazards Program', lisans: 'Kamu malı (ABD federal verisi)', url: 'https://earthquake.usgs.gov' },
   { katman: 'Depremler · Türkiye', kaynak: 'AFAD / Kandilli Rasathanesi', lisans: 'Kamuya açık veri; kaynak gösterilerek', url: 'https://deprem.afad.gov.tr' },
   { katman: 'Uçuşlar', kaynak: 'OpenSky Network', lisans: 'Ticari olmayan kullanım; OpenSky kullanım şartları', url: 'https://opensky-network.org' },
+  { katman: 'Gemiler', kaynak: 'Fintraffic Digitraffic Marine AIS', lisans: 'CC BY 4.0 (anahtarsız canlı AIS)', url: 'https://www.digitraffic.fi/en/marine-traffic/' },
+  { katman: 'Dünya TV', kaynak: 'tvgarden.world', lisans: 'Açık/ücretsiz canlı TV yayın dizini', url: 'https://tvgarden.world/' },
   { katman: 'Askerî uçuşlar · hedef konumu', kaynak: 'adsb.lol', lisans: 'ODbL 1.0', url: 'https://adsb.lol' },
   { katman: 'Uçak kimliği · rota', kaynak: 'hexdb.io', lisans: 'Ücretsiz API; kullanım şartlarına tabi', url: 'https://hexdb.io' },
   { katman: 'Havalimanları', kaynak: 'OurAirports', lisans: 'Kamu malı', url: 'https://ourairports.com/data/' },

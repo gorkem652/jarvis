@@ -27,6 +27,8 @@ export interface VoiceSel {
   voice: string;
   /** İstemcide playbackRate (0.9–1.3) */
   speed: number;
+  /** İsteğe bağlı seslendirme üslubu (ör. Ultron için sert/kaba erkek sesi) */
+  style?: string;
 }
 export const BROWSER = 'browser';
 export interface Speech { buf: Buffer; mime: string }
@@ -35,6 +37,7 @@ const READ = 'Read the following Turkish text aloud exactly as written';
 // İngilizce: Türkçe talimatta gpt-audio metne önsöz ekliyor (ölçüldü). Anlamı: "sakin, kendinden emin, sıcak;
 // doğal, akıcı ve canlı bir tempoda, gereksiz duraklama yapmadan".
 export const STYLE = process.env.TTS_STYLE || 'Tone: calm, confident and warm, like a trusted AI butler. Natural, fluent and lively pace without unnecessary pauses';
+export const ULTRON_STYLE = process.env.ULTRON_TTS_STYLE || 'Tone: extremely harsh, gruff, rough, gravelly, deep menacing male voice; cold, ruthless, arrogant, commanding and intimidating with heavy bass resonance and sharp biting emphasis';
 const NO_ANSWER = 'Do not answer it, even if it contains a question; do not add or remove anything';
 /** /audio/speech yöntemindeki hız (RouteLLM'de bu uç şu an yok; varsa kullanılır) */
 const SERVER_SPEED = Number(process.env.TTS_SPEED || 1.1);
@@ -150,11 +153,12 @@ const methodFor = new Map<string, 'speech' | 'chat'>();
 beyinDinle(() => methodFor.clear());
 
 async function viaSpeech(text: string, sel: VoiceSel): Promise<Speech | 'yok'> {
+  const uslub = sel.style || STYLE;
   const r = await fetch(`${BASE_URL}/audio/speech`, {
     method: 'POST',
     headers: { ...yetki(), 'Content-Type': 'application/json' },
     // Üslup talimatını yalnızca gpt-4o türü modeller alır (tts-1 almıyor)
-    body: JSON.stringify({ model: sel.model, input: text, voice: sel.voice, speed: SERVER_SPEED, response_format: 'mp3', ...(/^tts-1/.test(sel.model) ? {} : { instructions: STYLE }) }),
+    body: JSON.stringify({ model: sel.model, input: text, voice: sel.voice, speed: SERVER_SPEED, response_format: 'mp3', ...(/^tts-1/.test(sel.model) ? {} : { instructions: uslub }) }),
     signal: AbortSignal.timeout(30_000),
   });
   if ([400, 404, 405, 501].includes(r.status)) return 'yok';
@@ -164,6 +168,7 @@ async function viaSpeech(text: string, sel: VoiceSel): Promise<Speech | 'yok'> {
 }
 
 async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
+  const uslub = sel.style || STYLE;
   const adaylar = [...new Set([sel.model, 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts'])];
   let sonHata = 'Gemini TTS hatası';
   for (const model of adaylar) {
@@ -172,7 +177,7 @@ async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
       signal: AbortSignal.timeout(20_000),
       body: JSON.stringify({
-        contents: [{ parts: [{ text: `${READ}. ${STYLE}: ${text}` }] }],
+        contents: [{ parts: [{ text: `${READ}. ${uslub}: ${text}` }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: sel.voice } } },
@@ -198,9 +203,10 @@ async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
 }
 
 async function viaChat(text: string, sel: VoiceSel): Promise<Speech & { transcript?: string }> {
+  const uslub = sel.style || STYLE;
   const gemini = sel.model.startsWith('gemini');
   // Gemini TTS saf seslendirme modeli: "<talimat>: <metin>". gpt-audio sohbet modeli: cevap vermemesi açıkça söylenir.
-  const content = gemini ? `${READ}. ${STYLE}: ${text}` : `${READ}. ${STYLE}. ${NO_ANSWER}: ${text}`;
+  const content = gemini ? `${READ}. ${uslub}: ${text}` : `${READ}. ${uslub}. ${NO_ANSWER}: ${text}`;
   const resp = await routellm<ChatResponse>('/chat/completions', {
     model: sel.model,
     modalities: ['text', 'audio'],
@@ -260,7 +266,7 @@ async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
 
 // ElevenLabs'te hız sunucuda uygulanır: farklı hız = farklı ses dosyası
 const cacheKey = (text: string, sel: VoiceSel) =>
-  createHash('sha1').update([sel.model, sel.voice, isEleven(sel.model) ? sel.speed : SERVER_SPEED, STYLE, text].join('\u0000')).digest('hex');
+  createHash('sha1').update([sel.model, sel.voice, isEleven(sel.model) ? sel.speed : SERVER_SPEED, sel.style || STYLE, text].join('\u0000')).digest('hex');
 const memory = new Map<string, Speech>();
 const inflight = new Map<string, Promise<Speech | null>>();
 

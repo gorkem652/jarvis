@@ -16,8 +16,8 @@ import { CITIES } from '../../data/cities';
 import { tohumlu, yumusak } from '../zaman';
 import type { GozVeri, KatmanAd } from '../api';
 
-export type GorselKatman = 'deprem' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
-export const GORSEL_KATMANLAR: GorselKatman[] = ['deprem', 'ucus', 'askeri', 'yangin', 'uydu', 'haber', 'siber', 'hava', 'kamera'];
+export type GorselKatman = 'deprem' | 'ucus' | 'gemi' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
+export const GORSEL_KATMANLAR: GorselKatman[] = ['deprem', 'ucus', 'gemi', 'askeri', 'yangin', 'uydu', 'haber', 'siber', 'hava', 'kamera'];
 export type Filtre = 'normal' | 'termal' | 'gece' | 'crt';
 const RAD = Math.PI / 180;
 /** (enlem, boylam) → küre üstünde nokta (lon 0 → +z, kameraya bakar) */
@@ -171,8 +171,8 @@ export class GozKuresi {
   // Deprem alarmı
   private alarm: { mesh: THREE.InstancedMesh; bas: number } | null = null;
   private filtrePass: ShaderPass;
-  private gorunurluk: Record<GorselKatman, boolean> = { deprem: true, ucus: true, askeri: true, yangin: true, uydu: true, haber: true, siber: true, hava: true, kamera: true };
-  private acilisSira: Record<GorselKatman, number> = { deprem: 0, ucus: 1, askeri: 1.5, yangin: 2, uydu: 3, haber: 4, siber: 5, hava: 6, kamera: 6.5 };
+  private gorunurluk: Record<GorselKatman, boolean> = { deprem: true, ucus: true, gemi: true, askeri: true, yangin: true, uydu: true, haber: true, siber: true, hava: true, kamera: true };
+  private acilisSira: Record<GorselKatman, number> = { deprem: 0, ucus: 1, gemi: 1.25, askeri: 1.5, yangin: 2, uydu: 3, haber: 4, siber: 5, hava: 6, kamera: 6.5 };
   private olcek = 1;
   private dikey = false;
   // Kamera: küre döner (boylam, enlem), uzaklık zoom'la
@@ -311,6 +311,30 @@ export class GozKuresi {
       this.ucusIz = new THREE.LineBasicMaterial({ color: '#ff6a5a', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
       g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(iz, 3)), this.ucusIz));
       this.katmanKoy('ucus', g);
+    }
+    // Gemiler (AIS): turkuaz-mavi nokta + seyir izi
+    const gemiler = (k.gemi?.durum !== 'yok' ? k.gemi?.items ?? [] : []) as [number, number, number, number, string, number][];
+    if (gemiler.length) {
+      const g = new THREE.Group();
+      const p = new Float32Array(gemiler.length * 3), t = new Float32Array(gemiler.length), b = new Float32Array(gemiler.length), iz: number[] = [];
+      gemiler.forEach(([lat, lon, hiz, yon], i) => {
+        const rr = 1.0025;
+        const v = vek(lat, lon, rr); p.set([v.x, v.y, v.z], i * 3);
+        t[i] = hiz >= 1 ? 0.9 : 0.25;
+        b[i] = hiz >= 5 ? 7.5 : 5;
+        if (hiz >= 1 && Number.isFinite(yon)) {
+          const d = 0.28, la2 = lat - Math.cos(yon * RAD) * d, lo2 = lon - Math.sin(yon * RAD) * d / Math.max(0.2, Math.cos(lat * RAD));
+          const w = vek(la2, lo2, rr);
+          iz.push(v.x, v.y, v.z, w.x, w.y, w.z);
+        }
+      });
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      pg.setAttribute('aTohum', new THREE.BufferAttribute(t, 1));
+      pg.setAttribute('aBoy', new THREE.BufferAttribute(b, 1));
+      g.add(new THREE.Points(pg, this.noktaMalzeme(new THREE.Color('#38e8ff'), new THREE.Color('#d8fbff'))));
+      if (iz.length) g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(iz, 3)), new THREE.LineBasicMaterial({ color: '#38e8ff', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false })));
+      this.katmanKoy('gemi', g);
     }
     // Askerî uçaklar: kırmızı nokta + yön izi; keşif uçakları ve Karadeniz'dekiler etiketli
     const mil = (k.askeri?.durum !== 'yok' ? k.askeri?.items ?? [] : []) as { hex: string; cs: string; lat: number; lon: number; yon: number | null; irtifa: number | null; kesif: string | null; tanim: string | null; tip: string | null }[];
@@ -821,5 +845,5 @@ function yakinBoylam(den: number, e: number) { let d = ((e - den) % 360 + 540) %
 
 /** Görsel katman ↔ veri katmanı */
 export const VERI_KATMANI: Record<GorselKatman, KatmanAd[]> = {
-  deprem: ['deprem_dunya', 'deprem_tr'], ucus: ['ucus'], askeri: ['askeri'], yangin: ['yangin'], uydu: ['uydu'], haber: ['haber'], siber: ['siber'], hava: ['hava'], kamera: ['kamera'],
+  deprem: ['deprem_dunya', 'deprem_tr'], ucus: ['ucus'], gemi: ['gemi'], askeri: ['askeri'], yangin: ['yangin'], uydu: ['uydu'], haber: ['haber'], siber: ['siber'], hava: ['hava'], kamera: ['kamera'],
 };

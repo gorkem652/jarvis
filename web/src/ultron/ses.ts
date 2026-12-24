@@ -9,7 +9,7 @@ export interface Cikislar { ses: AudioNode; muzik: AudioNode; efekt: AudioNode }
 
 /** Ton → oynatma hızı (başlangıç, bitiş). Hız < 1: perde düşer ve süre uzar. */
 export function hiz(kim: PlanReplik['kim'], ton: string): [number, number] {
-  if (kim === 'ultron') return ton === 'fisilti' ? [0.9, 0.9] : [0.93, 0.93];
+  if (kim === 'ultron') return ton === 'fisilti' ? [0.83, 0.83] : [0.86, 0.86];
   if (ton === 'kesik') return [0.97, 0.94];
   if (ton === 'bozuk') return [0.95, 0.6];
   return [1, 1];
@@ -54,6 +54,18 @@ function kirici(ctx: BaseAudioContext, kademe = 10): WaveShaperNode {
   w.curve = c;
   return w;
 }
+/** Ultron için sert, hırıltılı, kaba overdrive dalga şekillendirici */
+function kabaBoz(ctx: BaseAudioContext, guc = 2.8): WaveShaperNode {
+  const w = ctx.createWaveShaper();
+  const c = new Float32Array(2048);
+  for (let i = 0; i < c.length; i++) {
+    const x = (i / (c.length - 1)) * 2 - 1;
+    c[i] = Math.tanh(x * guc) * 0.92;
+  }
+  w.curve = c;
+  w.oversample = '2x';
+  return w;
+}
 function zarf(g: AudioParam, t: number, tepe: number, atak: number, dusus: number) {
   g.setValueAtTime(0, t); g.linearRampToValueAtTime(tepe, t + atak); g.exponentialRampToValueAtTime(0.0001, t + atak + dusus);
 }
@@ -76,16 +88,24 @@ export function replik(ctx: BaseAudioContext, r: PlanReplik, k: Kaynak, t: numbe
   const kuru = ctx.createGain();
   const islak = ctx.createGain();
   if (r.kim === 'ultron') {
-    // Metalik halka modülasyonu: sinyal × 52 Hz taşıyıcı (paralel, %35) + yankı
+    // Aşırı sert, kalın, kaba ve hırıltılı Ultron sesi: bas güçlendirme + sert orta frekans + overdrive + 44 Hz metalik halka modülasyonu + derin yankı
+    const bas = ctx.createBiquadFilter(); bas.type = 'lowshelf'; bas.frequency.value = 140; bas.gain.value = 7;
+    const sert = ctx.createBiquadFilter(); sert.type = 'peaking'; sert.frequency.value = 1850; sert.Q.value = 1.4; sert.gain.value = 4;
+    const boz = kabaBoz(ctx, 2.8);
+    src.connect(bas); bas.connect(sert);
+    const sertKat = ctx.createGain(); sertKat.gain.value = 0.55;
+    sert.connect(boz); boz.connect(sertKat); sertKat.connect(kuru);
+
     const halka = ctx.createGain(); halka.gain.value = 0;
-    const osc = ctx.createOscillator(); osc.frequency.value = 52; osc.connect(halka.gain); osc.start(t); osc.stop(t + sure + 0.1);
-    const halkaSeviye = ctx.createGain(); halkaSeviye.gain.value = 0.22;
-    src.connect(halka); halka.connect(halkaSeviye); halkaSeviye.connect(kuru);
+    const osc = ctx.createOscillator(); osc.frequency.value = 44; osc.connect(halka.gain); osc.start(t); osc.stop(t + sure + 0.1);
+    const halkaSeviye = ctx.createGain(); halkaSeviye.gain.value = 0.28;
+    sert.connect(halka); halka.connect(halkaSeviye); halkaSeviye.connect(kuru);
+
     const fisilti = r.ton === 'fisilti';
-    const gov = ctx.createGain(); gov.gain.value = fisilti ? 0.6 : 0.7;
-    if (fisilti) { const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180; src.connect(hp); hp.connect(gov); } else src.connect(gov);
+    const gov = ctx.createGain(); gov.gain.value = fisilti ? 0.5 : 0.65;
+    if (fisilti) { const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 160; sert.connect(hp); hp.connect(gov); } else sert.connect(gov);
     gov.connect(kuru);
-    islak.gain.value = fisilti ? 0.55 : 0.28;
+    islak.gain.value = fisilti ? 0.55 : 0.32;
     kuru.connect(islak); islak.connect(yanki);
   } else if (r.ton === 'kesik' || r.ton === 'bozuk') {
     // Dijital bozulma: kırıcı karışımı + tekrarlanabilir kısa kesilmeler

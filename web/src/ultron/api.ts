@@ -33,7 +33,7 @@ export async function sesCoz(ctx: BaseAudioContext, yol: string): Promise<AudioB
 
 // ---------------------------------------------------------------- Ultron'un Gözü
 
-export type KatmanAd = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
+export type KatmanAd = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'gemi' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
 export interface KatmanVeri { ad: KatmanAd; kaynak: string; updatedAt: string | null; durum: 'ok' | 'eski' | 'yok'; hata?: string; items: any[]; summary: Record<string, number | string | null> }
 export interface GozVeri { zaman: string; ev: { ad: string; lat: number; lon: number } | null; katmanlar: Partial<Record<KatmanAd, KatmanVeri>> }
 /** Kilitlenebilir uçak hedefi (sunucu: izci.ts ucakKarti) */
@@ -66,9 +66,8 @@ export interface KameraCevap { kamera: Kamera | null; sebep: 'anahtar' | 'yok' |
 export const gozKameraDuvar = () => al<{ kameralar: Kamera[]; sebep: 'anahtar' | 'yok' | 'hata' | null; hata?: string }>('/api/ultron/goz/kamera/duvar');
 export const gozKameraYakin = (lat: number, lon: number) => al<KameraCevap>(`/api/ultron/goz/kamera/yakin?lat=${lat}&lon=${lon}`);
 export const gozKameraId = (id: string, yer?: { lat: number; lon: number } | null) => al<KameraCevap>(`/api/ultron/goz/kamera/${encodeURIComponent(id)}${yer ? `?lat=${yer.lat}&lon=${yer.lon}` : ''}`);
-export interface TvUlke { kod: string; ad: string; lat: number; lon: number }
-export interface TvKanal { id: string; ad: string; baslik: string; embedUrl: string; sayfa: string; dogrulandi: boolean }
-export interface UlkeTvCevap { ulke: TvUlke; kanallar: TvKanal[] }
+export interface TvUlke { kod: string; ad: string; lat: number; lon: number; tvgardenUrl: string }
+export interface UlkeTvCevap { ulke: TvUlke | null; tvgardenUrl: string }
 export const gozTvUlkeler = () => al<{ ulkeler: TvUlke[] }>('/api/ultron/goz/tv/ulkeler');
 export const gozUlkeTv = (ulke: string) => al<UlkeTvCevap>(`/api/ultron/goz/tv?ulke=${encodeURIComponent(ulke)}`);
 export const gozYer = (ad: string) => al<{ yer: { ad: string; lat: number; lon: number } | null }>(`/api/ultron/goz/yer?ad=${encodeURIComponent(ad)}`);

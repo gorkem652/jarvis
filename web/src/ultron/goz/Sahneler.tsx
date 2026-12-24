@@ -2,7 +2,7 @@
 // Hepsi gerçek veriyle: duvardaki yayınlar şu an canlı (sunucu denetler), sinyal gerçek bir askerî uçağın ADS-B kaydı.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Kamera, TvKanal, TvUlke, UcakHedefi } from '../api';
+import type { Kamera, TvUlke, UcakHedefi } from '../api';
 import { efekt } from './efekt';
 
 const saat = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -18,29 +18,27 @@ function useEsc(f: () => void) {
   }, []);
 }
 
-/** Dünya TV oynatıcısı: kürede bir ülkenin adına tıklanınca o ülkenin canlı TV kanallarını gösterir */
+/** Dünya TV oynatıcısı: kürede bir ülkenin adına tıklanınca tvgarden.world üzerinden o ülkedeki TÜM canlı TV kanallarını yüksek kalitede açar */
 export function UlkeTvModal({
-  ulke, ulkeler, kanallar, durum, onUlkeSec, onKapat,
+  ulke, ulkeler, url, onUlkeSec, onKapat,
 }: {
-  ulke: TvUlke | null; ulkeler: TvUlke[]; kanallar: TvKanal[]; durum: 'yukleniyor' | 'tamam' | 'yok' | 'hata';
+  ulke: TvUlke | null; ulkeler: TvUlke[]; url: string;
   onUlkeSec(kod: string): void; onKapat(): void;
 }) {
-  const [secili, setSecili] = useState(0);
   const [an, setAn] = useState(saat());
   const kok = useRef<HTMLDivElement>(null);
   const [sahne, setSahne] = useState<Element | null>(null);
   useEsc(onKapat);
   useEffect(() => { setSahne(sahneBul(kok.current)); }, []);
   useEffect(() => { const i = setInterval(() => setAn(saat()), 1000); return () => clearInterval(i); }, []);
-  useEffect(() => { setSecili(0); }, [ulke?.kod, kanallar.length]);
 
-  const aktif = kanallar[secili] ?? null;
+  const hedefUrl = ulke?.tvgardenUrl || url || 'https://tvgarden.world/';
   const icerik = (
     <div className="ug-tv" role="dialog" aria-label="Dünya TV">
       <header className="ug-tv-ust">
         <div className="ug-tv-baslik">
-          <b>DÜNYA TV</b>
-          <span>{ulke ? `${ulke.ad.toLocaleUpperCase('tr')} · CANLI YAYIN` : 'ÜLKE SEÇİN'}</span>
+          <b>DÜNYA TV · TVGARDEN</b>
+          <span>{ulke ? `${ulke.ad.toLocaleUpperCase('tr')} · TÜM KANALLAR (HD)` : 'TÜM DÜNYA KANALLARI'}</span>
         </div>
         <select
           className="ug-tv-sec"
@@ -54,37 +52,20 @@ export function UlkeTvModal({
         <button className="ug-tv-kapat" onClick={onKapat}>KAPAT ✕</button>
       </header>
 
-      <div className="ug-tv-kanallar">
-        {durum === 'yukleniyor' && <span className="ug-tv-durum">CANLI KANALLAR TARANIYOR…</span>}
-        {durum === 'tamam' && kanallar.map((k, i) => (
-          <button key={k.id} className={i === secili ? 'on' : ''} onClick={() => setSecili(i)}>
-            {k.dogrulandi ? '● ' : ''}{k.ad}
-          </button>
-        ))}
-        {durum === 'yok' && <span className="ug-tv-durum">Bu ülke için şu an açık canlı TV yayını bulunamadı.</span>}
-        {durum === 'hata' && <span className="ug-tv-durum">Canlı TV yayınlarına ulaşılamadı.</span>}
-      </div>
-
       <div className="ug-tv-ekran">
-        {aktif ? (
-          <iframe
-            key={aktif.id}
-            src={aktif.embedUrl}
-            title={aktif.baslik}
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          />
-        ) : (
-          <div className="ug-tv-bos">
-            {durum === 'yukleniyor' ? 'UYDU BAĞLANTISI KURULUYOR…' : 'BİR ÜLKE VEYA KANAL SEÇİN'}
-          </div>
-        )}
+        <iframe
+          key={hedefUrl}
+          src={hedefUrl}
+          title={ulke ? `${ulke.ad} Canlı TV — tvgarden.world` : 'Dünya TV — tvgarden.world'}
+          referrerPolicy="no-referrer"
+          allowFullScreen
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+        />
       </div>
 
       <footer className="ug-tv-alt">
-        <span>{aktif ? `${aktif.ad} — ${aktif.baslik}` : 'Kürede herhangi bir ülke adına tıklayarak o ülkenin kanallarını izleyebilirsiniz.'}</span>
-        {aktif && <a href={aktif.sayfa} target="_blank" rel="noopener noreferrer">YOUTUBE'DA AÇ ↗</a>}
+        <span>Kaynak: tvgarden.world · {ulke ? `${ulke.ad} tüm kanallar` : 'Dünya geneli'} · oynatıcıdan tam ekran ve en yüksek kalite seçilebilir.</span>
+        <a href={hedefUrl} target="_blank" rel="noopener noreferrer">TVGARDEN'DA AÇ ↗</a>
       </footer>
     </div>
   );

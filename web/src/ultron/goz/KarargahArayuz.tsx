@@ -83,7 +83,6 @@ export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, on
             </button>
           );
         })}
-        <div className="ug-katman yok sahte" title="AISSTREAM_API_KEY tanımlı değil"><span className="ik">⛴</span><span className="ad">Gemiler</span><span className="dg">BAĞLI DEĞİL</span></div>
       </div>
       <h3>GÖRÜNÜM</h3>
       <div className="ug-filtreler">

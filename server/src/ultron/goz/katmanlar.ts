@@ -17,7 +17,7 @@ import { bolgeKameralari, type KameraNokta } from './kamera.js';
 import { ytKameralar } from './ytkamera.js';
 
 type F = typeof fetch;
-export type KatmanAdi = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
+export type KatmanAdi = 'deprem_dunya' | 'deprem_tr' | 'ucus' | 'gemi' | 'yangin' | 'uydu' | 'haber' | 'siber' | 'hava' | 'askeri' | 'kamera';
 export type Durum = 'ok' | 'eski' | 'yok';
 export type Ozet = Record<string, number | string | null>;
 export interface KatmanVeri<I = any> {
@@ -283,6 +283,8 @@ export function havaAyristir(j: any, sehirler: { ad: string; lat: number; lon: n
 // ---------------------------------------------------------------- Katmanlar
 
 let evSehri: { ad: string; lat: number; lon: number } | null = null;
+let gemiAdCache: Map<number, string> | null = null;
+let gemiAdZaman = 0;
 export const evSehriAyarla = (s: { ad: string; lat: number; lon: number } | null) => { evSehri = s; KATMAN.hava.sifirla(); };
 
 export const KATMAN = {
@@ -308,6 +310,44 @@ export const KATMAN = {
     if (r.status === 429) throw new Error('OpenSky günlük kotası doldu (429)');
     if (!r.ok) throw new Error(`OpenSky HTTP ${r.status}`);
     return openskyAyristir(await r.json(), Number(ayar().goz?.en_fazla_ucak) || 5000);
+  }),
+  // Gemiler: Fintraffic Digitraffic Marine AIS (ücretsiz, anahtarsız canlı gemi konumları + adları)
+  gemi: new Katman<[number, number, number, number, string, number]>('gemi', 'Digitraffic AIS', sn('gemi', 120), async f => {
+    const baslik = { 'Digitraffic-User': 'Jarvis-Ultron/1.0', Accept: 'application/json' };
+    if (!gemiAdCache || Date.now() - gemiAdZaman > 30 * 60_000) {
+      f('https://meri.digitraffic.fi/api/ais/v1/vessels', { headers: baslik, signal: AbortSignal.timeout(12_000) })
+        .then(r => (r.ok ? r.json() : null))
+        .then((arr: any) => {
+          if (!Array.isArray(arr)) return;
+          const m = new Map<number, string>();
+          for (const v of arr) if (v?.mmsi && v?.name) m.set(Number(v.mmsi), String(v.name).trim());
+          gemiAdCache = m;
+          gemiAdZaman = Date.now();
+        })
+        .catch(() => {});
+    }
+    const r = await f('https://meri.digitraffic.fi/api/ais/v1/locations', { headers: baslik, signal: AbortSignal.timeout(12_000) });
+    if (!r.ok) throw new Error(`Digitraffic AIS HTTP ${r.status}`);
+    const j: any = await r.json();
+    const features: any[] = Array.isArray(j?.features) ? j.features : [];
+    const items: [number, number, number, number, string, number][] = [];
+    let hareketli = 0;
+    for (const ft of features) {
+      const c = ft?.geometry?.coordinates;
+      if (!Array.isArray(c) || c.length < 2) continue;
+      const lon = Number(c[0]), lat = Number(c[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+      const p = ft?.properties ?? {};
+      const mmsi = Number(ft?.mmsi ?? p.mmsi ?? 0);
+      const sog = Number(p.sog ?? 0);
+      const yon = Number.isFinite(Number(p.cog)) ? Math.round(Number(p.cog)) : Number.isFinite(Number(p.heading)) && Number(p.heading) <= 360 ? Math.round(Number(p.heading)) : 0;
+      if (sog >= 0.5) hareketli++;
+      const ad = gemiAdCache?.get(mmsi) ?? `MMSI ${mmsi}`;
+      items.push([Math.round(lat * 10000) / 10000, Math.round(lon * 10000) / 10000, Math.round(sog * 10) / 10, yon, ad, mmsi]);
+      if (items.length >= 2500) break;
+    }
+    if (!items.length) throw new Error('AIS gemi verisi boş');
+    return { kaynak: 'Digitraffic AIS', items, summary: { ships_now: items.length, moving_now: hareketli } };
   }),
   yangin: new Katman<Yangin>('yangin', 'NASA FIRMS', sn('yangin', 900), async f => {
     const k = process.env.NASA_FIRMS_MAP_KEY?.trim();

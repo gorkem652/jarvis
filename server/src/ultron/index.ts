@@ -8,9 +8,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import express, { Router } from 'express';
-import { ELEVEN_MODEL, elevenReady, elevenSpeak, elevenVoices } from '../eleven.js';
-import { MOCK, routellmStream } from '../routellm.js';
-import { BROWSER, synthesize, ttsEnabled, type VoiceSel } from '../tts.js';
+import { ELEVEN_MODEL, elevenReady, elevenSpeak, elevenVoices, isEleven } from '../eleven.js';
+import { isWav } from '../audio.js';
+import { API_KEY, MOCK, PROVIDER, TTS_MODEL, routellmStream } from '../routellm.js';
+import { BROWSER, ULTRON_STYLE, synthesize, ttsEnabled, type VoiceSel } from '../tts.js';
 import { modeller } from '../toplanti/modeller.js';
 import { anlat, ekDen, ekE, KESIN_KONULAR, niyet, sablon, type Konu, type LlmCagri } from './goz/anlatim.js';
 import { BOLGE, haversine, sehirBul } from './goz/cografya.js';
@@ -32,10 +33,13 @@ let jarvisSes: () => VoiceSel = () => ({ model: BROWSER, voice: 'tr', speed: 1.0
 let ultronId: string | null = null;
 let ultronAd = '';
 
-/** Ultron'un sesi: ULTRON_VOICE_ID; yoksa hesaptaki derin/güçlü Türkçe erkek sesi (Jarvis'in sesi hariç) */
+/** Ultron'un sesi: ULTRON_VOICE_ID; yoksa ElevenLabs derin erkek sesi, o da yoksa Gemini Fenrir (aşırı sert/kaba erkek sesi) */
 async function ultronSesBul() {
   if (process.env.ULTRON_VOICE_ID?.trim()) { ultronId = process.env.ULTRON_VOICE_ID.trim(); ultronAd = 'ULTRON_VOICE_ID'; return; }
-  if (!elevenReady()) return;
+  if (!elevenReady()) {
+    if (PROVIDER.tts === 'gemini-tts' && !MOCK && API_KEY) { ultronAd = 'Fenrir · Gemini Sert Erkek'; }
+    return;
+  }
   try {
     const j = jarvisSes().voice;
     const v = (await elevenVoices()).filter(x => x.labels?.gender === 'male' && x.voice_id !== j);
@@ -45,8 +49,22 @@ async function ultronSesBul() {
     if (sec) { ultronId = sec.voice_id; ultronAd = sec.name; console.log(`[ultron] Ultron'un sesi: ${sec.name} (ULTRON_VOICE_ID ile değiştirilebilir)`); }
   } catch (e) { console.warn('[ultron] ses listesi alınamadı:', (e as Error).message); }
 }
-const ultronSes = (): VoiceSel | null => (ultronId && elevenReady() ? { model: process.env.ULTRON_VOICE_MODEL?.trim() || ELEVEN_MODEL, voice: ultronId, speed: 0.94 } : null);
-/** Sahne Modu: Ultron'un sesi (ElevenLabs yoksa null) */
+const ultronSes = (): VoiceSel | null => {
+  if (ultronId && elevenReady()) return { model: process.env.ULTRON_VOICE_MODEL?.trim() || ELEVEN_MODEL, voice: ultronId, speed: 0.9 };
+  if (!MOCK && API_KEY && PROVIDER.tts === 'gemini-tts') {
+    return {
+      model: process.env.ULTRON_VOICE_MODEL?.trim() || TTS_MODEL || 'gemini-3.8-flash-lite-tts',
+      voice: process.env.ULTRON_VOICE_ID?.trim() || 'Fenrir',
+      speed: 0.85,
+      style: ULTRON_STYLE,
+    };
+  }
+  if (!MOCK && API_KEY && PROVIDER.tts && TTS_MODEL) {
+    return { model: TTS_MODEL, voice: process.env.ULTRON_VOICE_ID?.trim() || 'onyx', speed: 0.88, style: ULTRON_STYLE };
+  }
+  return null;
+};
+/** Sahne Modu: Ultron'un sesi */
 export const ultronSesi = () => ultronSes();
 
 // ---------------------------------------------------------------- A · Savaş Modu
@@ -59,7 +77,7 @@ const adli = (m: string) => {
 };
 function satirlar(): Satir[] { return (oku('script.tr.json').satirlar as Satir[]).map(s => ({ ...s, metin: adli(s.metin) })); }
 const sesSecimi = (kim: Satir['kim']) => (kim === 'ultron' ? ultronSes() : ttsEnabled(jarvisSes()) && jarvisSes().model !== BROWSER ? jarvisSes() : null);
-const sesAnahtari = (s: Satir, v: VoiceSel) => crypto.createHash('sha1').update(`${s.metin}|${v.model}|${v.voice}|${v.speed}`).digest('hex').slice(0, 10);
+const sesAnahtari = (s: Satir, v: VoiceSel) => crypto.createHash('sha1').update(`${s.metin}|${v.model}|${v.voice}|${v.speed}|${v.style ?? ''}`).digest('hex').slice(0, 10);
 
 /** Replik sesi: önbellekte yoksa üretilir; metin ya da ses değişmedikçe yeniden üretilmez */
 async function replikSesi(s: Satir): Promise<Buffer | null> {
@@ -69,7 +87,7 @@ async function replikSesi(s: Satir): Promise<Buffer | null> {
   if (fs.existsSync(dosya)) return fs.readFileSync(dosya);
   fs.mkdirSync(SES_DIZIN, { recursive: true });
   let buf: Buffer | null = null;
-  if (s.kim === 'ultron') buf = await elevenSpeak(s.metin, v.voice, v.model, v.speed);
+  if (s.kim === 'ultron' && isEleven(v.model)) buf = await elevenSpeak(s.metin, v.voice, v.model, v.speed);
   else buf = (await synthesize(s.metin, v, `ultron sahnesi ${s.id}`))?.buf ?? null;
   if (!buf) return null;
   for (const f of fs.readdirSync(SES_DIZIN)) if (f.startsWith(`${s.id}-`)) fs.rmSync(path.join(SES_DIZIN, f)); // eski sürüm
@@ -270,7 +288,7 @@ export function ultronRouter() {
     try {
       const b = await replikSesi(s);
       if (!b) return res.status(204).end();
-      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Type', isWav(b) ? 'audio/wav' : 'audio/mpeg');
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); // ?h= metin ve ses değişince değişir
       res.end(b);
     } catch (e) { console.warn('[ultron] replik sesi üretilemedi:', (e as Error).message); res.status(503).end(); }

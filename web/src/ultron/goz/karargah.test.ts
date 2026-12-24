@@ -35,12 +35,11 @@ const veri: GozVeri = {
 
 // ---------------------------------------------------------------- Lens → katman
 {
-  ok('Lens: DÜNYA bütün görsel katmanları açar, bakış serbest', lensKatmanlari('dunya').acik.length === 9 && LENSLER[0].bakis === null);
+  ok('Lens: DÜNYA bütün görsel katmanları açar, bakış serbest', lensKatmanlari('dunya').acik.length === 10 && LENSLER[0].bakis === null);
   ok('Lens: HAVA → uçuş, askerî, uydu', JSON.stringify(lensKatmanlari('hava').acik) === JSON.stringify(['ucus', 'askeri', 'uydu']));
   ok('Lens: AFET → deprem, yangın, hava', JSON.stringify(lensKatmanlari('afet').acik) === JSON.stringify(['deprem', 'yangin', 'hava']));
-  ok('Lens: DENİZ gemi katmanını eksik olarak bildirir', lensKatmanlari('deniz').eksik.includes('gemi') && lensKatmanlari('deniz').acik.includes('askeri'));
+  ok('Lens: DENİZ gemi ve askerî katmanlarını açar', lensKatmanlari('deniz').acik.includes('gemi') && lensKatmanlari('deniz').acik.includes('askeri') && lensKatmanlari('deniz').eksik.length === 0);
   ok('Lens: KAMERALAR kamera katmanını açar, eksik yok', lensKatmanlari('kamera').acik[0] === 'kamera' && lensKatmanlari('kamera').eksik.length === 0);
-  ok('Lens: DENİZ gemi katmanını eksik söyler', lensKatmanlari('deniz').eksik[0] === 'gemi');
   ok('Lens: her lensin bakışı geçerli', LENSLER.every(l => !l.bakis || (Math.abs(l.bakis.lat) <= 90 && Math.abs(l.bakis.lon) <= 180 && l.bakis.zoom > 0)));
 }
 
