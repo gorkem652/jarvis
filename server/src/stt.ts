@@ -41,9 +41,11 @@ const YANLIS_HITAP = /^(\s*(?:hey\s+)?)(?:cervis|cerviz|çarvis|çarviz|şarvis|
 export const hitapDuzelt = (text: string) => text.replace(YANLIS_HITAP, '$1Jarvis');
 
 /** Ses tanımaya verilen bağlam: konuşmanın son mesajları (kısa) */
-export function sttIstemi(_baglam: string[]): string {
-  return 'Bu Türkçe ses kaydını kelimesi kelimesine yazıya dök. Sadece duyduğun konuşmayı yaz; tırnak, açıklama, madde işareti ya da başlık ekleme. Kayıtta konuşma yoksa veya sessizse tamamen BOŞ bırak.\n' +
-    'Konuşan kişi "Jarvis" adlı yapay zekâ asistanıyla konuşuyor ("Ceviz", "Charlie", "Cervis" değil "Jarvis"); bazen de "Ultron" der.';
+export function sttIstemi(baglam: string[]): string {
+  const temel = 'Bu Türkçe ses kaydını kelimesi kelimesine yazıya dök. Sadece duyduğun konuşmayı yaz; tırnak, açıklama, madde işareti ya da başlık ekleme. Kayıtta konuşma yoksa veya sessizse tamamen BOŞ bırak.\n' +
+    'Konuşan kişi "Jarvis" adlı yapay zekâ asistanıyla konuşuyor ("Ceviz", "Charlie", "Cervis" değil "Jarvis"); bazen de "Ultron" veya "Friday" der.';
+  const son = baglam.filter(Boolean).slice(-4).map(s => `- ${s.slice(0, 200)}`).join('\n');
+  return son ? `${temel}\nKonuşmanın son mesajları (sadece bağlam içindir, ses yoksa asla tekrar etme):\n${son}` : temel;
 }
 
 function sttTemizle(raw: string, baglam: string[]): string {

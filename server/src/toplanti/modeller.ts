@@ -1,7 +1,8 @@
 // Toplantı Odası · model seçimi. .env'de JARVIS_MODEL / FRIDAY_MODEL / JUDGE_MODEL varsa onlar. Yoksa beynin model
 // listesinden: Jarvis'e hızlı bir sohbet modeli, Friday'e MÜMKÜNSE BAŞKA BİR AİLEDEN bir model (aynı model kendisiyle
 // tartışınca hızla uzlaşır), hakeme ucuz/hızlı bir model. Sağlayıcıdan bağımsız (OpenAI uyumlu her API).
-import { CHAT_MODEL, MOCK, routellm } from '../routellm.js';
+import { CHAT_MODEL, MOCK, PROVIDER, routellm } from '../routellm.js';
+import { yedekSohbetModelleri } from '../providers.js';
 
 export interface Modeller { jarvis: string; friday: string; hakem: string; ayniAile: boolean; kaynak: 'env' | 'otomatik' | 'demo' }
 
@@ -49,6 +50,18 @@ export async function modeller(): Promise<Modeller> {
   const env = { jarvis: process.env.JARVIS_MODEL?.trim(), friday: process.env.FRIDAY_MODEL?.trim(), hakem: process.env.JUDGE_MODEL?.trim() };
   if (MOCK) return { jarvis: 'demo', friday: 'demo', hakem: 'demo', ayniAile: false, kaynak: 'demo' };
   if (onbellek && Date.now() - onbellek.t < 600_000) return onbellek.m;
+  // Google Gemini: ücretli/yoğun/emekli modeller (4-neon, 2.5-flash, 3.8-flash) yerine ücretsiz anahtarda
+  // doğrulanmış kararlı modelleri önceliklendir (Jarvis: 3-flash-preview, Friday & Hakem: 3.5-flash-lite).
+  if (PROVIDER.id === 'gemini') {
+    const yedekler = [...new Set([CHAT_MODEL, ...yedekSohbetModelleri(PROVIDER, CHAT_MODEL)].filter(Boolean))];
+    const jarvis = env.jarvis || yedekler.find(x => /3-flash-preview/.test(x)) || CHAT_MODEL || yedekler[0];
+    const friday = env.friday || yedekler.find(x => x !== jarvis && /3\.5-flash-lite/.test(x)) || yedekler.find(x => x !== jarvis && /flash-lite/.test(x)) || yedekler.find(x => x !== jarvis) || jarvis;
+    const hakem = env.hakem || yedekler.find(x => /3\.5-flash-lite/.test(x)) || friday;
+    const m: Modeller = { jarvis, friday, hakem, ayniAile: aile(jarvis) === aile(friday), kaynak: env.jarvis && env.friday ? 'env' : 'otomatik' };
+    onbellek = { t: Date.now(), m };
+    sonIyi = m;
+    return m;
+  }
   let liste: string[] = [];
   if (!env.jarvis || !env.friday || !env.hakem) {
     try { const j = await routellm<any>('/models'); liste = (j.data ?? j).map((x: any) => String(x.id ?? x).replace(/^models\//, '')); } catch { /* liste yoksa sohbet modeli */ }

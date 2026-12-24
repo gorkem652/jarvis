@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { ELEVEN_MODEL, elevenReady, elevenVoices } from '../eleven.js';
-import { MOCK, PROVIDER } from '../routellm.js';
+import { MOCK, PROVIDER, TTS_MODEL } from '../routellm.js';
 import { BROWSER, type VoiceSel } from '../tts.js';
 import { modeller, modelOnbellekSifirla } from './modeller.js';
 import { ayarOku, Toplanti, type DemoSenaryo, type Olay } from './motor.js';
@@ -33,11 +33,12 @@ async function fridaySesBul() {
   } catch (e) { console.warn('[toplantı] ElevenLabs sesleri alınamadı:', e instanceof Error ? e.message : e); }
 }
 
-/** Friday için ses: ElevenLabs varsa ayrı kadın sesi; yoksa sağlayıcının kadın sesi (OpenAI: nova); o da yoksa tarayıcı sesi */
+/** Friday için ses: ElevenLabs varsa ayrı kadın sesi; yoksa Gemini (Kore) / OpenAI (nova) kadın sesi; o da yoksa tarayıcı sesi */
 export function fridaySes(): VoiceSel {
   const hiz = jarvisSes().speed;
   if (fridayId && elevenReady()) return { model: process.env.FRIDAY_VOICE_MODEL?.trim() || ELEVEN_MODEL, voice: fridayId, speed: hiz };
-  if (!MOCK && PROVIDER.tts === 'speech' && process.env.TTS_MODEL) return { model: process.env.TTS_MODEL, voice: process.env.FRIDAY_TTS_VOICE || 'nova', speed: hiz };
+  if (!MOCK && PROVIDER.tts === 'gemini-tts') return { model: process.env.FRIDAY_VOICE_MODEL?.trim() || TTS_MODEL || 'gemini-3.1-flash-tts-preview', voice: process.env.FRIDAY_TTS_VOICE || 'Kore', speed: hiz };
+  if (!MOCK && PROVIDER.tts === 'speech' && (process.env.TTS_MODEL || TTS_MODEL)) return { model: process.env.TTS_MODEL || TTS_MODEL, voice: process.env.FRIDAY_TTS_VOICE || 'nova', speed: hiz };
   return { model: BROWSER, voice: 'tr-kadin', speed: hiz };
 }
 

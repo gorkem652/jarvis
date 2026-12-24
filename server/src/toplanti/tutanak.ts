@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { routellmStream, type ChatMessage } from '../routellm.js';
+import { PROVIDER, routellmStream, type ChatMessage } from '../routellm.js';
+import { yedekSohbetModelleri } from '../providers.js';
 import { jsonAyikla, type DebateSession } from './oturum.js';
 
 const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -43,7 +44,11 @@ export async function tutanakCikar(o: DebateSession, model: string, maliyet: (m:
     { role: 'system', content: fs.readFileSync(path.join(KOK, 'prompts', 'tutanak_meeting.md'), 'utf8').replace(/\{\{tarih\}\}/g, tarih) },
     { role: 'user', content: `${o.topic ? `Konu: ${o.topic}\n\n` : ''}${dokum(o)}`.slice(-30_000) },
   ];
-  const r = await routellmStream({ model, messages: mesajlar, temperature: 0.1, max_tokens: 900 }).catch(() => null);
+  let r: { content: string } | null = null;
+  for (const m of [...new Set([model, ...yedekSohbetModelleri(PROVIDER, model)].filter(Boolean))]) {
+    r = await routellmStream({ model: m, messages: mesajlar, temperature: 0.1, max_tokens: 900 }).catch(() => null);
+    if (r?.content) break;
+  }
   maliyet(mesajlar, r?.content ?? '');
   return tutanakDogrula(r?.content ?? '') ?? {
     title: o.topic.slice(0, 60) || 'Toplantı', date: tarih, participants: ['Kullanıcı', 'Jarvis', 'Friday'],

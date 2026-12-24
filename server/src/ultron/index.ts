@@ -53,7 +53,7 @@ const ultronSes = (): VoiceSel | null => {
   if (ultronId && elevenReady()) return { model: process.env.ULTRON_VOICE_MODEL?.trim() || ELEVEN_MODEL, voice: ultronId, speed: 0.9 };
   if (!MOCK && API_KEY && PROVIDER.tts === 'gemini-tts') {
     return {
-      model: process.env.ULTRON_VOICE_MODEL?.trim() || TTS_MODEL || 'gemini-3.8-flash-lite-tts',
+      model: process.env.ULTRON_VOICE_MODEL?.trim() || 'gemini-3.1-flash-tts-preview',
       voice: process.env.ULTRON_VOICE_ID?.trim() || 'Fenrir',
       speed: 0.85,
       style: ULTRON_STYLE,

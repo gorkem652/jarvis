@@ -51,9 +51,9 @@ process.env.AI_PROVIDER = 'gemini';
 process.env.AI_API_KEY = 'gm-test-9999';
 R.beyinYukle();
 t('.env AI_PROVIDER=gemini: eski route-llm adı Gemini\'ye taşınmaz', R.PROVIDER.id === 'gemini' && R.CHAT_MODEL === 'gemini-2.5-flash' && R.BASE_URL.includes('generativelanguage'), R.CHAT_MODEL);
-t('Gemini: görsel üretim kapalı, seslendirme yerel Gemini erkek sesi, ses tanıma var', R.IMAGE_MODEL === '' && R.PROVIDER.tts === 'gemini-tts' && R.STT_MODEL === 'gemini-2.5-flash' && R.TTS_MODEL === 'gemini-3.8-flash-lite-tts');
+t('Gemini: görsel üretim kapalı, seslendirme yerel Gemini erkek sesi, ses tanıma var', R.IMAGE_MODEL === '' && R.PROVIDER.tts === 'gemini-tts' && R.STT_MODEL === 'gemini-2.5-flash' && R.TTS_MODEL === 'gemini-3.1-flash-tts-preview');
 t('Gemini: eski gpt-audio sesi çalışmaz, yerel Charon erkek sesi çalışır', !T.ttsEnabled({ model: 'gpt-audio-1.5', voice: 'onyx', speed: 1 }) && T.providerVoices().some(v => v.voice === 'Charon'));
-t('Gemini: varsayılan ses Charon (derin erkek sesi)', T.defaultVoice().sel.model === 'gemini-3.8-flash-lite-tts' && T.defaultVoice().sel.voice === 'Charon');
+t('Gemini: varsayılan ses Charon (derin erkek sesi)', T.defaultVoice().sel.model === 'gemini-3.1-flash-tts-preview' && T.defaultVoice().sel.voice === 'Charon');
 
 R.beyinKaydet({ saglayici: 'openai', anahtar: 'sk-test-5678', modeller: { chat: 'gpt-5.1-mini' } });
 t('dosya .env\'yi ezer: OpenAI', R.PROVIDER.id === 'openai' && R.KAYNAK === 'dosya' && R.CHAT_MODEL === 'gpt-5.1-mini' && R.VISION_MODEL === 'gpt-5.1-mini' && R.TTS_MODEL === 'gpt-4o-mini-tts');
@@ -86,7 +86,7 @@ const sahte = (models: Response | (() => Response), chat: Response | (() => Resp
 const t1 = await B.beyinTest({ saglayici: 'gemini', anahtar: 'x' }, sahte(cevap(401, 'no'), cevap(200, {})));
 t('test: 401 → anahtar geçersiz', !t1.ok && /Anahtar geçersiz/.test(t1.hata ?? ''), t1);
 const t2 = await B.beyinTest({ saglayici: 'gemini', anahtar: 'x' }, sahte(cevap(200, { data: gemini.map(id => ({ id })) }), cevap(200, { choices: [{ message: { content: 'Hazırım efendim.' } }] })));
-t('test: model listesi + sohbet → önerilen modeller', t2.ok && t2.secilen.chat === 'gemini-3.5-flash' && t2.secilen.stt === 'gemini-3.5-flash' && t2.secilen.tts === 'gemini-3.8-flash-lite-tts' && t2.cevap === 'Hazırım efendim.', t2);
+t('test: model listesi + sohbet → önerilen modeller', t2.ok && t2.secilen.chat === 'gemini-3.5-flash' && t2.secilen.stt === 'gemini-3.5-flash' && t2.secilen.tts === 'gemini-3.1-flash-tts-preview' && t2.cevap === 'Hazırım efendim.', t2);
 const t3 = await B.beyinTest({ saglayici: 'groq', anahtar: 'x' }, sahte(cevap(200, { data: [] }), cevap(429, 'rate')));
 const t7 = await B.beyinTest({ saglayici: 'gemini', anahtar: 'x' }, sahte(cevap(400, '[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]'), cevap(200, {})));
 t('test: Gemini 400 "API key not valid" → anahtar geçersiz', !t7.ok && /Anahtar geçersiz/.test(t7.hata ?? ''), t7);

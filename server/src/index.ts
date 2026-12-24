@@ -86,6 +86,7 @@ function validVoice(v: VoiceSel | undefined): v is VoiceSel {
   // ElevenLabs: anahtar varsa ve ses kimliği biçimi doğruysa (sesler hesaptan gelir, npm run voices'tan değil)
   if (isEleven(v.model)) return elevenReady() && /^[A-Za-z0-9]{8,40}$/.test(v.voice);
   if (isRoutedModel(v.model) || MOCK || !PROVIDER.tts) return false;
+  if (PROVIDER.tts === 'gemini-tts') return /^gemini-.*tts/i.test(v.model) && (PROVIDER.sesler ?? []).includes(v.voice);
   const list = providerVoices();
   // Abacus'ta katalog hiç ölçülmediyse (npm run voices) .env'deki ses kabul edilir
   return (PROVIDER.tts === 'chat-audio' && !list.length) || list.some(c => c.model === v.model && c.voice === v.voice);

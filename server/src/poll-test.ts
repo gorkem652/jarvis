@@ -11,8 +11,8 @@ const check = (ad: string, kosul: boolean, ek?: unknown) => {
 const ilk = tampon.poll(-1, 'c1');
 check('ilk el sıkışma mevcut sonId döner, eski olayları tekrarlamaz', ilk.sonId === 0 && ilk.olaylar.length === 0);
 
-tampon.ekle({ type: 'user', text: 'Sistem durumu nedir?' });
-tampon.ekle({ type: 'scene', index: 0, ses: 'Sistem stabil.' });
+tampon.ekle({ type: 'user', text: 'Sistem durumu nedir?' } as Record<string, unknown>);
+tampon.ekle({ type: 'scene', index: 0, ses: 'Sistem stabil.' } as Record<string, unknown>);
 tampon.hedefeEkle('c2', { type: 'camera_private' });
 tampon.hedefeEkle('c1', { type: 'camera_mine' });
 

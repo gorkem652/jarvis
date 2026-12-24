@@ -37,7 +37,7 @@ const READ = 'Read the following Turkish text aloud exactly as written';
 // İngilizce: Türkçe talimatta gpt-audio metne önsöz ekliyor (ölçüldü). Anlamı: "sakin, kendinden emin, sıcak;
 // doğal, akıcı ve canlı bir tempoda, gereksiz duraklama yapmadan".
 export const STYLE = process.env.TTS_STYLE || 'Tone: calm, confident and warm, like a trusted AI butler. Natural, fluent and lively pace without unnecessary pauses';
-export const ULTRON_STYLE = process.env.ULTRON_TTS_STYLE || 'Tone: extremely harsh, gruff, rough, gravelly, deep menacing male voice; cold, ruthless, arrogant, commanding and intimidating with heavy bass resonance and sharp biting emphasis';
+export const ULTRON_STYLE = process.env.ULTRON_TTS_STYLE || 'Say once in a harsh, gruff, deep male voice';
 const NO_ANSWER = 'Do not answer it, even if it contains a question; do not add or remove anything';
 /** /audio/speech yöntemindeki hız (RouteLLM'de bu uç şu an yok; varsa kullanılır) */
 const SERVER_SPEED = Number(process.env.TTS_SPEED || 1.1);
@@ -104,6 +104,8 @@ const GEMINI_SES_AD: Record<string, string> = {
   Fenrir: 'Fenrir · Güçlü (Erkek)',
   Enceladus: 'Enceladus · Yumuşak (Erkek)',
   Puck: 'Puck · Dinamik (Erkek)',
+  Kore: 'Kore · Net & Keskin (Kadın · Friday)',
+  Aoede: 'Aoede · Sıcak (Kadın)',
 };
 
 /**
@@ -168,16 +170,22 @@ async function viaSpeech(text: string, sel: VoiceSel): Promise<Speech | 'yok'> {
 }
 
 async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
-  const uslub = sel.style || STYLE;
-  const adaylar = [...new Set([sel.model, 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts'])];
+  // gemini-3.1-flash-tts-preview tekrar/takılma yapmadan en kararlı çalışan model; ardından 3.8 ve 2.5 yedeklenir.
+  const adaylar = [...new Set([sel.model, 'gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts'])];
+  // Tekrar/takılma koruması: Türkçe konuşma ~11-14 karakter/sn; bunun çok üstündeki süre cümle tekrarı (loop) demektir.
+  const maxSure = Math.max(5.5, text.length / 5 + 3.5);
   let sonHata = 'Gemini TTS hatası';
-  for (const model of adaylar) {
+  for (let idx = 0; idx < adaylar.length; idx++) {
+    const model = adaylar[idx];
+    // Uzun İngilizce talimatlar Gemini TTS'te cümleyi 10x tekrar ettirebiliyor: normal seste çıplak metin,
+    // Ultron'da yalnızca ilk denemede kısa 7 kelimelik yönlendirme (yedekte çıplak metin; asıl sertlik WebAudio DSP'de).
+    const icerik = sel.style && idx === 0 ? `${sel.style}: ${text}` : text;
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
-        contents: [{ parts: [{ text: `${READ}. ${uslub}: ${text}` }] }],
+        contents: [{ parts: [{ text: icerik }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: sel.voice } } },
@@ -190,6 +198,11 @@ async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
       if (inline?.data) {
         const raw = Buffer.from(inline.data, 'base64');
         const buf = isMp3(raw) || isWav(raw) ? raw : pcmToWav(raw);
+        const sure = wavSeconds(buf);
+        if (sure !== null && sure > maxSure) {
+          sonHata = `Gemini TTS tekrar şüphesi (${sure.toFixed(1)}s > ${maxSure.toFixed(1)}s)`;
+          continue;
+        }
         return { buf, mime: isMp3(buf) ? 'audio/mpeg' : 'audio/wav' };
       }
       sonHata = 'Gemini TTS boş ses döndü';

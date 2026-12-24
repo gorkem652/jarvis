@@ -71,10 +71,10 @@ export const SAGLAYICILAR: Saglayici[] = [
       chat: [/^gemini-\d+(\.\d+)?-flash$/],
       vision: [/^gemini-\d+(\.\d+)?-flash$/],
       stt: [/^gemini-\d+(\.\d+)?-flash$/],
-      tts: [/^gemini-3\.8-flash-lite-tts$/, /^gemini-3\.8-flash-tts$/, /^gemini-2\.5-flash-preview-tts$/],
+      tts: [/^gemini-3\.1-flash-tts-preview$/, /^gemini-3\.8-flash-tts$/, /^gemini-3\.8-flash-lite-tts$/, /^gemini-2\.5-flash-preview-tts$/],
     },
-    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash', tts: 'gemini-3.8-flash-lite-tts' },
-    sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck'],
+    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash', tts: 'gemini-3.1-flash-tts-preview' },
+    sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck', 'Kore', 'Aoede'],
   },
   {
     id: 'groq', ad: 'Groq', ucretsiz: true,

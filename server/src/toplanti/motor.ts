@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { routellmStream, type ChatMessage } from '../routellm.js';
+import { PROVIDER, routellmStream, type ChatMessage } from '../routellm.js';
+import { yedekSohbetModelleri } from '../providers.js';
 import { synthesize, type VoiceSel } from '../tts.js';
 import { modeller, type Modeller } from './modeller.js';
 import { cumleler, DebateSession, dogalTalimat, hakemDogrula, hitapEdilen, ikisineBirden, ilkKonusan, sinirla, siraEtiketi, sonrakiKonusan, uzlasmaDogrula, uzlasmaSozu, type Hakem, type Karakter, type Konusan, type Sira, type Uzlasma } from './oturum.js';
@@ -215,30 +216,51 @@ export class Toplanti {
       let yayilan = 0, yeter = false, ilkParca = '', sonFull = '';
       let etiketZamani: ReturnType<typeof setTimeout> | null = null;
       try {
-        const r = await routellmStream({ model: this.m[kim], messages: mesajlar, temperature: kim === 'friday' ? 0.8 : 0.6, max_tokens: 220 }, (_d, full) => {
-          olc.ilkToken ??= Math.round(performance.now() - t0);
-          sonFull = full;
-          if (yeter) { if (siraEtiketi(full).sira) ac.abort(); return; } // sınırdan sonra yalnızca söz etiketi beklenir
-          const yazi = siraEtiketi(full).temiz; // [SIRA: …] etiketi seslendirilmez
-          const cs = cumleler(yazi);
-          const biten = /[.!?…]["')”’]*\s*$/.test(yazi) ? cs.length : cs.length - 1;
-          // İlk ses erken başlasın: ilk cümle uzunsa ilk virgülde böl (yalnızca ilk parça)
-          if (yayilan === 0 && biten === 0 && !olc.ilkParca) {
-            const v = /^(.{28,}?[,;:])\s/.exec(cs[0] ?? '');
-            if (v) { olc.ilkParca = 1; ilkParca = v[1]; cumleYay(v[1]); }
+        const adaylar = [...new Set([this.m[kim], ...yedekSohbetModelleri(PROVIDER, this.m[kim])].filter(Boolean))];
+        let r: Awaited<ReturnType<typeof routellmStream>> | null = null;
+        let sonHata: unknown = null;
+        for (let i = 0; i < adaylar.length; i++) {
+          const denenen = adaylar[i];
+          try {
+            r = await routellmStream({ model: denenen, messages: mesajlar, temperature: kim === 'friday' ? 0.8 : 0.6, max_tokens: 220 }, (_d, full) => {
+              olc.ilkToken ??= Math.round(performance.now() - t0);
+              sonFull = full;
+              if (yeter) { if (siraEtiketi(full).sira) ac.abort(); return; } // sınırdan sonra yalnızca söz etiketi beklenir
+              const yazi = siraEtiketi(full).temiz; // [SIRA: …] etiketi seslendirilmez
+              const cs = cumleler(yazi);
+              const biten = /[.!?…]["')”’]*\s*$/.test(yazi) ? cs.length : cs.length - 1;
+              // İlk ses erken başlasın: ilk cümle uzunsa ilk virgülde böl (yalnızca ilk parça)
+              if (yayilan === 0 && biten === 0 && !olc.ilkParca) {
+                const v = /^(.{28,}?[,;:])\s/.exec(cs[0] ?? '');
+                if (v) { olc.ilkParca = 1; ilkParca = v[1]; cumleYay(v[1]); }
+              }
+              while (yayilan < Math.min(biten, a.cumle_siniri)) {
+                let c = sinirla(cs[yayilan++], 1);
+                if (ilkParca && c.startsWith(ilkParca)) { c = c.slice(ilkParca.length).trim(); ilkParca = ''; if (!c) continue; }
+                cumleYay(c);
+              }
+              // Sınır doldu: başka cümle okunmaz. Model sözü kime bıraktığını ([SIRA: …]) en sona yazar; onu kısa bir süre bekle
+              if (yayilan >= a.cumle_siniri && !yeter) {
+                yeter = true;
+                if (siraEtiketi(full).sira) ac.abort();
+                else etiketZamani = setTimeout(() => ac.abort(), 1200);
+              }
+            }, ac.signal);
+            if (denenen !== this.m[kim]) this.m[kim] = denenen;
+            sonHata = null;
+            break;
+          } catch (e) {
+            if (yeter || ac.signal.aborted) { r = null; sonHata = null; break; }
+            const msg = String((e as Error)?.message ?? e);
+            if (yayilan === 0 && i < adaylar.length - 1 && /\b(404|429|500|502|503|504)\b|UNAVAILABLE|overloaded|high demand|quota/i.test(msg)) {
+              console.warn(`[toplantı] ${kim} ${denenen} başarısız (${msg.slice(0, 60)}); yedek ${adaylar[i + 1]} deneniyor`);
+              sonHata = e;
+              continue;
+            }
+            throw e;
           }
-          while (yayilan < Math.min(biten, a.cumle_siniri)) {
-            let c = sinirla(cs[yayilan++], 1);
-            if (ilkParca && c.startsWith(ilkParca)) { c = c.slice(ilkParca.length).trim(); ilkParca = ''; if (!c) continue; }
-            cumleYay(c);
-          }
-          // Sınır doldu: başka cümle okunmaz. Model sözü kime bıraktığını ([SIRA: …]) en sona yazar; onu kısa bir süre bekle
-          if (yayilan >= a.cumle_siniri && !yeter) {
-            yeter = true;
-            if (siraEtiketi(full).sira) ac.abort();
-            else etiketZamani = setTimeout(() => ac.abort(), 1200);
-          }
-        }, ac.signal).catch(e => { if (yeter || ac.signal.aborted) return null; throw e; });
+        }
+        if (sonHata) throw sonHata;
         this.maliyetEkle(mesajlar, r?.content ?? k.cumleler.join(' '));
         hamCevap = r?.content ?? sonFull;
         if (r && !yeter) {
@@ -277,12 +299,20 @@ export class Toplanti {
     ];
   }
 
+  private async tekCagri(model: string, mesajlar: ChatMessage[], temperature: number, max_tokens: number) {
+    for (const m of [...new Set([model, ...yedekSohbetModelleri(PROVIDER, model)].filter(Boolean))]) {
+      const r = await routellmStream({ model: m, messages: mesajlar, temperature, max_tokens }).catch(() => null);
+      if (r?.content) return r;
+    }
+    return null;
+  }
+
   private async hakem(): Promise<Hakem> {
     if (this.demo) { await bekle(ayarOku().demo.hakem_ms); return this.demo.hakemler?.[this.oturum.round] ?? { agreement: 85, new_point_raised: false, should_continue: false }; }
     const tur = this.oturum.transcript.slice(-2).map(s => `${s.konusan === 'jarvis' ? 'Jarvis' : s.konusan === 'friday' ? 'Friday' : 'Kullanıcı'}: ${s.metin}`).join('\n');
     const once = this.oturum.transcript.slice(0, -2).filter(s => s.konusan !== 'user').map(s => s.metin).join(' ').slice(-2500);
     const mesajlar: ChatMessage[] = [{ role: 'system', content: promptOku('hakem') }, { role: 'user', content: `Konu: ${this.oturum.topic}\n\nÖnceki turlarda söylenenler: ${once || '(yok)'}\n\nSon tur:\n${tur}` }];
-    const r = await routellmStream({ model: this.m.hakem, messages: mesajlar, temperature: 0, max_tokens: 80 }).catch(() => null);
+    const r = await this.tekCagri(this.m.hakem, mesajlar, 0, 80);
     this.maliyetEkle(mesajlar, r?.content ?? '');
     return hakemDogrula(r?.content ?? '') ?? { agreement: 50, new_point_raised: true, should_continue: this.oturum.round + 1 < this.oturum.maxRounds };
   }
@@ -291,7 +321,7 @@ export class Toplanti {
     if (this.demo?.uzlasma) { await bekle(ayarOku().demo.hakem_ms); return this.demo.uzlasma; }
     const ad = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday' };
     const mesajlar: ChatMessage[] = [{ role: 'system', content: promptOku('uzlasma') }, { role: 'user', content: `Konu: ${this.oturum.topic}\n\n${this.oturum.transcript.map(s => `${ad[s.konusan]}: ${s.metin}`).join('\n')}` }];
-    const r = await routellmStream({ model: this.m.jarvis, messages: mesajlar, temperature: 0.2, max_tokens: 350 }).catch(() => null);
+    const r = await this.tekCagri(this.m.jarvis, mesajlar, 0.2, 350);
     this.maliyetEkle(mesajlar, r?.content ?? '');
     return uzlasmaDogrula(r?.content ?? '') ?? { agreed: [], disagreed: [], recommendation: 'Kararı kendi önceliklerinize göre verin; iki görüşü de not ettim', confidence: 'düşük' };
   }

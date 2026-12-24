@@ -36,17 +36,25 @@ export default function ToplantiOdasi(p: ToplantiProps) {
   const dalga = useRef<HTMLCanvasElement>(null);
   const liste = useRef<HTMLDivElement>(null);
   const [sessizlik, setSessizlik] = useState(VAD_PARAM || 700);
-  useEffect(() => { if (!VAD_PARAM) fetch('/api/toplanti/durum', { headers: headers() }).then(r => r.json()).then(d => { if (d.vadMs) setSessizlik(d.vadMs); }).catch(() => {}); }, []);
+  useEffect(() => {
+    fetch('/api/toplanti/durum', { headers: headers() })
+      .then(r => r.json())
+      .then(d => {
+        if (!VAD_PARAM && d.vadMs) setSessizlik(d.vadMs);
+        setG(cur => (cur.id ? cur : { ...cur, modeller: d.modeller ?? cur.modeller, karakterler: d.karakterler ?? cur.karakterler, durum: cur.durum === 'hazirlaniyor' ? 'dinliyor' : cur.durum }));
+      })
+      .catch(() => {});
+  }, []);
   const gRef = useRef(g);
   useEffect(() => { gRef.current = g; }, [g]);
 
-  // Olaylar → oynatıcı (yalnızca toplantıyı başlatan cihaz ses çalar)
+  // Olaylar → oynatıcı (yalnızca toplantıyı başlatan cihaz ses çalar; sunucudan/sohbetten açıldıysa bu cihaz da seslidir)
   useEffect(() => {
     const o = new Oynatici(setG);
     oyn.current = o;
     toplantiDinle(e => {
       if (e.olay === 'acildi') {
-        o.sesli = e.origin ? e.origin === clientId : p.device === 'masaustu';
+        o.sesli = e.origin ? e.origin === clientId : true;
         iz(`toplantı açıldı · bu cihaz ${o.sesli ? 'sesli' : 'SESSİZ'} · ses bağlamı ${voice.context?.state ?? 'yok'}`);
       }
       if (e.olay === 'hata') iz(`sunucu hatası: ${e.mesaj}`);

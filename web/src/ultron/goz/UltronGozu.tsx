@@ -242,7 +242,9 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
   }, [kilitHex]);
 
   /** Ultron konuşur: sunucu sesi (Ultron'un sesi) + metal/yankı; ses seviyesi reaktörü atar. Ses yoksa yalnızca yazı. */
+  const konusNo = useRef(0);
   const konus = async (metin: string, kaynak?: string) => {
+    const no = ++konusNo.current;
     sesRef.current?.dur();
     setKonusma({ metin, kaynak });
     voice.unlock();
@@ -250,7 +252,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     if (!ctx) return;
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     const b = await sesCoz(ctx, konusYolu(metin)).catch(() => null);
-    if (!b) return;
+    if (!b || no !== konusNo.current) return;
     const k = kirp(b);
     const an = ctx.createAnalyser(); an.fftSize = 512;
     const g = ctx.createGain(); g.connect(an); an.connect(ctx.destination);
@@ -262,9 +264,10 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     let canli = true;
     const olc = () => { if (!canli) return; an.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; seviyeRef.current = Math.min(1, Math.sqrt(s / buf.length) * 6); requestAnimationFrame(olc); };
     olc();
+    const sureSn = k.sure / 0.86;
     sesRef.current = { dur: () => { canli = false; seviyeRef.current = 0; try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); setTimeout(() => g.disconnect(), 200); } catch { /* */ } } };
-    konusBitis.current = performance.now() + (k.sure / 0.93 + 0.3) * 1000;
-    setTimeout(() => { if (sesRef.current) { canli = false; seviyeRef.current = 0; } }, (k.sure / 0.93 + 0.5) * 1000);
+    konusBitis.current = performance.now() + (sureSn + 0.3) * 1000;
+    setTimeout(() => { if (no === konusNo.current) { canli = false; seviyeRef.current = 0; } }, (sureSn + 0.5) * 1000);
   };
 
   // Açılış: yalnızca selam ("Selam. Tüm dünyayı görüyorum."). Bilgi yalnızca sorulunca ya da tıklanınca gelir.
