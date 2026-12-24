@@ -1280,19 +1280,28 @@ export default function App() {
     }
   };
 
-  // Web Speech API yalnızca yedek (iPhone'da güvenilir değil).
-  const startWebSpeech = () => {
+  // Chrome Android / masaüstü için canlı Web Speech API (hata verirse otomatik sunucu STT yedeğine düşer)
+  const startWebSpeech = (yedek?: () => void) => {
     const rec = createRecognizer({
       onInterim: setInterim,
       onFinal: t => submit(t),
       onEnd: () => setCore(c => (c === 'listening' ? 'idle' : c)),
-      onError: m => { setTelemetry([`mikrofon: ${m}`]); setCore('idle'); },
+      onError: m => {
+        setCore('idle');
+        if (yedek && (m === 'network' || m === 'service-not-allowed' || m === 'language-not-supported')) {
+          yedek();
+          return;
+        }
+        const aciklama = m === 'not-allowed' ? 'Mikrofon izni verilmedi (Chrome adres çubuğundan izin verin).' : `Mikrofon hatası: ${m}`;
+        setTelemetry([aciklama]);
+        flash(aciklama);
+      },
     });
     if (!rec) { setCore('idle'); flash('Bu tarayıcıda ses tanıma yok, yazarak sorabilirsiniz.'); return; }
     recRef.current = rec;
     setInterim('');
     setCore('listening');
-    rec.start();
+    try { rec.start(); } catch { setCore('idle'); yedek?.(); }
   };
 
   // Asıl yol: mikrofon kaydı → beynin ses tanıma modeliyle yazıya çevirme. Konuşma bitince (sessizlik) kendiliğinden durur.
@@ -1371,8 +1380,17 @@ export default function App() {
     stopPlayback();
     setVideo(null); // mikrofon videonun sesini duymasın
     muzikRef.current?.durdur(); // mikrofon müziği duymasın
-    // Beyin ses tanıma sunmuyorsa (Claude, OpenRouter, demo) kayıt sunucuya gitmez: tarayıcının ses tanıması
+    // iOS dışındaki Chrome/Android tarayıcılarda anlık Google Web Speech API çok daha hızlı ve güvenilir;
+    // servis reddederse otomatik olarak sunucu STT kaydına düşer.
+    const iosMu = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (!recorderSupported() || !serverStt) return startWebSpeech();
+    if (!iosMu && speechRecognitionSupported()) {
+      return startWebSpeech(() => { void startServerMic(); });
+    }
+    return startServerMic();
+  };
+
+  const startServerMic = async () => {
     setInterim('');
     setCore('listening');
     // Hazır komutlar (uzaktan güç): kayıt sürerken tarayıcının ses tanıması "bilgisayarımı kapat/aç"ı duyar duymaz

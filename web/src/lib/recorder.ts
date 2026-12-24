@@ -60,15 +60,17 @@ export async function startRecording(h: {
   const buf = new Uint8Array(analyser.fftSize);
   const t0 = performance.now();
   let heard = false;
+  let manualStop = false;
   let lastVoice = t0;
   let raf = 0;
   let stopped = false;
   let erkenSes = -1; // son erken kaydın alındığı konuşma anı (lastVoice); -1: yok
   const erkenMs = h.erkenMs ?? 500;
 
-  const finish = () => {
+  const finish = (elle = false) => {
     if (stopped) return;
     stopped = true;
+    if (elle) manualStop = true;
     cancelAnimationFrame(raf);
     if (rec.state !== 'inactive') rec.stop();
   };
@@ -76,7 +78,7 @@ export async function startRecording(h: {
     source.disconnect();
     if (ownStream) stream.getTracks().forEach(t => t.stop());
     if (!h.ctx) ctx.close().catch(() => {});
-    h.onStop(heard && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
+    h.onStop((heard || manualStop) && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
   };
 
   const tick = () => {
@@ -84,19 +86,19 @@ export async function startRecording(h: {
     let sum = 0;
     for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
     const rms = Math.sqrt(sum / buf.length);
-    h.onLevel?.(Math.min(1, rms * 4));
+    h.onLevel?.(Math.min(1, rms * 5));
     const now = performance.now();
     if (blind && ctx.state === 'running') { blind = false; heard = now - t0 > 1000; lastVoice = now; } // uzun kör kaldıysa konuşma başlamış olabilir
-    if (rms > 0.035 || blind) { heard = true; lastVoice = blind ? t0 : now; }
+    if (rms > 0.012 || blind) { heard = true; lastVoice = blind ? t0 : now; }
     // Parçalar 250 ms'de bir gelir: 500 ms sessizlikte konuşmanın sonu kayıttadır
     if (h.onSessizlik && heard && !blind && erkenSes !== lastVoice && now - lastVoice > erkenMs && chunks.length) {
       erkenSes = lastVoice;
       try { h.onSessizlik(new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' })); } catch { /* yok say */ }
     }
-    if ((heard && !blind && now - lastVoice > silenceMs) || (!heard && now - t0 > noSpeechMs) || now - t0 > (blind ? noSpeechMs : maxMs)) return finish();
+    if ((heard && !blind && now - lastVoice > silenceMs) || (!heard && now - t0 > noSpeechMs) || now - t0 > (blind ? noSpeechMs : maxMs)) return finish(false);
     raf = requestAnimationFrame(tick);
   };
   rec.start(250);
   raf = requestAnimationFrame(tick);
-  return { stop: finish };
+  return { stop: () => finish(true) };
 }

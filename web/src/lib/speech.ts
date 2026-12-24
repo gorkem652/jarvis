@@ -418,6 +418,7 @@ export function createRecognizer(h: { onInterim(t: string): void; onFinal(t: str
   rec.interimResults = true;
   rec.continuous = false;
   let finalText = '';
+  let lastInterim = '';
   rec.onresult = (e: any) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -425,12 +426,15 @@ export function createRecognizer(h: { onInterim(t: string): void; onFinal(t: str
       if (e.results[i].isFinal) finalText += t;
       else interim += t;
     }
-    h.onInterim((finalText + ' ' + interim).trim());
+    const birlesik = (finalText + ' ' + interim).trim();
+    if (birlesik) lastInterim = birlesik;
+    h.onInterim(birlesik);
   };
   rec.onerror = (e: any) => { if (e.error !== 'no-speech' && e.error !== 'aborted') h.onError(e.error); };
   rec.onend = () => {
-    const t = finalText.trim();
+    const t = (finalText.trim() || lastInterim.trim());
     finalText = '';
+    lastInterim = '';
     if (t) h.onFinal(t);
     h.onEnd();
   };
