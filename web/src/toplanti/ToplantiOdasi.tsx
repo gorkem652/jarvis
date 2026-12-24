@@ -18,12 +18,15 @@ export interface ToplantiProps {
   canli?: boolean;
 }
 
-const DURUM: Record<string, string> = { dinliyor: 'DİNLİYOR', jarvis: 'JARVIS KONUŞUYOR', friday: 'FRIDAY KONUŞUYOR', uzlasma: 'UZLAŞMA', tutanak: 'TUTANAK', bitti: 'TARTIŞMA BİTTİ', hazirlaniyor: 'DÜŞÜNÜYOR…', kapandi: 'KAPANDI' };
+const DURUM: Record<string, string> = { dinliyor: 'DİNLİYOR', jarvis: 'JARVIS KONUŞUYOR', friday: 'FRIDAY KONUŞUYOR', ultron: 'ULTRON KONUŞUYOR', uzlasma: 'UZLAŞMA', tutanak: 'TUTANAK', bitti: 'TARTIŞMA BİTTİ', hazirlaniyor: 'DÜŞÜNÜYOR…', kapandi: 'KAPANDI' };
 /** Sessizlik süresi: ?vad=500 > .env VAD_SILENCE_MS (sunucudan) > 700 ms */
 const VAD_PARAM = Number(new URLSearchParams(location.search).get('vad')) || 0;
 
 export default function ToplantiOdasi(p: ToplantiProps) {
   const [g, setG] = useState<Gorunum>(bosGorunum);
+  const [konsey, setKonsey] = useState(false);
+  const konseyRef = useRef(konsey);
+  konseyRef.current = konsey;
   const [mik, setMik] = useState(false);
   const [gelistirici, setGelistirici] = useState(new URLSearchParams(location.search).get('gelistirici') === '1');
   const [yazi, setYazi] = useState('');
@@ -41,6 +44,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
       .then(r => r.json())
       .then(d => {
         if (!VAD_PARAM && d.vadMs) setSessizlik(d.vadMs);
+        if (d.aktif?.konsey) setKonsey(true);
         setG(cur => (cur.id ? cur : { ...cur, modeller: d.modeller ?? cur.modeller, karakterler: d.karakterler ?? cur.karakterler, durum: cur.durum === 'hazirlaniyor' ? 'dinliyor' : cur.durum }));
       })
       .catch(() => {});
@@ -55,6 +59,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
     toplantiDinle(e => {
       if (e.olay === 'acildi') {
         o.sesli = e.origin ? e.origin === clientId : true;
+        if (typeof e.konsey === 'boolean') setKonsey(e.konsey);
         iz(`toplantı açıldı · bu cihaz ${o.sesli ? 'sesli' : 'SESSİZ'} · ses bağlamı ${voice.context?.state ?? 'yok'}`);
       }
       if (e.olay === 'hata') iz(`sunucu hatası: ${e.mesaj}`);
@@ -72,7 +77,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
     if (/^(bekle|dur|sus)\b/.test(k)) { const son = oyn.current?.durdur(); void toplantiKes(son ?? null); return; }
     // Toplantı yoksa sunucu açar (istemci kendi durumuna bakıp yeni toplantı başlatmaz: sıfırlanma olmaz)
     iz(`söz gönderiliyor (${t.length} karakter) · panel durumu ${gRef.current.durum}`);
-    void toplantiSoz(t).catch(e => { iz(`söz gönderilemedi: ${e.message}`); p.flash(e.message); });
+    void toplantiSoz(t, konseyRef.current).catch(e => { iz(`söz gönderilemedi: ${e.message}`); p.flash(e.message); });
   };
   // Ses kilidi: panelde her tıklama/tuş sesi açar (tarayıcı, dokunuş olmadan açılan ses bağlamını askıda tutar;
   // panel tuşları uygulamanın genel ses açma kodundan önce yakalandığı için burada da açılır)
@@ -128,7 +133,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
   // Reaktörler ve kıvılcım (tuval)
   useEffect(() => {
     let raf = 0;
-    const seviye: Record<Karakter, number> = { jarvis: 0, friday: 0 };
+    const seviye: Record<Karakter, number> = { jarvis: 0, friday: 0, ultron: 0 };
     const ciz = (now: number) => {
       raf = requestAnimationFrame(ciz);
       const c = tuval.current;
@@ -140,17 +145,25 @@ export default function ToplantiOdasi(p: ToplantiProps) {
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, r.width, r.height);
       const G = gRef.current;
-      const renk = { jarvis: G.karakterler?.jarvis.renk ?? '#4de1ff', friday: G.karakterler?.friday.renk ?? '#ff9d4d' };
+      const uclu = konseyRef.current || G.konsey;
+      const uyeler: Karakter[] = uclu ? ['jarvis', 'ultron', 'friday'] : ['jarvis', 'friday'];
+      const renk: Record<Karakter, string> = {
+        jarvis: G.karakterler?.jarvis?.renk ?? '#4de1ff',
+        friday: G.karakterler?.friday?.renk ?? '#ff9d4d',
+        ultron: G.karakterler?.ultron?.renk ?? '#ff3b3b',
+      };
       const lv = voice.level();
-      for (const k of ['jarvis', 'friday'] as Karakter[]) seviye[k] += ((G.konusan === k ? lv : 0) - seviye[k]) * 0.3;
-      const R = Math.min(r.height * 0.27, r.width * 0.12);
-      const merkez = { jarvis: { x: r.width * 0.27, y: r.height * 0.5 }, friday: { x: r.width * 0.73, y: r.height * 0.5 } };
-      // Kıvılcım: itiraz anında iki reaktör arasında titreşen çizgi
+      for (const k of uyeler) seviye[k] += ((G.konusan === k ? lv : 0) - seviye[k]) * 0.3;
+      const R = Math.min(r.height * (uclu ? 0.22 : 0.27), r.width * (uclu ? 0.095 : 0.12));
+      const merkez: Record<Karakter, { x: number; y: number }> = uclu
+        ? { jarvis: { x: r.width * 0.2, y: r.height * 0.5 }, ultron: { x: r.width * 0.5, y: r.height * 0.5 }, friday: { x: r.width * 0.8, y: r.height * 0.5 } }
+        : { jarvis: { x: r.width * 0.27, y: r.height * 0.5 }, ultron: { x: r.width * 0.5, y: r.height * 0.5 }, friday: { x: r.width * 0.73, y: r.height * 0.5 } };
+      // Kıvılcım: itiraz anında reaktörler arasında titreşen çizgi
       const kv = (now - G.kivilcim) / 900;
       if (G.kivilcim && kv < 1) {
         x.save();
         x.strokeStyle = `rgba(255, 230, 180, ${1 - kv})`;
-        x.shadowColor = '#ffb547'; x.shadowBlur = 18; x.lineWidth = 2.5;
+        x.shadowColor = uclu ? '#ff4444' : '#ffb547'; x.shadowBlur = 18; x.lineWidth = 2.5;
         x.beginPath();
         const a = merkez.jarvis, b = merkez.friday, n = 14;
         x.moveTo(a.x + R, a.y);
@@ -159,7 +172,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
         x.stroke();
         x.restore();
       }
-      for (const k of ['jarvis', 'friday'] as Karakter[]) {
+      for (const k of uyeler) {
         const m = merkez[k], s = seviye[k], aktif = G.konusan === k;
         x.save();
         x.globalAlpha = aktif ? 1 : G.konusan ? 0.35 : 0.6;
@@ -199,13 +212,25 @@ export default function ToplantiOdasi(p: ToplantiProps) {
   }, []);
 
   const k = g.karakterler;
+  const uclu = konsey || g.konsey;
   const gz = ozetGecikme(g.gecikmeler);
   const durumMetni = mik && g.durum === 'dinliyor' ? 'DİNLİYOR' : DURUM[g.durum] ?? g.durum.toUpperCase();
 
   return (
-    <div className="tp" role="dialog" aria-label="Toplantı Odası">
+    <div className={`tp${uclu ? ' konsey' : ''}`} role="dialog" aria-label="Toplantı Odası">
       <header className="tp-ust">
-        <div className="tp-baslik"><b>TOPLANTI ODASI</b>{g.demo && <span className="tp-demo">DEMO</span>}</div>
+        <div className="tp-baslik"><b>{uclu ? "3'LÜ KONSEY" : 'TOPLANTI ODASI'}</b>{g.demo && <span className="tp-demo">DEMO</span>}</div>
+        <button
+          className={`tp-konsey-btn${uclu ? ' on' : ''}`}
+          onClick={() => {
+            const yeni = !konsey;
+            setKonsey(yeni);
+            p.flash(yeni ? "⚡ 3'lü Konsey açık: Ultron şeytanın avukatı olarak masada!" : 'Standart toplantı (Jarvis + Friday).');
+          }}
+          title="Ultron'u acımasız şeytanın avukatı olarak toplantıya dahil et"
+        >
+          {uclu ? '🔥 ULTRON MASADA' : '+ ULTRON KONSEY'}
+        </button>
         <span className={`tp-cip d-${g.durum}${mik && g.durum === 'dinliyor' ? ' dinliyor' : ''}`}>{durumMetni}</span>
         <div className="tp-uzlasma" title="Hakem çağrısına göre uzlaşma">
           <span>UZLAŞMA</span>
@@ -219,8 +244,9 @@ export default function ToplantiOdasi(p: ToplantiProps) {
       <div className="tp-govde">
         <div className="tp-sahne">
           <canvas ref={tuval} className="tp-tuval" />
-          <div className="tp-ad j"><b style={{ color: k?.jarvis.renk }}>JARVIS</b><span>{g.modeller?.jarvis ?? '…'}</span></div>
-          <div className="tp-ad f"><b style={{ color: k?.friday.renk }}>FRIDAY</b><span>{g.modeller?.friday ?? '…'}</span></div>
+          <div className="tp-ad j"><b style={{ color: k?.jarvis?.renk ?? '#4de1ff' }}>JARVIS</b><span>{g.modeller?.jarvis ?? '…'}</span></div>
+          {uclu && <div className="tp-ad u"><b style={{ color: '#ff3b3b' }}>ULTRON</b><span>şeytanın avukatı</span></div>}
+          <div className="tp-ad f"><b style={{ color: k?.friday?.renk ?? '#ff9d4d' }}>FRIDAY</b><span>{g.modeller?.friday ?? '…'}</span></div>
           {g.modeller && g.modeller.jarvis === g.modeller.friday && <div className="tp-uyari">Jarvis ve Friday aynı modelde; farklı iki modelle tartışma daha zengin olur.</div>}
           <div className={`tp-kullanici${mik ? ' acik' : ''}`}>
             <canvas ref={dalga} />
@@ -230,7 +256,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
         <div className="tp-dokum" ref={liste}>
           {g.satirlar.map(s => (
             <div key={s.id} className={`tp-satir k-${s.kim}${s.tamam ? '' : ' canli'}`}>
-              <b style={s.kim !== 'user' ? { color: k?.[s.kim].renk } : undefined}>{s.kim === 'user' ? 'SİZ' : s.kim === 'jarvis' ? 'JARVIS' : 'FRIDAY'}</b>
+              <b style={s.kim === 'ultron' ? { color: '#ff3b3b' } : s.kim !== 'user' ? { color: k?.[s.kim]?.renk } : undefined}>{s.kim === 'user' ? 'SİZ' : s.kim === 'jarvis' ? 'JARVIS' : s.kim === 'ultron' ? 'ULTRON' : 'FRIDAY'}</b>
               <span>{s.metin || '…'}</span>
             </div>
           ))}

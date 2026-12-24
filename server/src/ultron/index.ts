@@ -22,6 +22,7 @@ import { googleHaber } from '../worldNews.js';
 import { enYakinKamera, kameraGetir, kmArasi, windyAnahtari, type KameraAyrinti, type KameraNokta } from './goz/kamera.js';
 import { canliAyrinti, ytAnahtari, ytGom, ytHalaCanli, ytKucuk, ytSayfa } from './goz/ytkamera.js';
 import { ulkeListesi, ulkeTvGetir } from './goz/ulkeTv.js';
+import { kuralEkle, kuralSil, kurallariOku, radarGetir, ulkeRadyolariGetir } from './goz/radyoRadar.js';
 import { ayar, evSehriAyarla, KATMAN, KATMAN_ADLARI, SAHNE, type Deprem, type KatmanAdi, type KatmanVeri, type Ucak, type Uydu } from './goz/katmanlar.js';
 import { cevreOzeti, dunyaOzeti, enTehlikeliYer, turkiyeOzeti, uyduAdi, uyduKonumu, type Ev, type Katmanlar } from './goz/ozet.js';
 
@@ -420,6 +421,60 @@ export function ultronRouter() {
     } catch (e) {
       res.status(502).json({ error: (e as Error).message.slice(0, 120) });
     }
+  });
+
+  // Dünya Canlı Radyoları (Radio Browser API · anahtarsız)
+  r.get('/api/ultron/goz/radyo', async (req, res) => {
+    const ulke = String(req.query.ulke ?? 'TR').slice(0, 12).trim() || 'TR';
+    const ara = String(req.query.ara ?? '').slice(0, 60).trim();
+    try {
+      res.json({ istasyonlar: await ulkeRadyolariGetir(ulke, ara) });
+    } catch (e) {
+      res.status(502).json({ istasyonlar: [], error: (e as Error).message.slice(0, 120) });
+    }
+  });
+
+  // Canlı Yağmur / Fırtına Radarı (RainViewer · anahtarsız)
+  r.get('/api/ultron/goz/radar', async (_req, res) => {
+    try {
+      res.json(await radarGetir());
+    } catch (e) {
+      res.status(502).json({ error: (e as Error).message.slice(0, 120) });
+    }
+  });
+
+  // Özel Alarm & Takip Kuralları (deprem, uçak, gemi)
+  r.get('/api/ultron/goz/kurallar', (_req, res) => res.json({ kurallar: kurallariOku() }));
+  r.post('/api/ultron/goz/kurallar', express.json(), async (req, res) => {
+    const tip = req.body?.tip === 'ucak' || req.body?.tip === 'gemi' ? req.body.tip : 'deprem';
+    if (tip === 'deprem') {
+      const sehir = String(req.body?.sehir || ev?.ad || 'İzmir').trim().slice(0, 50);
+      const minMag = Math.max(1.5, Math.min(8, Number(req.body?.minMag) || 3.5));
+      const yaricapKm = Math.max(30, Math.min(2000, Number(req.body?.yaricapKm) || 250));
+      const yer = await sehirBul(sehir).catch(() => null);
+      const k = kuralEkle({
+        tip: 'deprem',
+        baslik: `${sehir} (${yaricapKm} km) · M ≥ ${minMag.toFixed(1)} deprem`,
+        sehir,
+        lat: yer?.lat ?? ev?.lat ?? 38.42,
+        lon: yer?.lon ?? ev?.lon ?? 27.14,
+        yaricapKm,
+        minMag,
+      });
+      return res.json({ ok: true, kural: k, kurallar: kurallariOku() });
+    }
+    const kod = String(req.body?.kod || '').trim().toUpperCase().slice(0, 32);
+    if (!kod) return res.status(400).json({ error: 'Takip kodu / adı gerekli' });
+    const k = kuralEkle({
+      tip,
+      baslik: `${tip === 'ucak' ? 'Uçuş' : 'Gemi'} takibi · ${kod}`,
+      kod,
+    });
+    return res.json({ ok: true, kural: k, kurallar: kurallariOku() });
+  });
+  r.delete('/api/ultron/goz/kurallar/:id', (req, res) => {
+    kuralSil(String(req.params.id || ''));
+    res.json({ ok: true, kurallar: kurallariOku() });
   });
 
   /** Açılış anlatımı (B1) ya da bir soru (B2–B5) */

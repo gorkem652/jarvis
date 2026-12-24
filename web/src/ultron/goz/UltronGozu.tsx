@@ -8,8 +8,9 @@ import { metric } from '../../lib/api';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { voice } from '../../lib/speech';
-import { gozArastir, gozAyar, gozKameraDuvar, gozKameraId, gozKameraYakin, gozKatmanlar, gozNobet, gozSor, gozTvUlkeler, gozUcak, gozUlkeTv, gozUydular, gozYer, konusYolu, sesCoz, type DepremAlarmi, type Gecis, type GozVeri, type NobetDurumu, type NobetOlayi, type SorCevap, type TvUlke, type UcakHedefi, type Kamera } from '../api';
+import { gozArastir, gozAyar, gozKameraDuvar, gozKameraId, gozKameraYakin, gozKatmanlar, gozKurallar, gozNobet, gozSor, gozTvUlkeler, gozUcak, gozUlkeTv, gozUydular, gozYer, konusYolu, sesCoz, type DepremAlarmi, type Gecis, type GozVeri, type NobetDurumu, type NobetOlayi, type SorCevap, type TvUlke, type UcakHedefi, type Kamera, type UltronKural } from '../api';
 import { HaritaModal, KameraDuvari, KokpitHud, SinyalAlarmi, UlkeTvModal, UyanisPerdesi, type Sinyal } from './Sahneler';
+import { AlarmKuralModal, RadarModal, RadyoModal } from './UltronEkstralar';
 import { UltronMuzik } from './muzik';
 import { SnapDetector, ekKare, startClapListener, type ClapListener } from '../../lib/clap';
 import { kirp, replik, sinirlayici, yankiKur } from '../ses';
@@ -108,7 +109,12 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
   const [tvUlkeler, setTvUlkeler] = useState<TvUlke[]>([]);
   const tvUlkelerRef = useRef<TvUlke[]>([]);
   const [ulkeTv, setUlkeTv] = useState<{ ulke: TvUlke | null; url: string } | null>(null);
-  const [harita, setHarita] = useState<string | null>(null);
+  const [harita, setHarita] = useState<{ yer: string; mod: 'h' | 'm' | 'p' | 't' | 's' } | null>(null);
+  const [radyo, setRadyo] = useState<string | null>(null);
+  const [radar, setRadar] = useState(false);
+  const [kurallarAcik, setKurallarAcik] = useState(false);
+  const [kurallar, setKurallar] = useState<UltronKural[]>([]);
+  const uyarilanKurallar = useRef(new Set<string>());
   const [sinyal, setSinyal] = useState<Sinyal | null>(null);
   const sinyalSonra = useRef<(() => void) | null>(null);
   const [kokpit, setKokpit] = useState(false);
@@ -613,9 +619,9 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     else void konus('Göz ağına ulaşamadım.');
   };
   const duvarKapat = () => setDuvar(null);
-  const medyaAcik = !!ulkeTv || !!duvar;
+  const medyaAcik = !!ulkeTv || !!duvar || !!radyo;
   medyaAcikRef.current = medyaAcik;
-  // TV kanalları veya canlı kamera duvarı açıldığında Ultron'un arka plan müziği, efektleri ve sesi tamamen kapanır; kapatılınca geri gelir.
+  // TV kanalları, dünya radyoları veya canlı kamera duvarı açıldığında Ultron'un arka plan müziği, efektleri ve sesi tamamen kapanır; kapatılınca geri gelir.
   useEffect(() => {
     const sustur = sessiz || medyaAcik;
     muzikRef.current?.sustur(sustur);
@@ -632,6 +638,8 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     muzikRef.current?.sustur(true);
     efekt.sustur(true);
     setHarita(null);
+    setRadyo(null);
+    setRadar(false);
     const aranan = sade(kodVeyaAd).trim();
     const u = tvUlkelerRef.current.find(x => sade(x.kod) === aranan || sade(x.ad) === aranan)
       ?? tvUlkelerRef.current.find(x => sade(x.ad).includes(aranan) || aranan.includes(sade(x.ad)))
@@ -646,14 +654,79 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     if (r?.ulke) kureRef.current?.odakla(r.ulke.lat, r.ulke.lon, 2.2, zamanRef.current);
     setUlkeTv({ ulke: r?.ulke ?? null, url: hedefUrl });
   };
-  const haritaAc = async (ad: string) => {
+  const radyoAc = (ulkeVeyaKod = 'TR') => {
+    medyaAcikRef.current = true;
+    konusNo.current++;
+    sesRef.current?.dur();
+    muzikRef.current?.sustur(true);
+    efekt.sustur(true);
+    setUlkeTv(null);
+    setHarita(null);
+    setRadar(false);
+    const aranan = sade(ulkeVeyaKod).trim();
+    const u = tvUlkelerRef.current.find(x => sade(x.kod) === aranan || sade(x.ad) === aranan || sade(x.ad).includes(aranan));
+    setRadyo(u?.kod ?? (/^[a-z]{2}$/i.test(aranan) ? aranan.toUpperCase() : 'TR'));
+  };
+  const haritaAc = async (ad: string, mod: 'h' | 'm' | 'p' | 't' | 's' = 'h') => {
     const temiz = ad.trim() || veriRef.current?.ev?.ad || 'İzmir';
     setUlkeTv(null);
-    setHarita(temiz);
-    void konus(`${temiz} haritada açıldı.`);
+    setRadyo(null);
+    setRadar(false);
+    setHarita({ yer: temiz, mod });
+    void konus(mod === 's' ? `${temiz} 360 derece sokak görünümü açıldı.` : mod === 't' ? `${temiz} canlı trafik haritası açıldı.` : `${temiz} haritada açıldı.`);
     const r = await gozYer(temiz).catch(() => null);
     if (r?.yer) kureRef.current?.odakla(r.yer.lat, r.yer.lon, 5, zamanRef.current);
   };
+  useEffect(() => { gozKurallar().then(r => setKurallar(r.kurallar ?? [])).catch(() => {}); }, []);
+  // Özel alarm & takip kuralları: küre verisi geldikçe deprem, uçak veya gemi eşleşmelerini denetle
+  useEffect(() => {
+    if (!veri || !kurallar.length) return;
+    const km = (a: number, b: number, c: number, d: number) => {
+      const R = 6371, p = Math.PI / 180;
+      const x = Math.sin(((c - a) * p) / 2) ** 2 + Math.cos(a * p) * Math.cos(c * p) * Math.sin(((d - b) * p) / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(x));
+    };
+    const simdi = Date.now();
+    for (const k of kurallar) {
+      if (!k.aktif) continue;
+      if (k.tip === 'deprem' && k.lat != null && k.lon != null) {
+        const depremler = [...((veri.katmanlar.deprem_tr?.items ?? []) as DepremKaydi[]), ...((veri.katmanlar.deprem_dunya?.items ?? []) as DepremKaydi[])];
+        const es = depremler.find(d => d.mag >= (k.minMag ?? 3.5) && simdi - d.t < 2 * 3600_000 && km(k.lat!, k.lon!, d.lat, d.lon) <= (k.yaricapKm ?? 250));
+        if (es) {
+          const anahtar = `dep:${k.id}:${es.yer}:${es.mag}:${Math.round(es.t / 60_000)}`;
+          if (!uyarilanKurallar.current.has(anahtar)) {
+            uyarilanKurallar.current.add(anahtar);
+            kureRef.current?.odakla(es.lat, es.lon, 4, zamanRef.current);
+            efekt.alarm();
+            void konus(`Özel alarm: ${es.yer} bölgesinde ${es.mag.toFixed(1)} büyüklüğünde deprem tespit edildi.`);
+          }
+        }
+      } else if (k.tip === 'ucak' && k.kod) {
+        const u = ((veri.katmanlar.ucus?.items ?? []) as any[]).find(x => String(x.cs || x.hex || '').toUpperCase().includes(k.kod!));
+        if (u) {
+          const anahtar = `ucak:${k.id}:${u.hex || u.cs}`;
+          if (!uyarilanKurallar.current.has(anahtar)) {
+            uyarilanKurallar.current.add(anahtar);
+            kureRef.current?.odakla(u.lat, u.lon, 3.8, zamanRef.current);
+            efekt.kilit();
+            void konus(`Takip edilen uçuş radarda: ${u.cs || k.kod}.`);
+          }
+        }
+      } else if (k.tip === 'gemi' && k.kod) {
+        const g = ((veri.katmanlar.gemi?.items ?? []) as any[]).find(x => String(x.ad || x.mmsi || '').toUpperCase().includes(k.kod!));
+        if (g) {
+          const anahtar = `gemi:${k.id}:${g.mmsi || g.ad}`;
+          if (!uyarilanKurallar.current.has(anahtar)) {
+            uyarilanKurallar.current.add(anahtar);
+            kureRef.current?.odakla(g.lat, g.lon, 3.8, zamanRef.current);
+            efekt.kilit();
+            void konus(`Takip edilen gemi tespit edildi: ${g.ad || k.kod}.`);
+          }
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [veri, kurallar]);
   // Kokpitteyken motor uğultusu (efekt sesi kapalıysa çalmaz)
   useEffect(() => { if (kokpit && !sessiz && !medyaAcik) efekt.motor(true); return () => efekt.motor(false); }, [kokpit, sessiz, medyaAcik]);
   const kokpitAc = (acik: boolean) => {
@@ -764,7 +837,10 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
       case 'arastir': void depremiArastir(); break;
       case 'palet': setPalet(true); break;
       case 'kaynaklar': setKaynaklar(true); break;
-      case 'harita': if (k.acik) void haritaAc(k.ad); else setHarita(null); break;
+      case 'harita': if (k.acik) void haritaAc(k.ad, k.mod ?? 'h'); else setHarita(null); break;
+      case 'radyo': if (k.acik) radyoAc(k.ulke || 'TR'); else setRadyo(null); break;
+      case 'radar': setRadar(k.acik); if (k.acik) { setUlkeTv(null); setHarita(null); setRadyo(null); void konus('Canlı yağmur ve fırtına radarı açıldı.'); } break;
+      case 'kurallar': setKurallarAcik(k.acik); break;
       case 'dikey': setDikeyZorla(k.acik); break;
     }
     return true;
@@ -835,7 +911,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     const f = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalet(p => !p); return; }
       if (e.key === 'Escape') {
-        if (palet) setPalet(false); else if (kaynaklar) setKaynaklar(false); else if (harita) setHarita(null); else if (ulkeTv) setUlkeTv(null); else if (duvar) duvarKapat(); else if (kokpit) kokpitAc(false); else if (kilit) kilitBirak(); else kapat();
+        if (palet) setPalet(false); else if (kaynaklar) setKaynaklar(false); else if (kurallarAcik) setKurallarAcik(false); else if (radar) setRadar(false); else if (radyo) setRadyo(null); else if (harita) setHarita(null); else if (ulkeTv) setUlkeTv(null); else if (duvar) duvarKapat(); else if (kokpit) kokpitAc(false); else if (kilit) kilitBirak(); else kapat();
         return;
       }
       const hedef = (e.target as HTMLElement)?.tagName;
@@ -849,6 +925,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
       if (t === 'u') { const y = !goruntuAcik; kureRef.current?.goruntuAyarla(y); setGoruntuAcik(y); }
       if (t === 'g') { if (duvar) duvarKapat(); else void duvarAc(); }
       if (t === 't') { if (ulkeTv) setUlkeTv(null); else void ulkeTvAc('TR'); }
+      if (t === 'r') { if (radyo) setRadyo(null); else radyoAc('TR'); }
       if (t === 'h') { if (harita) setHarita(null); else void haritaAc(veriRef.current?.ev?.ad || 'İzmir'); }
       if (t === 'k') kokpitAc(!kokpit);
     };
@@ -875,7 +952,10 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     { id: 's-sinyal', grup: 'HEDEF', ad: 'Sinyal tara (askerî uçak)', calistir: sinyalTara },
     { id: 'g-duvar', grup: 'GÖRÜNÜM', ad: duvar ? 'Kamera duvarını kapat' : 'Kamera duvarı (canlı yayınlar)', ipucu: 'G', calistir: () => (duvar ? duvarKapat() : void duvarAc()) },
     { id: 'g-tv', grup: 'GÖRÜNÜM', ad: ulkeTv ? 'Dünya TV kapat' : 'Dünya TV (ülke canlı kanalları)', ipucu: 'T', calistir: () => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR')) },
-    { id: 'g-harita', grup: 'GÖRÜNÜM', ad: harita ? 'Google Maps kapat' : 'Google Maps (uydu & sokak haritası)', ipucu: 'H', calistir: () => (harita ? setHarita(null) : void haritaAc(veriRef.current?.ev?.ad || 'İzmir')) },
+    { id: 'g-radyo', grup: 'GÖRÜNÜM', ad: radyo ? 'Dünya Radyo kapat' : 'Dünya Canlı Radyoları', ipucu: 'R', calistir: () => (radyo ? setRadyo(null) : radyoAc('TR')) },
+    { id: 'g-radar', grup: 'GÖRÜNÜM', ad: radar ? 'Yağmur radarı kapat' : 'Canlı Yağmur & Fırtına Radarı', calistir: () => setRadar(x => !x) },
+    { id: 'g-harita', grup: 'GÖRÜNÜM', ad: harita ? 'Google Maps kapat' : 'Google Maps (uydu, trafik & 360° sokak)', ipucu: 'H', calistir: () => (harita ? setHarita(null) : void haritaAc(veriRef.current?.ev?.ad || 'İzmir')) },
+    { id: 'g-kural', grup: 'ALARM', ad: 'Özel alarm & takip kuralları', calistir: () => setKurallarAcik(true) },
     ...(kilit?.tur === 'ucak' ? [{ id: 'g-kokpit', grup: 'GÖRÜNÜM', ad: kokpit ? 'Kokpitten çık' : 'Kokpit görünümü', ipucu: 'K', calistir: () => kokpitAc(!kokpit) }] : []),
     { id: 'g-goruntu', grup: 'GÖRÜNÜM', ad: goruntuAcik ? 'Hologram görünümü' : 'Uydu görüntüsü', ipucu: 'U', calistir: () => { kureRef.current?.goruntuAyarla(!goruntuAcik); setGoruntuAcik(!goruntuAcik); } },
     ...YERLER.slice(0, 6).map(y => ({ id: 'd-' + y.ad, grup: 'DALIŞ', ad: `${y.ad}'a in`, calistir: () => void yereDon(y.ad, y.lat, y.lon, y.zoom, true) })),
@@ -972,7 +1052,10 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
         {kokpit && kilit?.tur === 'ucak' && <KokpitHud h={kilit.hedef} onCik={() => kokpitAc(false)} />}
         {duvar && <KameraDuvari kameralar={duvar.kameralar} durum={duvar.durum} onKapat={duvarKapat} onSec={c => { duvarKapat(); kameraKilitle({ id: c.id, ad: c.ad, lat: c.lat, lon: c.lon }); }} />}
         {ulkeTv && <UlkeTvModal ulke={ulkeTv.ulke} ulkeler={tvUlkeler} url={ulkeTv.url} onUlkeSec={kod => void ulkeTvAc(kod)} onKapat={() => setUlkeTv(null)} />}
-        {harita && <HaritaModal yer={harita} onAra={y => void haritaAc(y)} onKapat={() => setHarita(null)} />}
+        {radyo && <RadyoModal ulkeler={tvUlkeler} baslangicKod={radyo} onKapat={() => setRadyo(null)} />}
+        {radar && <RadarModal onKapat={() => setRadar(false)} />}
+        {harita && <HaritaModal yer={harita.yer} baslangicMod={harita.mod} onAra={y => void haritaAc(y, harita.mod)} onKapat={() => setHarita(null)} />}
+        {kurallarAcik && <AlarmKuralModal varsayilanSehir={veri?.ev?.ad || 'İzmir'} kurallar={kurallar} onGuncelle={setKurallar} onKapat={() => setKurallarAcik(false)} />}
         {sinyal && <SinyalAlarmi s={sinyal} onBitti={() => { setSinyal(null); const f = sinyalSonra.current; sinyalSonra.current = null; f?.(); }} />}
         <div className="ug-tarama" aria-hidden />
         <div className="ug-kose" aria-hidden><i /><i /><i /><i /></div>
@@ -998,7 +1081,11 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
           <SolPanel veri={veri} acik={acik} lens={lens} filtre={filtre} konum={!!konum} onLens={l => lensSec(l)} onKatman={katmanAyarla}
             onFiltre={m => { filtreAyarla(m); }} onKonum={konumIste} onKaynaklar={() => setKaynaklar(true)} onPalet={() => setPalet(true)}
             onTv={() => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR'))}
-            onHarita={() => (harita ? setHarita(null) : void haritaAc(veri?.ev?.ad || 'İzmir'))} />
+            onRadyo={() => (radyo ? setRadyo(null) : radyoAc('TR'))}
+            onRadar={() => setRadar(x => !x)}
+            onHarita={() => (harita ? setHarita(null) : void haritaAc(veri?.ev?.ad || 'İzmir'))}
+            onKurallar={() => setKurallarAcik(true)}
+            kuralSayisi={kurallar.length} />
         )}
 
         {sahne.d ? (
@@ -1032,11 +1119,14 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
 
         <footer className="ug-girdi gelistirici">
           <form onSubmit={e => { e.preventDefault(); if (yaz.trim()) { void cevapla(yaz.trim()); setYaz(''); } }}>
-            <input value={yaz} onChange={e => setYaz(e.target.value)} placeholder="Ultron'a söyle… (izmir'i göster · japonya tv aç · başımın üstünde ne var)" />
+            <input value={yaz} onChange={e => setYaz(e.target.value)} placeholder="Ultron'a söyle… (izmir'i göster · taksim sokak görünümü · yağmur radarı · türkiye radyoları)" />
           </form>
           <button className={dinliyor ? 'on' : ''} onClick={onMic} aria-label="Konuş">◉</button>
-          {sahne.d && <button onClick={() => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR'))} aria-label="Dünya TV">📺 TV</button>}
+          {sahne.d && <button onClick={() => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR'))} aria-label="Dünya TV">📺</button>}
+          {sahne.d && <button onClick={() => (radyo ? setRadyo(null) : radyoAc('TR'))} aria-label="Dünya Radyo">📻</button>}
+          {sahne.d && <button onClick={() => setRadar(x => !x)} aria-label="Yağmur Radarı">🌧</button>}
           {sahne.d && <button onClick={() => (harita ? setHarita(null) : void haritaAc(veri?.ev?.ad || 'İzmir'))} aria-label="Google Maps">🗺</button>}
+          {sahne.d && <button onClick={() => setKurallarAcik(true)} aria-label="Alarm Kuralları">🚨</button>}
           {sahne.d && <button onClick={() => setPalet(true)} aria-label="Komut paleti">⌘K</button>}
           <button className="geri" onClick={kapat}>Jarvis'i geri getir</button>
         </footer>

@@ -60,9 +60,10 @@ export function Saatler() {
 
 // ---------------------------------------------------------------- Sol panel: lensler, katmanlar, görünüm
 
-export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, onFiltre, onKonum, onKaynaklar, onPalet, onTv, onHarita }: {
+export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, onFiltre, onKonum, onKaynaklar, onPalet, onTv, onRadyo, onRadar, onHarita, onKurallar, kuralSayisi = 0 }: {
   veri: GozVeri | null; acik: Record<GorselKatman, boolean>; lens: Lens; filtre: Filtre; konum: boolean;
-  onLens(l: Lens): void; onKatman(k: GorselKatman, a: boolean): void; onFiltre(f: Filtre): void; onKonum(): void; onKaynaklar(): void; onPalet(): void; onTv?: () => void; onHarita?: () => void;
+  onLens(l: Lens): void; onKatman(k: GorselKatman, a: boolean): void; onFiltre(f: Filtre): void; onKonum(): void; onKaynaklar(): void; onPalet(): void;
+  onTv?: () => void; onRadyo?: () => void; onRadar?: () => void; onHarita?: () => void; onKurallar?: () => void; kuralSayisi?: number;
 }) {
   return (
     <aside className="ug-sol ug-panelkutu">
@@ -92,7 +93,10 @@ export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, on
       </div>
       <div className="ug-arac gelistirici">
         {onTv && <button onClick={onTv} title="Ülke canlı TV kanalları (Kısayol T)">📺 TV</button>}
-        {onHarita && <button onClick={onHarita} title="Google Maps ile yer göster (Kısayol H)">🗺 HARİTA</button>}
+        {onRadyo && <button onClick={onRadyo} title="Dünya canlı radyoları (Kısayol R)">📻 RADYO</button>}
+        {onRadar && <button onClick={onRadar} title="Canlı yağmur ve fırtına radarı">🌧 RADAR</button>}
+        {onHarita && <button onClick={onHarita} title="Google Maps, Trafik & 360° Sokak (Kısayol H)">🗺 HARİTA</button>}
+        {onKurallar && <button onClick={onKurallar} className={kuralSayisi ? 'on' : ''} title="Özel deprem/uçak/gemi alarm kuralları">🚨 ALARM{kuralSayisi ? ` (${kuralSayisi})` : ''}</button>}
         <button onClick={onKonum} className={konum ? 'on' : ''} title="Yalnızca bu panelin sorularında kullanılır; saklanmaz">{konum ? '◉ KONUM' : '○ KONUM'}</button>
         <button onClick={onKaynaklar}>KAYNAKLAR</button>
         <button onClick={onPalet} title="Komut paleti">⌘K</button>

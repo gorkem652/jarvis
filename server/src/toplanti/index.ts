@@ -42,6 +42,13 @@ export function fridaySes(): VoiceSel {
   return { model: BROWSER, voice: 'tr-kadin', speed: hiz };
 }
 
+/** Konsey Modu için Ultron'un derin, sert erkek sesi (Fenrir / tr-TR-AhmetNeural -20Hz) */
+export function ultronKonseySes(): VoiceSel {
+  if (!MOCK && PROVIDER.tts === 'gemini-tts') return { model: TTS_MODEL || 'gemini-3.1-flash-tts-preview', voice: 'Fenrir', speed: 0.94 };
+  if (!MOCK && PROVIDER.tts === 'speech' && (process.env.TTS_MODEL || TTS_MODEL)) return { model: process.env.TTS_MODEL || TTS_MODEL, voice: 'onyx', speed: 0.92 };
+  return { model: BROWSER, voice: 'tr', speed: 0.9 };
+}
+
 export function initToplanti(broadcast: (e: object) => void, o: { jarvisSes: () => VoiceSel }) {
   yay = broadcast;
   jarvisSes = o.jarvisSes;
@@ -60,14 +67,15 @@ function demoSenaryo(): DemoSenaryo {
   return JSON.parse(fs.readFileSync(path.isAbsolute(f) ? f : path.join(KOK, f), 'utf8'));
 }
 
-export async function baslat(o: { mod: 'tartisma' | 'canli'; konu?: string; demo?: boolean; origin?: string; kaynak?: string }) {
+export async function baslat(o: { mod: 'tartisma' | 'canli'; konu?: string; demo?: boolean; origin?: string; kaynak?: string; konsey?: boolean }) {
   if (aktif && !aktif.kapali) aktif.kes(null);
   const demo = o.demo ? demoSenaryo() : null;
   const konu = demo && o.mod === 'tartisma' ? demo.konu : (o.konu ?? '').trim();
+  const konsey = !!o.konsey;
   // origin: toplantıyı başlatan istemci (sesi yalnızca o çalar; diğer cihazlar sessiz izler)
-  const t = new Toplanti(o.mod, konu, (e: Olay) => yay({ type: 'toplanti', toplanti: t.id, origin: o.origin, ...e }), { jarvis: jarvisSes, friday: fridaySes }, demo, kayitModu());
+  const t = new Toplanti(o.mod, konu, (e: Olay) => yay({ type: 'toplanti', toplanti: t.id, origin: o.origin, ...e }), { jarvis: jarvisSes, friday: fridaySes, ultron: ultronKonseySes }, demo, kayitModu(), konsey);
   aktif = t;
-  console.log(`[toplantı] başladı · ${o.mod}${demo ? ' · demo' : ''}${o.kaynak ? ` · ${o.kaynak}` : ''}${konu ? ` · ${konu.slice(0, 60)}` : ''}`);
+  console.log(`[toplantı] başladı · ${o.mod}${konsey ? ' · 3lü konsey' : ''}${demo ? ' · demo' : ''}${o.kaynak ? ` · ${o.kaynak}` : ''}${konu ? ` · ${konu.slice(0, 60)}` : ''}`);
   await t.baslat();
   return t;
 }
@@ -101,14 +109,14 @@ export function toplantiRouter() {
   const r = Router();
   r.get('/api/toplanti/durum', async (_req, res) => {
     const m = await modeller().catch(() => null);
-    res.json({ etkin: etkin(), aktif: aktif && !aktif.kapali ? { id: aktif.id, mod: aktif.mod, durum: aktif.oturum.state, konu: aktif.oturum.topic } : null, modeller: m, sesler: { jarvis: jarvisSes(), friday: fridaySes() }, karakterler: ayarOku().karakterler, otomatik: ayarOku().otomatik_tartisma, vadMs: Number(process.env.VAD_SILENCE_MS) || 700, son: sonTutanak() });
+    res.json({ etkin: etkin(), aktif: aktif && !aktif.kapali ? { id: aktif.id, mod: aktif.mod, konsey: aktif.konsey, durum: aktif.oturum.state, konu: aktif.oturum.topic } : null, modeller: m, sesler: { jarvis: jarvisSes(), friday: fridaySes(), ultron: ultronKonseySes() }, karakterler: ayarOku().karakterler, otomatik: ayarOku().otomatik_tartisma, vadMs: Number(process.env.VAD_SILENCE_MS) || 700, son: sonTutanak() });
   });
   r.post('/api/toplanti/baslat', async (req, res) => {
     if (!etkin()) return res.status(403).json({ hata: 'Toplantı Odası kapalı (MEETING_ENABLED=false)' });
     const mod = req.body?.mod === 'canli' ? 'canli' : 'tartisma';
     const konu = String(req.body?.konu ?? '').slice(0, 2000);
     if (mod === 'tartisma' && !konu.trim() && !req.body?.demo) return res.status(400).json({ hata: 'konu boş' });
-    const t = await baslat({ mod, konu, demo: !!req.body?.demo, origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined, kaynak: 'panel/komut' });
+    const t = await baslat({ mod, konu, konsey: !!req.body?.konsey, demo: !!req.body?.demo, origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined, kaynak: 'panel/komut' });
     res.json({ id: t.id });
   });
   // Teşhis: panelin dinleme/çalma olayları sunucu konsoluna (yalnızca yerel geliştirme kaydı; dosyaya yazılmaz)
@@ -119,11 +127,11 @@ export function toplantiRouter() {
   });
   r.post('/api/toplanti/soz', async (req, res) => {
     const metin = String(req.body?.metin ?? '').slice(0, 2000);
-    // Açık toplantı varsa söz ona gider; yoksa (ilk söz ya da toplantı bitmişse) canlı toplantı burada açılır.
-    // Karar istemcide değil sunucuda: istemcinin eski/boş durumu toplantıyı sıfırlayamaz.
+    const konsey = req.body?.konsey === true;
+    // Açık toplantı varsa söz ona gider; yoksa (ilk söz ya da konsey modu değiştiyse) yeni canlı toplantı burada açılır.
     let yeni = false;
-    if (!aktif || aktif.kapali) {
-      try { await baslat({ mod: 'canli', origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined, kaynak: 'ilk söz' }); }
+    if (!aktif || aktif.kapali || (req.body?.konsey !== undefined && aktif.konsey !== konsey)) {
+      try { await baslat({ mod: 'canli', konsey, origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined, kaynak: 'ilk söz' }); }
       catch (e) { return res.status(500).json({ hata: (e as Error).message }); }
       yeni = true;
     }

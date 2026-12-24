@@ -21,7 +21,7 @@ export interface Tutanak {
   summary: string;
 }
 
-const AD = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday' } as const;
+const AD = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday', ultron: 'Ultron' } as const;
 export const dokum = (o: DebateSession) => o.transcript.map(s => `${AD[s.konusan]}: ${s.metin}`).join('\n');
 
 export function tutanakDogrula(ham: string): Tutanak | null {

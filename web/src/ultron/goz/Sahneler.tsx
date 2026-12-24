@@ -72,14 +72,15 @@ export function UlkeTvModal({
   return <div ref={kok} hidden>{sahne && createPortal(icerik, sahne)}</div>;
 }
 
-/** Google Maps etkileşimli harita/uydu görünümü: "İzmir'i göster" / "Eyfel Kulesi'ni göster" dendiğinde açılır */
+/** Google Maps etkileşimli harita/uydu/trafik/360° sokak görünümü */
 export function HaritaModal({
-  yer, onAra, onKapat,
+  yer, baslangicMod = 'h', onAra, onKapat,
 }: {
-  yer: string; onAra(yeniYer: string): void; onKapat(): void;
+  yer: string; baslangicMod?: 'h' | 'm' | 'p' | 't' | 's'; onAra(yeniYer: string): void; onKapat(): void;
 }) {
-  const [mod, setMod] = useState<'h' | 'm' | 'p'>('h'); // h: uydu + sokak adları, m: harita, p: arazi
+  const [mod, setMod] = useState<'h' | 'm' | 'p' | 't' | 's'>(baslangicMod);
   const [girdi, setGirdi] = useState(yer);
+  const [konum, setKonum] = useState<{ lat: number; lon: number } | null>(null);
   const [an, setAn] = useState(saat());
   const kok = useRef<HTMLDivElement>(null);
   const [sahne, setSahne] = useState<Element | null>(null);
@@ -87,17 +88,35 @@ export function HaritaModal({
   useEffect(() => { setSahne(sahneBul(kok.current)); }, []);
   useEffect(() => { const i = setInterval(() => setAn(saat()), 1000); return () => clearInterval(i); }, []);
   useEffect(() => { setGirdi(yer); }, [yer]);
+  useEffect(() => { setMod(baslangicMod); }, [baslangicMod]);
 
   const sorgu = yer.trim() || 'İzmir';
-  const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(sorgu)}&t=${mod}&z=15&ie=UTF8&iwloc=&output=embed`;
-  const disUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sorgu)}`;
+  useEffect(() => {
+    let iptal = false;
+    fetch(`/api/ultron/goz/yer?ad=${encodeURIComponent(sorgu)}`)
+      .then(r => r.json())
+      .then((d: { yer?: { lat: number; lon: number } | null }) => { if (!iptal) setKonum(d?.yer ? { lat: d.yer.lat, lon: d.yer.lon } : null); })
+      .catch(() => { if (!iptal) setKonum(null); });
+    return () => { iptal = true; };
+  }, [sorgu]);
+
+  const embedUrl =
+    mod === 't'
+      ? `https://maps.google.com/maps?q=${encodeURIComponent(sorgu)}&t=m&layer=t&z=13&ie=UTF8&iwloc=&output=embed`
+      : mod === 's' && konum
+        ? `https://maps.google.com/maps?q=&layer=c&cbll=${konum.lat},${konum.lon}&cbp=12,0,0,0,0&ie=UTF8&output=svembed`
+        : `https://maps.google.com/maps?q=${encodeURIComponent(sorgu)}&t=${mod === 's' ? 'h' : mod}&z=${mod === 's' ? 18 : 15}&ie=UTF8&iwloc=&output=embed`;
+  const disUrl =
+    mod === 's' && konum
+      ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${konum.lat},${konum.lon}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sorgu)}`;
 
   const icerik = (
     <div className="ug-tv ug-harita" role="dialog" aria-label="Google Maps">
       <header className="ug-tv-ust">
         <div className="ug-tv-baslik">
           <b>ULTRON · GOOGLE MAPS</b>
-          <span>{sorgu.toLocaleUpperCase('tr')}</span>
+          <span>{sorgu.toLocaleUpperCase('tr')}{mod === 't' ? ' · TRAFİK' : mod === 's' ? ' · 360° SOKAK' : ''}</span>
         </div>
         <form
           className="ug-harita-ara"
@@ -114,6 +133,8 @@ export function HaritaModal({
         <div className="ug-harita-mod">
           <button className={mod === 'h' ? 'on' : ''} onClick={() => setMod('h')}>🛰 UYDU</button>
           <button className={mod === 'm' ? 'on' : ''} onClick={() => setMod('m')}>🗺 HARİTA</button>
+          <button className={mod === 't' ? 'on' : ''} onClick={() => setMod('t')}>🚦 TRAFİK</button>
+          <button className={mod === 's' ? 'on' : ''} onClick={() => setMod('s')}>👁 360° SOKAK</button>
           <button className={mod === 'p' ? 'on' : ''} onClick={() => setMod('p')}>⛰ ARAZİ</button>
         </div>
         <i>{an}</i>
@@ -122,7 +143,7 @@ export function HaritaModal({
 
       <div className="ug-tv-ekran">
         <iframe
-          key={`${sorgu}-${mod}`}
+          key={`${sorgu}-${mod}-${konum ? `${konum.lat.toFixed(3)},${konum.lon.toFixed(3)}` : '0'}`}
           src={embedUrl}
           title={`${sorgu} — Google Maps`}
           referrerPolicy="no-referrer-when-downgrade"
@@ -132,8 +153,8 @@ export function HaritaModal({
       </div>
 
       <footer className="ug-tv-alt">
-        <span>Google Maps · yakınlaştır, sürükle veya üstten yeni bir adres/mekân ara.</span>
-        <a href={disUrl} target="_blank" rel="noopener noreferrer">GOOGLE MAPS'TE AÇ ↗</a>
+        <span>Google Maps · uydu, canlı trafik veya 360° sokak görünümü arasında tek dokunuşla geç.</span>
+        <a href={disUrl} target="_blank" rel="noopener noreferrer">{mod === 's' ? '360° STREET VIEW AÇ ↗' : "GOOGLE MAPS'TE AÇ ↗"}</a>
       </footer>
     </div>
   );

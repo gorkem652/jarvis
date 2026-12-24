@@ -39,6 +39,7 @@ import { OlayTamponu } from './olaylar.js';
 import { ekranAnahtariGecerli, ekraniDogrula } from './ekranDogrula.js';
 import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gundem/akis.js';
 import { atolyeRouter, initAtolye } from './atolye/index.js';
+import { ekstralarRouter } from './ekstralar.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -523,6 +524,8 @@ app.post('/api/gundem/durdur', (_req, res) => { gundemDurdur(); res.json({ ok: t
 
 // ---------- Kod Atölyesi: "Jarvis kendine şu özelliği ekle" → gerçek kod, gerçek test, onayla eklenir (atolye/) ----------
 app.use(atolyeRouter(asDevice));
+// ---------- Hatırlatıcılar & Canlı Finans/Altın/Kripto Alarmları ----------
+app.use(ekstralarRouter(broadcast));
 
 // Masaüstü sayfası uyanış olayını görünürken aldı: kanıt
 app.post('/api/guc/onay', (req, res) => {

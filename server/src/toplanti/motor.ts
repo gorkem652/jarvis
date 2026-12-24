@@ -16,7 +16,10 @@ const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const VERI = process.env.MEETING_DATA || path.join(KOK, 'data', 'meetings');
 
 export interface Ayar {
-  karakterler: Record<Karakter, { ad: string; hitap: string; renk: string }>;
+  karakterler: Partial<Record<Karakter, { ad: string; hitap: string; renk: string }>> & {
+    jarvis: { ad: string; hitap: string; renk: string };
+    friday: { ad: string; hitap: string; renk: string };
+  };
   cumle_siniri: number;
   uzlasma_esigi: number;
   ardisik_karakter_siniri: number;
@@ -24,6 +27,7 @@ export interface Ayar {
   transkript_saklama_gun: number;
   demo: { cumle_arasi_ms: number; tur_arasi_ms: number; hakem_ms: number };
 }
+export const ULTRON_KARAKTER = { ad: 'Ultron', hitap: 'insan', renk: '#ff3b3b' };
 export const ayarOku = (): Ayar => JSON.parse(fs.readFileSync(process.env.MEETING_AYAR || path.join(KOK, 'config', 'meeting.json'), 'utf8'));
 const promptOku = (ad: string) => fs.readFileSync(path.join(KOK, 'prompts', `${ad}_meeting.md`), 'utf8');
 const doldur = (s: string, d: Record<string, string | number>) => s.replace(/\{\{(\w+)\}\}/g, (_m, k) => String(d[k] ?? ''));
@@ -57,6 +61,7 @@ export class Toplanti {
   karakterTurlari = 0;
   kapali = false;
   tutanak: Tutanak | null = null;
+  readonly konsey: boolean;
   private ac: AbortController | null = null;
   private seq = 0;
   private konusmalar: Konusma[] = [];
@@ -67,20 +72,24 @@ export class Toplanti {
     public mod: 'tartisma' | 'canli',
     konu: string,
     private yay: (o: Olay) => void,
-    private sesler: { jarvis: () => VoiceSel; friday: () => VoiceSel },
+    private sesler: { jarvis: () => VoiceSel; friday: () => VoiceSel; ultron?: () => VoiceSel },
     readonly demo: DemoSenaryo | null = null,
     readonly kaydet = false,
+    konsey = false,
   ) {
     const a = ayarOku();
-    this.oturum = new DebateSession(konu, { canli: mod === 'canli', maxRounds: sinirlar().round, uzlasmaEsigi: a.uzlasma_esigi, ardisikSinir: a.ardisik_karakter_siniri });
+    this.konsey = konsey;
+    this.oturum = new DebateSession(konu, { canli: mod === 'canli', konsey, maxRounds: sinirlar().round, uzlasmaEsigi: a.uzlasma_esigi, ardisikSinir: konsey ? Math.max(3, a.ardisik_karakter_siniri) : a.ardisik_karakter_siniri });
   }
 
   async baslat() {
     this.m = this.demo ? { jarvis: 'demo senaryosu', friday: 'demo senaryosu', hakem: 'demo', ayniAile: false, kaynak: 'demo' } : await modeller();
     const a = ayarOku();
+    const karakterler = { ...a.karakterler, ...(this.konsey ? { ultron: ULTRON_KARAKTER } : {}) };
+    const sesMap = { jarvis: this.sesler.jarvis(), friday: this.sesler.friday(), ...(this.konsey && this.sesler.ultron ? { ultron: this.sesler.ultron() } : {}) };
     this.yay({
-      olay: 'acildi', id: this.id, mod: this.mod, konu: this.oturum.topic, demo: !!this.demo, modeller: this.m,
-      sesler: { jarvis: this.sesler.jarvis(), friday: this.sesler.friday() }, karakterler: a.karakterler, sinirlar: sinirlar(),
+      olay: 'acildi', id: this.id, mod: this.mod, konsey: this.konsey, konu: this.oturum.topic, demo: !!this.demo, modeller: this.m,
+      sesler: sesMap, karakterler, sinirlar: sinirlar(),
     });
     if (this.oturum.topic) this.isEkle(() => this.tartis());
     else this.durum('dinliyor');
@@ -154,22 +163,32 @@ export class Toplanti {
     this.oturum.ekle('user', t);
     // Söz sırası kalıp değil: her konuşmacı sözü kime bırakacağını kendisi seçer ([SIRA: …]); sınır dolunca kullanıcıya
     const a = ayarOku();
-    // Belirli birine hitap edilmediyse ikisi de en az bir kez konuşur; sonrasını kendileri seçer
-    const ikiDe = !hitapEdilen(t) || ikisineBirden(t);
+    const sinir = this.konsey ? Math.max(3, a.ardisik_karakter_siniri) : a.ardisik_karakter_siniri;
+    // Belirli birine hitap edilmediyse herkes en az bir kez konuşur; sonrasını kendileri seçer
+    const ikiDe = !hitapEdilen(t, this.konsey) || ikisineBirden(t);
     const n = this.nesil;
     this.isEkle(async () => {
-      let kim: Karakter = ilkKonusan(t, son ?? null), ardisik = 0;
+      let kim: Karakter = ilkKonusan(t, son ?? null, this.konsey), ardisik = 0;
       for (;;) {
         if (this.kapali || n !== this.nesil) return;
         if (this.sinirAsildi()) return this.sinirdaKapat();
-        const secim = await this.konus(kim, dogalTalimat(kim, ardisik, a.ardisik_karakter_siniri, a.karakterler[kim].hitap));
+        const kBilgi = kim === 'ultron' ? ULTRON_KARAKTER : a.karakterler[kim];
+        const secim = await this.konus(kim, dogalTalimat(kim, ardisik, sinir, kBilgi.hitap, this.konsey));
         ardisik++;
-        const s = sonrakiKonusan({ kim, secim, ardisik, sinir: a.ardisik_karakter_siniri, ikiDe });
+        const s = sonrakiKonusan({ kim, secim, ardisik, sinir, ikiDe, konsey: this.konsey });
         if (s === 'user') break;
         kim = s;
       }
       if (n === this.nesil) this.durum('dinliyor');
     });
+  }
+
+  private modelFor(kim: Karakter): string {
+    return kim === 'ultron' ? this.m.friday : this.m[kim];
+  }
+  private sesFor(kim: Karakter): VoiceSel {
+    if (kim === 'ultron') return this.sesler.ultron?.() ?? this.sesler.jarvis();
+    return this.sesler[kim]();
   }
 
   // ---------------------------------------------------------------- Konuşma (LLM akışı → cümleler → TTS)
@@ -180,7 +199,7 @@ export class Toplanti {
     const a = ayarOku();
     const k: Konusma = { id: ++this.seq, kim, cumleler: [], satir: -1 };
     this.konusmalar.push(k);
-    this.yay({ olay: 'konusma', id: k.id, kim, model: hazir ? null : this.m[kim] });
+    this.yay({ olay: 'konusma', id: k.id, kim, model: hazir ? null : this.modelFor(kim) });
     const t0 = performance.now();
     const olc: Record<string, number> = {};
     const sade = (x: string) => x.toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -190,7 +209,7 @@ export class Toplanti {
       const sira = k.cumleler.length;
       k.cumleler.push(c);
       if (sira === 0) olc.ilkCumle = Math.round(performance.now() - t0);
-      const sel = this.sesler[kim]();
+      const sel = this.sesFor(kim);
       this.maliyet.tts += c.length;
       const t1 = performance.now();
       void synthesize(c, sel, `toplantı ${kim} ${k.id}.${sira + 1}`, !!this.demo).then(s => { if (sira === 0 && s) { olc.ttsHazir = Math.round(performance.now() - t0); olc.tts = Math.round(performance.now() - t1); this.yay({ olay: 'gecikme', id: k.id, ...olc }); } });
@@ -216,13 +235,14 @@ export class Toplanti {
       let yayilan = 0, yeter = false, ilkParca = '', sonFull = '';
       let etiketZamani: ReturnType<typeof setTimeout> | null = null;
       try {
-        const adaylar = [...new Set([this.m[kim], ...yedekSohbetModelleri(PROVIDER, this.m[kim])].filter(Boolean))];
+        const birincil = this.modelFor(kim);
+        const adaylar = [...new Set([birincil, ...yedekSohbetModelleri(PROVIDER, birincil)].filter(Boolean))];
         let r: Awaited<ReturnType<typeof routellmStream>> | null = null;
         let sonHata: unknown = null;
         for (let i = 0; i < adaylar.length; i++) {
           const denenen = adaylar[i];
           try {
-            r = await routellmStream({ model: denenen, messages: mesajlar, temperature: kim === 'friday' ? 0.8 : 0.6, max_tokens: 1024 }, (_d, full) => {
+            r = await routellmStream({ model: denenen, messages: mesajlar, temperature: kim === 'jarvis' ? 0.6 : 0.8, max_tokens: 1024 }, (_d, full) => {
               olc.ilkToken ??= Math.round(performance.now() - t0);
               sonFull = full;
               if (yeter) { if (siraEtiketi(full).sira) ac.abort(); return; } // sınırdan sonra yalnızca söz etiketi beklenir
@@ -246,7 +266,7 @@ export class Toplanti {
                 else etiketZamani = setTimeout(() => ac.abort(), 1200);
               }
             }, ac.signal);
-            if (denenen !== this.m[kim]) this.m[kim] = denenen;
+            if (kim !== 'ultron' && denenen !== this.m[kim]) this.m[kim] = denenen;
             sonHata = null;
             break;
           } catch (e) {
@@ -284,14 +304,15 @@ export class Toplanti {
     k.satir = this.oturum.transcript.length - 1;
     this.karakterTurlari++;
     this.kayitEkle(kim, metin);
-    console.log(`[toplantı] ${kim} · ${this.m[kim]} · ilk token ${olc.ilkToken ?? '—'} ms · ilk cümle ${olc.ilkCumle ?? '—'} ms · ${k.cumleler.length} cümle`);
+    console.log(`[toplantı] ${kim} · ${this.modelFor(kim)} · ilk token ${olc.ilkToken ?? '—'} ms · ilk cümle ${olc.ilkCumle ?? '—'} ms · ${k.cumleler.length} cümle`);
     this.yay({ olay: 'konusma_son', id: k.id, kim, metin, gecikme: olc, sira: secim });
     return secim;
   }
 
   private mesajlar(kim: Karakter, talimat: string, a: Ayar): ChatMessage[] {
-    const sistem = doldur(promptOku(kim), { hitap: a.karakterler[kim].hitap, cumle_siniri: a.cumle_siniri, tarih: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }), kullanici: process.env.USER_NAME || 'Kullanıcı' });
-    const ad = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday' };
+    const kBilgi = kim === 'ultron' ? ULTRON_KARAKTER : a.karakterler[kim];
+    const sistem = doldur(promptOku(kim), { hitap: kBilgi.hitap, cumle_siniri: a.cumle_siniri, tarih: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }), kullanici: process.env.USER_NAME || 'Kullanıcı' });
+    const ad: Record<Konusan, string> = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday', ultron: 'Ultron' };
     const dokum = this.oturum.transcript.slice(-24).map(s => `${ad[s.konusan]}: ${s.metin}`).join('\n');
     return [
       { role: 'system', content: sistem },
@@ -309,8 +330,10 @@ export class Toplanti {
 
   private async hakem(): Promise<Hakem> {
     if (this.demo) { await bekle(ayarOku().demo.hakem_ms); return this.demo.hakemler?.[this.oturum.round] ?? { agreement: 85, new_point_raised: false, should_continue: false }; }
-    const tur = this.oturum.transcript.slice(-2).map(s => `${s.konusan === 'jarvis' ? 'Jarvis' : s.konusan === 'friday' ? 'Friday' : 'Kullanıcı'}: ${s.metin}`).join('\n');
-    const once = this.oturum.transcript.slice(0, -2).filter(s => s.konusan !== 'user').map(s => s.metin).join(' ').slice(-2500);
+    const ad: Record<Konusan, string> = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday', ultron: 'Ultron' };
+    const sonN = this.konsey ? -3 : -2;
+    const tur = this.oturum.transcript.slice(sonN).map(s => `${ad[s.konusan]}: ${s.metin}`).join('\n');
+    const once = this.oturum.transcript.slice(0, sonN).filter(s => s.konusan !== 'user').map(s => s.metin).join(' ').slice(-2500);
     const mesajlar: ChatMessage[] = [{ role: 'system', content: promptOku('hakem') }, { role: 'user', content: `Konu: ${this.oturum.topic}\n\nÖnceki turlarda söylenenler: ${once || '(yok)'}\n\nSon tur:\n${tur}` }];
     const r = await this.tekCagri(this.m.hakem, mesajlar, 0, 512);
     this.maliyetEkle(mesajlar, r?.content ?? '');
@@ -319,11 +342,11 @@ export class Toplanti {
 
   private async uzlas(): Promise<Uzlasma> {
     if (this.demo?.uzlasma) { await bekle(ayarOku().demo.hakem_ms); return this.demo.uzlasma; }
-    const ad = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday' };
+    const ad: Record<Konusan, string> = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday', ultron: 'Ultron' };
     const mesajlar: ChatMessage[] = [{ role: 'system', content: promptOku('uzlasma') }, { role: 'user', content: `Konu: ${this.oturum.topic}\n\n${this.oturum.transcript.map(s => `${ad[s.konusan]}: ${s.metin}`).join('\n')}` }];
     const r = await this.tekCagri(this.m.jarvis, mesajlar, 0.2, 1024);
     this.maliyetEkle(mesajlar, r?.content ?? '');
-    return uzlasmaDogrula(r?.content ?? '') ?? { agreed: [], disagreed: [], recommendation: 'Kararı kendi önceliklerinize göre verin; iki görüşü de not ettim', confidence: 'düşük' };
+    return uzlasmaDogrula(r?.content ?? '') ?? { agreed: [], disagreed: [], recommendation: 'Kararı kendi önceliklerinize göre verin; tüm görüşleri not ettim', confidence: 'düşük' };
   }
 
   // ---------------------------------------------------------------- Araya girme, sınırlar, bitiş

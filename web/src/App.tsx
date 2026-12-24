@@ -70,6 +70,8 @@ function highlightsFor(text: string): Highlight[] {
   return out;
 }
 
+import { BeyazTahta, HatirlaticiFinansModal, StandModu, ekstraKomutCoz, finansAlarmEkle, finansGetir, hatirlaticiEkle, useHeyJarvis, type FinansKalem } from './components/JarvisEkstralar';
+
 const SUGGESTIONS = ['Jarvis, aydınlat beni', 'Devam et'];
 
 /** Akışla gelen cevap: sahneler geldikçe dolar, oynatıcı bir sonraki sahneyi bekler. */
@@ -221,6 +223,18 @@ export default function App() {
   const [pcOpen, setPcOpen] = useState(false);
   const [pcTab, setPcTab] = useState<PcSekme>('sistem');
   const openPc = useCallback((sekme: PcSekme = 'sistem') => { setPcTab(sekme); setPcOpen(true); }, []);
+  // Tablet & Günlük Ekstralar: S-Pen Beyaz Tahta, Hatırlatıcı/Finans, Başucu Stand Modu, Eller Serbest "Hey Jarvis"
+  const [tahtaAcik, setTahtaAcik] = useState(false);
+  const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
+  const [standAcik, setStandAcik] = useState(false);
+  const [heyJarvis, setHeyJarvis] = useState(false);
+  const [finans, setFinans] = useState<FinansKalem[]>([]);
+  useEffect(() => {
+    const yukle = () => finansGetir().then(r => setFinans(r.kalemler ?? [])).catch(() => {});
+    yukle();
+    const iv = setInterval(yukle, 60_000);
+    return () => clearInterval(iv);
+  }, []);
   // El kontrolü
   const [hands, setHands] = useState<null | 'kamera' | 'demo'>(EL_PARAM);
   const handsRef = useRef(hands);
@@ -898,6 +912,22 @@ export default function App() {
         }
         return;
       }
+      if ((e as any).type === 'hatirlatici') {
+        const m = String((e as any).metin || '');
+        if (m) {
+          flash(`⏰ Hatırlatma: ${m}`);
+          void speakLine(`Efendim, hatırlatma zamanı geldi: ${m}`);
+        }
+        return;
+      }
+      if ((e as any).type === 'finans_alarm') {
+        const m = String((e as any).metin || '');
+        if (m) {
+          flash(`📈 Finans Alarmı: ${m}`);
+          void speakLine(`Efendim, piyasa uyarısı: ${m}`);
+        }
+        return;
+      }
       const mine = 'origin' in e && e.origin === clientId;
       switch (e.type) {
         case 'presence': setOnline(e.online); break;
@@ -1129,6 +1159,32 @@ export default function App() {
       if (/(müziğe|şarkıya)\s*devam|devam ettir/.test(m)) { voice.unlock(); setInput(''); setInterim(''); setCore('idle'); muzikRef.current.devam(); return; }
     }
     // Kitap sohbeti: "Tutunamayanlar hakkında sohbet edelim", "okuduğum kitap hakkında konuşalım", "sohbeti bitir"
+    const ek = !image ? ekstraKomutCoz(t) : null;
+    if (ek) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      if (ek.tip === 'tahta') { setTahtaAcik(true); void speakLine('Beyaz tahta açık efendim, S-Pen ile çizebilirsiniz.'); return; }
+      if (ek.tip === 'stand') { setStandAcik(ek.acik); void speakLine(ek.acik ? 'Stand modu açıldı efendim.' : 'Stand modu kapatıldı.'); return; }
+      if (ek.tip === 'hatirlatici_panel') { setHatirModal(ek.sekme); return; }
+      if (ek.tip === 'hatirlatici_ekle') {
+        hatirlaticiEkle({ metin: ek.metin, dakika: ek.dakika, saniye: ek.saniye, saat: ek.saat })
+          .then(r => {
+            const z = r.hatirlatici ? new Date(r.hatirlatici.zaman).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '';
+            flash(`⏰ Hatırlatıcı kuruldu (${z}): ${ek.metin}`);
+            void speakLine(`Tamamdır efendim, saat ${z} için hatırlatıcı kurdum: ${ek.metin}.`);
+          })
+          .catch(() => flash('Hatırlatıcı kurulamadı.'));
+        return;
+      }
+      if (ek.tip === 'finans_alarm') {
+        finansAlarmEkle({ sembol: ek.sembol, yon: ek.yon, hedef: ek.hedef })
+          .then(() => {
+            flash(`📈 ${ek.sembol} ${ek.yon === 'ust' ? '≥' : '≤'} ${ek.hedef} alarmı kuruldu.`);
+            void speakLine(`Anlaşıldı efendim. ${ek.sembol} ${ek.hedef} seviyesinin ${ek.yon === 'ust' ? 'üstüne çıkınca' : 'altına inince'} hemen haber vereceğim.`);
+          })
+          .catch(() => flash('Finans alarmı kurulamadı.'));
+        return;
+      }
+    }
     const sk = !image ? matchBookChat(t) : null;
     let sohbetIlk = false;
     if (sk?.tip === 'bitir' && sohbetRef.current) {
@@ -1400,6 +1456,23 @@ export default function App() {
     }
     return startServerMic();
   };
+
+  useHeyJarvis(
+    heyJarvis,
+    core === 'listening' || core === 'speaking' || !!ultron || !!toplanti,
+    komut => {
+      voice.unlock();
+      voice.blip();
+      flash(`🎙 Hey Jarvis: "${komut}"`);
+      void submit(komut);
+    },
+    () => {
+      voice.unlock();
+      voice.blip();
+      flash('🎙 Dinliyorum efendim…');
+      void toggleMic();
+    },
+  );
 
   const startServerMic = async () => {
     setInterim('');
@@ -1942,6 +2015,19 @@ export default function App() {
             onBekci={() => setBekci(true)}
             onToplanti={() => { voice.unlock(); setToplanti({ canli: false }); }}
             onUltron={() => { voice.unlock(); setUltronSecici(true); }}
+            onTahta={() => { voice.unlock(); setTahtaAcik(true); }}
+            onHatirlatici={s => { voice.unlock(); setHatirModal(s ?? 'hatirlatici'); }}
+            onStand={() => { voice.unlock(); setStandAcik(true); }}
+            heyJarvis={heyJarvis}
+            onHeyJarvis={() => {
+              voice.unlock();
+              setHeyJarvis(v => {
+                const yeni = !v;
+                flash(yeni ? '🎙 "Hey Jarvis" eller serbest dinleme açıldı.' : '🎙 "Hey Jarvis" kapatıldı.');
+                return yeni;
+              });
+            }}
+            finans={finans}
             onStop={stopPlayback}
             onDrawer={d => setDrawer(drawer === d ? null : d)}
             onSleep={() => { voice.unlock(); postSleep(); }}
@@ -2336,6 +2422,20 @@ export default function App() {
           heard={heardLive}
           hint={micError}
           onDoubleTap={() => postWake('çift dokunma')}
+        />
+      )}
+
+      {tahtaAcik && <BeyazTahta onGonder={(soru, img) => void submit(soru, img)} onKapat={() => setTahtaAcik(false)} />}
+      {hatirModal && <HatirlaticiFinansModal baslangicSekme={hatirModal} onKapat={() => setHatirModal(null)} flash={flash} />}
+      {standAcik && (
+        <StandModu
+          dash={dash}
+          kalemler={finans}
+          heyJarvis={heyJarvis}
+          core={core}
+          caption={caption}
+          onMic={() => { voice.unlock(); void toggleMic(); }}
+          onKapat={() => setStandAcik(false)}
         />
       )}
 

@@ -1,0 +1,83 @@
+/* Jarvis Ekstra Modülleri: S-Pen Beyaz Tahta, Hatırlatıcı/Finans Modalı, Canlı Finans Şeridi ve Başucu Stand Modu */
+.jx-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(2, 8, 16, 0.84); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; padding: 14px; }
+.jx-modal { background: rgba(6, 16, 28, 0.96); border: 1px solid rgba(56, 232, 255, 0.42); border-radius: 10px; box-shadow: 0 0 40px rgba(56, 232, 255, 0.16); color: #e6f6ff; display: flex; flex-direction: column; overflow: hidden; max-width: 100%; max-height: 100%; }
+.jx-tahta { width: min(1180px, 98vw); height: min(860px, 94vh); }
+.jx-panel { width: min(760px, 96vw); max-height: 88vh; }
+.jx-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(56, 232, 255, 0.25); background: rgba(56, 232, 255, 0.06); }
+.jx-head b { font-size: 14px; letter-spacing: 0.14em; color: #38e8ff; display: block; }
+.jx-head span { font-size: 12px; opacity: 0.72; }
+.jx-close { background: rgba(255, 90, 95, 0.14); border: 1px solid rgba(255, 90, 95, 0.5); color: #ffb4b6; padding: 6px 12px; border-radius: 5px; font-weight: 700; font-size: 12px; letter-spacing: 0.1em; cursor: pointer; }
+.jx-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.jx-tabs button { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(56, 232, 255, 0.25); color: #bfefff; padding: 7px 12px; border-radius: 5px; font-weight: 700; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; }
+.jx-tabs button.on { background: rgba(56, 232, 255, 0.22); border-color: #38e8ff; color: #fff; }
+
+/* S-Pen Beyaz Tahta */
+.jx-tahta-arac { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid rgba(56, 232, 255, 0.18); background: rgba(0, 0, 0, 0.25); }
+.jx-tahta-arac button { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(56, 232, 255, 0.28); color: #d8f4ff; padding: 6px 10px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.jx-tahta-arac button.on { background: rgba(56, 232, 255, 0.28); border-color: #38e8ff; color: #fff; }
+.jx-renkler { display: flex; gap: 6px; align-items: center; margin-right: 4px; }
+.jx-renk { width: 24px !important; height: 24px; padding: 0 !important; border-radius: 50% !important; border: 2px solid rgba(255, 255, 255, 0.3) !important; }
+.jx-renk.on { transform: scale(1.18); box-shadow: 0 0 10px #38e8ff; border-color: #fff !important; }
+.jx-tahta-tuval { flex: 1; min-height: 0; position: relative; background: #07111a; touch-action: none; }
+.jx-tahta-tuval canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.jx-tahta-alt { display: flex; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(56, 232, 255, 0.22); background: rgba(0, 0, 0, 0.35); }
+.jx-tahta-alt input { flex: 1; background: rgba(4, 12, 22, 0.9); border: 1px solid rgba(56, 232, 255, 0.35); color: #fff; padding: 9px 12px; border-radius: 6px; font-size: 14px; }
+.jx-primary { background: linear-gradient(135deg, rgba(56, 232, 255, 0.35), rgba(14, 165, 233, 0.45)); border: 1px solid #38e8ff; color: #fff; padding: 9px 16px; border-radius: 6px; font-weight: 700; font-size: 13px; letter-spacing: 0.08em; cursor: pointer; white-space: nowrap; }
+
+/* Hatırlatıcı & Finans gövde */
+.jx-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.jx-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: rgba(56, 232, 255, 0.05); border: 1px solid rgba(56, 232, 255, 0.2); border-radius: 8px; }
+.jx-form input, .jx-form select { background: rgba(4, 12, 22, 0.92); border: 1px solid rgba(56, 232, 255, 0.32); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.jx-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.jx-chips { display: flex; gap: 5px; }
+.jx-chips button { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(56, 232, 255, 0.25); color: #cdefff; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+.jx-chips button.on { background: rgba(56, 232, 255, 0.25); border-color: #38e8ff; color: #fff; }
+.jx-inline { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9ed9ee; }
+.jx-finans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.jx-fcard { padding: 10px 12px; background: rgba(56, 232, 255, 0.06); border: 1px solid rgba(56, 232, 255, 0.22); border-radius: 8px; display: flex; flex-direction: column; gap: 3px; }
+.jx-fcard span { font-size: 11px; letter-spacing: 0.1em; opacity: 0.72; text-transform: uppercase; }
+.jx-fcard b { font-size: 18px; color: #fff; font-variant-numeric: tabular-nums; }
+.jx-fcard i { font-style: normal; font-size: 12px; font-weight: 700; }
+.jx-fcard i.up, .jx-ticker i.up { color: #4ade80; }
+.jx-fcard i.dn, .jx-ticker i.dn { color: #f87171; }
+.jx-list { display: flex; flex-direction: column; gap: 8px; }
+.jx-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(56, 232, 255, 0.18); border-radius: 7px; }
+.jx-item.done { opacity: 0.55; }
+.jx-item div { display: flex; flex-direction: column; gap: 2px; }
+.jx-item b { font-size: 14px; color: #fff; }
+.jx-item span { font-size: 12px; opacity: 0.72; }
+.jx-item button { background: none; border: 1px solid rgba(255, 90, 95, 0.45); color: #ff8a8e; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.jx-empty { text-align: center; padding: 18px; opacity: 0.65; font-size: 13px; }
+
+/* Canlı Finans Şeridi */
+.jx-ticker { display: inline-flex; align-items: center; gap: 10px; background: rgba(56, 232, 255, 0.08); border: 1px solid rgba(56, 232, 255, 0.28); color: #d8f6ff; padding: 4px 10px; border-radius: 999px; font-size: 11px; letter-spacing: 0.04em; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.jx-ticker b { color: #38e8ff; margin-right: 2px; }
+.jx-ticker i { font-style: normal; margin-left: 3px; font-weight: 700; }
+
+/* Eller Serbest Hey Jarvis rozeti */
+.jx-hey-btn { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(56, 232, 255, 0.3); color: #bfefff; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; cursor: pointer; }
+.jx-hey-btn.on { background: rgba(56, 232, 255, 0.24); border-color: #38e8ff; color: #fff; box-shadow: 0 0 12px rgba(56, 232, 255, 0.35); }
+
+/* Başucu / Masaüstü Stand Modu */
+.jx-stand { position: fixed; inset: 0; z-index: 95; background: radial-gradient(circle at 50% 42%, #071929 0%, #02060b 70%, #000 100%); color: #dff7ff; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 28px; user-select: none; }
+.jx-stand-ust { display: flex; justify-content: space-between; align-items: center; font-size: 12px; letter-spacing: 0.2em; color: rgba(56, 232, 255, 0.78); }
+.jx-stand-sag { display: flex; align-items: center; gap: 14px; }
+.jx-stand-sag label { display: flex; align-items: center; gap: 6px; }
+.jx-stand-sag input { width: 90px; accent-color: #38e8ff; }
+.jx-stand-sag button { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(56, 232, 255, 0.35); color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 700; }
+.jx-stand-orta { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.jx-stand-saat { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; text-shadow: 0 0 36px rgba(56, 232, 255, 0.45); }
+.jx-stand-saat b { font-size: clamp(72px, 16vw, 170px); font-weight: 700; letter-spacing: 0.04em; line-height: 1; color: #eefbff; }
+.jx-stand-saat small { font-size: clamp(26px, 4vw, 48px); color: #38e8ff; opacity: 0.85; }
+.jx-stand-tarih { font-size: clamp(14px, 2vw, 22px); letter-spacing: 0.26em; color: #7cdfff; }
+.jx-stand-hava { display: flex; gap: 14px; align-items: center; padding: 8px 18px; border: 1px solid rgba(56, 232, 255, 0.26); border-radius: 999px; background: rgba(56, 232, 255, 0.06); font-size: 16px; }
+.jx-stand-hava b { font-size: 22px; color: #fff; }
+.jx-stand-finans { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; font-size: 14px; color: #b5e6f8; }
+.jx-stand-finans b { color: #38e8ff; margin-right: 4px; }
+.jx-stand-soz { max-width: 720px; font-size: 18px; color: #fff; margin: 6px 0; }
+.jx-stand-mic { margin-top: 8px; background: rgba(56, 232, 255, 0.14); border: 1px solid #38e8ff; color: #fff; padding: 12px 24px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; cursor: pointer; }
+.jx-stand-mic.on { background: rgba(255, 90, 95, 0.25); border-color: #ff5a5f; box-shadow: 0 0 24px rgba(255, 90, 95, 0.45); }
+.jx-stand-alt { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid rgba(56, 232, 255, 0.2); font-size: 14px; }
+.jx-stand-alt b { color: #38e8ff; letter-spacing: 0.16em; font-size: 11px; white-space: nowrap; }
+.jx-stand-alt span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jx-stand-alt i { font-style: normal; opacity: 0.65; font-size: 12px; white-space: nowrap; }

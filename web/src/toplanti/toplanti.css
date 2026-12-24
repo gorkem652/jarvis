@@ -76,3 +76,11 @@
 .tp-tutanak-ust { align-items: center; gap: 10px; }
 .tp-tutanak-ust span { margin-left: auto; }
 .tp-tutanak-ust button { border: 0; background: none; color: rgba(232, 246, 255, 0.7); font-size: 15px; }
+
+/* 3'lü Konsey Modu (Jarvis + Ultron + Friday) */
+.tp-konsey-btn { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(255, 59, 59, 0.45); background: rgba(255, 59, 59, 0.08); color: #ffb4b4; cursor: pointer; font-weight: 700; }
+.tp-konsey-btn.on { background: rgba(255, 59, 59, 0.28); border-color: #ff3b3b; color: #fff; box-shadow: 0 0 14px rgba(255, 59, 59, 0.45); }
+.tp.konsey .tp-ad.j { left: 20%; }
+.tp.konsey .tp-ad.u { left: 50%; }
+.tp.konsey .tp-ad.f { left: 80%; }
+.tp-satir.k-ultron { border-left: 2px solid rgba(255, 59, 59, 0.65); padding-left: 8px; }

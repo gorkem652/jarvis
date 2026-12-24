@@ -2,7 +2,7 @@
 // Senaryo A: opening (Jarvis ilk görüş) → debate (tur = Friday + Jarvis; her turdan sonra hakem) → consensus → closed.
 // Canlı toplantı: meeting durumunda kullanıcı konuşur, söz sırası kurallarla belirlenir.
 
-export type Konusan = 'user' | 'jarvis' | 'friday';
+export type Konusan = 'user' | 'jarvis' | 'friday' | 'ultron';
 export type Karakter = Exclude<Konusan, 'user'>;
 export type Durum = 'opening' | 'debate' | 'consensus' | 'meeting' | 'closed';
 
@@ -26,13 +26,16 @@ export class DebateSession {
   uzlasma: Uzlasma | null = null;
   /** Canlı toplantı mı (tartışma bitince 'meeting'e döner) */
   readonly canli: boolean;
+  /** 3'lü Konsey modu: Ultron şeytanın avukatı olarak masada */
+  readonly konsey: boolean;
   private a: OturumAyar;
 
-  constructor(topic: string, o: Partial<OturumAyar> & { canli?: boolean } = {}) {
+  constructor(topic: string, o: Partial<OturumAyar> & { canli?: boolean; konsey?: boolean } = {}) {
     this.a = { ...VARSAYILAN, ...o };
     this.topic = topic.trim();
     this.maxRounds = this.a.maxRounds;
     this.canli = !!o.canli;
+    this.konsey = !!o.konsey;
     this.state = this.canli && !this.topic ? 'meeting' : 'opening';
     if (this.topic) this.transcript.push({ konusan: 'user', metin: this.topic, ts: Date.now() });
   }
@@ -53,7 +56,7 @@ export class DebateSession {
 
   ekle(konusan: Konusan, metin: string) { this.transcript.push({ konusan, metin: metin.trim(), ts: Date.now() }); }
 
-  /** Tartışma (Senaryo A) sıradaki adım: opening → [Friday, Jarvis, hakem]×tur → uzlaşma */
+  /** Tartışma (Senaryo A) sıradaki adım: opening → [Friday, (Ultron), Jarvis, hakem]×tur → uzlaşma */
   siradaki(): Adim {
     if (this.state === 'closed' || this.state === 'meeting') return { tur: 'bitti' };
     if (this.state === 'consensus') return this.uzlasma ? { tur: 'bitti' } : { tur: 'uzlasma' };
@@ -63,13 +66,17 @@ export class DebateSession {
       this.state = 'debate';
       this.turBasi = this.transcript.length;
     }
-    // debate: bu turda (son hakemden beri) Friday ve ardından Jarvis konuştu mu?
+    // debate: bu turda (son hakemden beri) Friday, (konseyde Ultron) ve ardından Jarvis konuştu mu?
     const tur = this.transcript.slice(this.turBasi);
     const fi = tur.findIndex(s => s.konusan === 'friday');
     const friday = fi >= 0;
-    const jarvis = friday && tur.slice(fi + 1).some(s => s.konusan === 'jarvis');
+    const ui = friday ? tur.slice(fi + 1).findIndex(s => s.konusan === 'ultron') : -1;
+    const ultron = !this.konsey || ui >= 0;
+    const sonra = this.konsey ? (ui >= 0 ? fi + 1 + ui + 1 : tur.length) : fi + 1;
+    const jarvis = friday && ultron && tur.slice(sonra).some(s => s.konusan === 'jarvis');
     if (!friday) return { tur: 'konus', kim: 'friday', talimat: this.round === 0 ? "Jarvis'in görüşünü sorgula." : 'Yeni bir nokta getir ya da ikna olduysan söyle.' };
-    if (!jarvis) return { tur: 'konus', kim: 'jarvis', talimat: "Yalnızca Friday'in getirdiği noktaya cevap ver: haklıysa fikrini düzelt, değilse gerekçeyle savun. Kendi ilk görüşünü tekrar etme; yeni bir somut adım ya da gerekçe ekle." };
+    if (!ultron) return { tur: 'konus', kim: 'ultron', talimat: "Şeytanın avukatı olarak Jarvis ve Friday'in göremediği en büyük riski ya da zayıf noktayı acımasızca ortaya koy." };
+    if (!jarvis) return { tur: 'konus', kim: 'jarvis', talimat: this.konsey ? "Friday'in önerisine ve Ultron'un eleştirisine somut bir adımla yanıt ver; tekrara düşme." : "Yalnızca Friday'in getirdiği noktaya cevap ver: haklıysa fikrini düzelt, değilse gerekçeyle savun. Kendi ilk görüşünü tekrar etme; yeni bir somut adım ya da gerekçe ekle." };
     return { tur: 'hakem' };
   }
 
@@ -109,25 +116,31 @@ export class DebateSession {
 
 const kat = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
 
-/** Ses tanımanın yazdığı biçimler de: "fraydi", "cervis", "carvis" */
+/** Ses tanımanın yazdığı biçimler de: "fraydi", "cervis", "carvis", "ultron" */
 const AD: Record<Karakter, RegExp> = {
   friday: /\b(friday|fraydi|fıraydı|fraydey|frayday|freyday|cuma)\b/,
   jarvis: /\b(jarvis|carvis|cervis|carviz|jarviz|carvıs)\b/,
+  ultron: /\b(ultron|ultra)\b/,
 };
 
 /** Kullanıcı bir karaktere adıyla hitap etti mi (ilki döner; "cuma" yalnızca cümle başında) */
-export function hitapEdilen(metin: string): Karakter | null {
+export function hitapEdilen(metin: string, konsey = false): Karakter | null {
   const k = kat(metin);
-  const f = AD.friday.exec(k), j = AD.jarvis.exec(k);
-  const fOk = f && (f[1] !== 'cuma' || f.index === 0);
-  if (fOk && j) return f!.index <= j.index ? 'friday' : 'jarvis';
-  if (fOk) return 'friday';
-  if (j) return 'jarvis';
-  return null;
+  const adaylar: { kim: Karakter; idx: number }[] = [];
+  const f = AD.friday.exec(k);
+  if (f && (f[1] !== 'cuma' || f.index === 0)) adaylar.push({ kim: 'friday', idx: f.index });
+  const j = AD.jarvis.exec(k);
+  if (j) adaylar.push({ kim: 'jarvis', idx: j.index });
+  if (konsey) {
+    const u = AD.ultron.exec(k);
+    if (u) adaylar.push({ kim: 'ultron', idx: u.index });
+  }
+  adaylar.sort((a, b) => a.idx - b.idx);
+  return adaylar[0]?.kim ?? null;
 }
 
-/** "Siz ne düşünüyorsunuz?", "ikiniz", "ikinize" */
-export const ikisineBirden = (metin: string) => /\b(siz ne dusunuyorsunuz|ikiniz|ikinize|ikinizin|ikinizde|sizce|siz ne dersiniz|ikiniz de)\b/.test(kat(metin));
+/** "Siz ne düşünüyorsunuz?", "ikiniz", "üçünüz", "konsey" */
+export const ikisineBirden = (metin: string) => /\b(siz ne dusunuyorsunuz|ikiniz|ikinize|ikinizin|ikinizde|ucunuz|ucunuze|konsey|sizce|siz ne dersiniz|ikiniz de)\b/.test(kat(metin));
 
 export type Sira = Karakter | 'user';
 
@@ -136,37 +149,43 @@ export function siraEtiketi(metin: string): { temiz: string; sira: Sira | null }
   let sira: Sira | null = null;
   for (const m of metin.matchAll(/\[\s*s[ıi]ra\s*:\s*([^\]\s]+)\s*\]?/gi)) {
     const k = kat(m[1]);
-    sira = k.startsWith('fri') ? 'friday' : k.startsWith('jar') ? 'jarvis' : k.startsWith('kul') || k.startsWith('user') || k.startsWith('siz') ? 'user' : sira;
+    sira = k.startsWith('fri') ? 'friday' : k.startsWith('jar') ? 'jarvis' : k.startsWith('ult') ? 'ultron' : k.startsWith('kul') || k.startsWith('user') || k.startsWith('siz') ? 'user' : sira;
   }
   // Etiketler ve akış sırasında yarım kalmış bir etiket başlangıcı ("[SIR") temizlenir
   const temiz = metin.replace(/\[\s*s[ıi]ra\s*:[^\]]*\]?/gi, '').replace(/\[[^\]]{0,12}$/, '').replace(/\s+/g, ' ').trim();
   return { temiz, sira };
 }
 
-/** Canlı toplantıda ilk söz alan: 1) adıyla hitap edilen, 2) ikisine birden → Jarvis, 3) son konuşan Jarvis'se Friday, değilse Jarvis */
-export function ilkKonusan(metin: string, sonKarakter: Karakter | null): Karakter {
-  const h = hitapEdilen(metin);
+/** Canlı toplantıda ilk söz alan: 1) adıyla hitap edilen, 2) ikisine/konseye → Jarvis, 3) sıradaki karakter */
+export function ilkKonusan(metin: string, sonKarakter: Karakter | null, konsey = false): Karakter {
+  const h = hitapEdilen(metin, konsey);
   if (h && !ikisineBirden(metin)) return h;
   if (ikisineBirden(metin)) return 'jarvis';
+  if (konsey) return sonKarakter === 'jarvis' ? 'friday' : sonKarakter === 'friday' ? 'ultron' : 'jarvis';
   return sonKarakter === 'jarvis' ? 'friday' : 'jarvis';
 }
 
 /**
  * Sıradaki konuşmacı: modelin seçimi ([SIRA: …]); kendi kendine söz veremez, seçim yoksa söz kullanıcıya döner.
- * Kullanıcı belirli birine hitap etmediyse (ikiDe) ilk konuşandan sonra diğeri de mutlaka konuşur.
+ * Kullanıcı belirli birine hitap etmediyse (ikiDe) ilk konuşandan sonra diğerleri de konuşur.
  * Karakterler kendi aralarında en fazla `sinir` kez art arda konuşur; sonra söz kullanıcıya döner.
  */
-export function sonrakiKonusan(o: { kim: Karakter; secim: Sira | null; ardisik: number; sinir: number; ikiDe?: boolean }): Sira {
-  const diger: Karakter = o.kim === 'jarvis' ? 'friday' : 'jarvis';
+export function sonrakiKonusan(o: { kim: Karakter; secim: Sira | null; ardisik: number; sinir: number; ikiDe?: boolean; konsey?: boolean }): Sira {
+  const diger: Karakter = o.konsey
+    ? (o.kim === 'jarvis' ? 'friday' : o.kim === 'friday' ? 'ultron' : 'jarvis')
+    : (o.kim === 'jarvis' ? 'friday' : 'jarvis');
   if (o.ardisik >= o.sinir) return 'user';
-  if (o.ikiDe && o.ardisik === 1) return diger;
+  if (o.ikiDe && (o.ardisik === 1 || (o.konsey && o.ardisik === 2))) return diger;
   if (!o.secim || o.secim === o.kim) return 'user';
+  if (!o.konsey && o.secim === 'ultron') return 'user';
   return o.secim;
 }
 
 /** Canlı toplantıda her konuşmanın talimatı: kalıp yok; katıl, itiraz et, ekle, soru sor ya da sözü diğerine bırak */
-export function dogalTalimat(kim: Karakter, ardisik: number, sinir: number, hitap: string): string {
-  const diger = kim === 'jarvis' ? 'Friday' : 'Jarvis';
+export function dogalTalimat(kim: Karakter, ardisik: number, sinir: number, hitap: string, konsey = false): string {
+  const diger = konsey
+    ? (kim === 'jarvis' ? 'Friday' : kim === 'friday' ? 'Ultron' : 'Jarvis')
+    : (kim === 'jarvis' ? 'Friday' : 'Jarvis');
   const son = ardisik + 1 >= sinir;
   return [
     ...(ardisik > 0 ? [`Az önce ${diger} konuştu: söylediğini tekrar etme. Ona katılıp yeni bir şey ekle ya da gerekçeyle itiraz et; ${diger} kullanıcıya bir soru sorduysa aynı soruyu yineleme.`] : []),
@@ -232,7 +251,7 @@ export function cumleler(s: string): string[] {
 
 /** Konuşma sınırı: en fazla n cümle; markdown ve madde işaretleri temizlenir */
 export function sinirla(s: string, n: number): string {
-  const temiz = siraEtiketi(s).temiz.replace(/[*_#`>]/g, '').replace(/^\s*[-•]\s*/gm, '').replace(/^(Jarvis|Friday)\s*:\s*/i, '').replace(/\s+/g, ' ').trim();
+  const temiz = siraEtiketi(s).temiz.replace(/[*_#`>]/g, '').replace(/^\s*[-•]\s*/gm, '').replace(/^(Jarvis|Friday|Ultron)\s*:\s*/i, '').replace(/\s+/g, ' ').trim();
   return cumleler(temiz).slice(0, n).join(' ');
 }
 

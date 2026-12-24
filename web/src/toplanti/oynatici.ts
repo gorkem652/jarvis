@@ -5,7 +5,7 @@ import { voice } from '../lib/speech';
 import { iz } from './iz';
 import type { VoiceSel } from '../lib/types';
 
-export type Karakter = 'jarvis' | 'friday';
+export type Karakter = 'jarvis' | 'friday' | 'ultron';
 export interface TOlay { olay: string; [k: string]: any }
 export interface Satir { id: number; kim: Karakter | 'user'; metin: string; tamam: boolean }
 export interface Tutanak { title: string; date: string; participants: string[]; decisions: string[]; open_questions: string[]; action_items: { who: string; what: string; when: string }[]; summary: string }
@@ -14,8 +14,9 @@ export interface Uzlasma { agreed: string[]; disagreed: string[]; recommendation
 export interface Gorunum {
   id: string | null;
   mod: 'tartisma' | 'canli';
+  konsey: boolean;
   demo: boolean;
-  /** dinliyor · jarvis · friday · uzlasma · tutanak · bitti · hazirlaniyor */
+  /** dinliyor · jarvis · friday · ultron · uzlasma · tutanak · bitti · hazirlaniyor */
   durum: string;
   konusan: Karakter | null;
   satirlar: Satir[];
@@ -25,7 +26,7 @@ export interface Gorunum {
   sonuc: Uzlasma | null;
   tutanak: (Tutanak & { dosya?: string }) | null;
   modeller: { jarvis: string; friday: string; hakem: string; ayniAile?: boolean } | null;
-  karakterler: Record<Karakter, { ad: string; hitap: string; renk: string }> | null;
+  karakterler: Partial<Record<Karakter, { ad: string; hitap: string; renk: string }>> | null;
   maliyet: { token: number; tts: number; cagri: number };
   tur: number;
   sinirlar: { tur: number; token: number } | null;
@@ -36,7 +37,7 @@ export interface Gorunum {
 }
 
 export const bosGorunum = (): Gorunum => ({
-  id: null, mod: 'tartisma', demo: false, durum: 'hazirlaniyor', konusan: null, satirlar: [], uzlasma: null, kivilcim: 0, sonuc: null, tutanak: null,
+  id: null, mod: 'tartisma', konsey: false, demo: false, durum: 'hazirlaniyor', konusan: null, satirlar: [], uzlasma: null, kivilcim: 0, sonuc: null, tutanak: null,
   modeller: null, karakterler: null, maliyet: { token: 0, tts: 0, cagri: 0 }, tur: 0, sinirlar: null, gecikmeler: [], sunucuGecikme: null, hata: null,
 });
 
@@ -44,7 +45,7 @@ export class Oynatici {
   g: Gorunum = bosGorunum();
   private kuyruk: TOlay[] = [];
   private calisiyor = false;
-  private sesler: Record<Karakter, VoiceSel> | null = null;
+  private sesler: Partial<Record<Karakter, VoiceSel>> | null = null;
   /** Bu cihaz ses çalar mı (toplantıyı başlatan cihaz) */
   sesli = true;
   /** En son çalmaya başlayan cümle (araya girmede sunucuya gider) */
@@ -65,7 +66,7 @@ export class Oynatici {
       case 'acildi':
         this.durdur(false);
         this.sesler = o.sesler;
-        this.g = { ...bosGorunum(), id: o.id, mod: o.mod, demo: !!o.demo, modeller: o.modeller, karakterler: o.karakterler, sinirlar: o.sinirlar, durum: o.konu ? 'hazirlaniyor' : 'dinliyor', satirlar: o.konu ? [{ id: 0, kim: 'user', metin: o.konu, tamam: true }] : [] };
+        this.g = { ...bosGorunum(), id: o.id, mod: o.mod, konsey: !!o.konsey, demo: !!o.demo, modeller: o.modeller, karakterler: o.karakterler, sinirlar: o.sinirlar, durum: o.konu ? 'hazirlaniyor' : 'dinliyor', satirlar: o.konu ? [{ id: 0, kim: 'user', metin: o.konu, tamam: true }] : [] };
         this.bildir(this.g);
         voice.beginReply();
         return;

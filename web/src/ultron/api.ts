@@ -70,6 +70,17 @@ export interface TvUlke { kod: string; ad: string; lat: number; lon: number; tvg
 export interface UlkeTvCevap { ulke: TvUlke | null; tvgardenUrl: string }
 export const gozTvUlkeler = () => al<{ ulkeler: TvUlke[] }>('/api/ultron/goz/tv/ulkeler');
 export const gozUlkeTv = (ulke: string) => al<UlkeTvCevap>(`/api/ultron/goz/tv?ulke=${encodeURIComponent(ulke)}`);
+export interface RadyoIstasyon { id: string; ad: string; ulke: string; ulkeKod: string; url: string; codec: string; bitrate: number; etiket: string; logo: string }
+export const gozRadyo = (ulke = 'TR', ara = '') => al<{ istasyonlar: RadyoIstasyon[] }>(`/api/ultron/goz/radyo?ulke=${encodeURIComponent(ulke)}${ara ? `&ara=${encodeURIComponent(ara)}` : ''}`);
+export interface RadarVeri { host: string; kareler: { time: number; path: string; tur: 'gecmis' | 'tahmin' }[]; guncelleme: string }
+export const gozRadar = () => al<RadarVeri>('/api/ultron/goz/radar');
+export interface UltronKural { id: string; tip: 'deprem' | 'ucak' | 'gemi'; baslik: string; sehir?: string; lat?: number; lon?: number; yaricapKm?: number; minMag?: number; kod?: string; aktif: boolean; olusturuldu: string }
+export const gozKurallar = () => al<{ kurallar: UltronKural[] }>('/api/ultron/goz/kurallar');
+export const gozKuralEkle = (body: { tip: 'deprem' | 'ucak' | 'gemi'; sehir?: string; yaricapKm?: number; minMag?: number; kod?: string }) => gonder<{ ok: boolean; kural: UltronKural; kurallar: UltronKural[] }>('/api/ultron/goz/kurallar', body);
+export const gozKuralSil = async (id: string) => {
+  const r = await fetch(`/api/ultron/goz/kurallar/${encodeURIComponent(id)}`, { method: 'DELETE', headers: token ? { 'x-jarvis-token': token } : {} });
+  return r.json() as Promise<{ ok: boolean; kurallar: UltronKural[] }>;
+};
 export const gozYer = (ad: string) => al<{ yer: { ad: string; lat: number; lon: number } | null }>(`/api/ultron/goz/yer?ad=${encodeURIComponent(ad)}`);
 export interface NobetOlayi { type: 'ultron-nobet'; tur: 'askeri' | 'iss' | 'iss-simdi' | 'bitti'; konusan: string | null; metin: string; jarvis: string; hedef?: { hex: string; cs: string; lat: number; lon: number; irtifa: number | null; hiz: number | null; yon: number | null; t: number; kesif: boolean; tanim: string | null } }
 export const gozKatmanlar = (snapshot?: string | null) => al<GozVeri>(`/api/ultron/goz/katmanlar${snapshot ? `?snapshot=${encodeURIComponent(snapshot)}` : ''}`);

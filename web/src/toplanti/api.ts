@@ -8,8 +8,8 @@ const post = async <T,>(yol: string, govde: object): Promise<T> => {
   if (!r.ok) throw new Error(j.hata || `HTTP ${r.status}`);
   return j;
 };
-export const toplantiBaslat = (d: { mod: 'tartisma' | 'canli'; konu?: string; demo?: boolean }) => post<{ id: string }>('/api/toplanti/baslat', { ...d, origin: clientId });
-export const toplantiSoz = (metin: string) => post<{ ok: boolean; yeni?: boolean }>('/api/toplanti/soz', { metin, origin: clientId });
+export const toplantiBaslat = (d: { mod: 'tartisma' | 'canli'; konu?: string; demo?: boolean; konsey?: boolean }) => post<{ id: string }>('/api/toplanti/baslat', { ...d, origin: clientId });
+export const toplantiSoz = (metin: string, konsey?: boolean) => post<{ ok: boolean; yeni?: boolean }>('/api/toplanti/soz', { metin, origin: clientId, ...(konsey !== undefined ? { konsey } : {}) });
 export const toplantiKes = (son: { id: number; sira: number } | null) => post<{ ok: boolean }>('/api/toplanti/kes', son ?? {});
 export const toplantiBitir = () => post<{ tutanak: unknown }>('/api/toplanti/bitir', {});
 
