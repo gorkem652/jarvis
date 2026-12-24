@@ -99,7 +99,7 @@ const wakeCfg = (): WakeConfig => mergeWake(DEFAULT_WAKE, state.wake ?? {});
 
 /** Karşılama cümleleri seçili sesle önceden üretilip diske yazılır: uyanışta ağ beklemeden çalsın. */
 function warmGreetings(v: VoiceSel = currentVoice()) {
-  if (!ttsEnabled(v)) return;
+  if (!ttsEnabled(v) || PROVIDER.tts === 'gemini-tts') return;
   const g = wakeCfg().greetings;
   for (const [period, text] of Object.entries(g)) {
     synthesize(text, v, `karşılama (${period})`, true).catch(() => {});

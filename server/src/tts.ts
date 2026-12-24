@@ -323,6 +323,7 @@ export function synthesize(text: string, sel: VoiceSel, label = '', persist = fa
           return r.speech;
         }
         console.warn(`[tts] ${label || 'istek'} · ${sel.model} · ${sel.voice} · BAŞARISIZ (deneme ${attempt}/2) · ${ms} ms · ${r.error}`);
+        if (PROVIDER.tts === 'gemini-tts' && /HTTP 429/.test(r.error)) break;
       }
       return null;
     }).finally(() => inflight.delete(key));
@@ -334,6 +335,12 @@ export function synthesize(text: string, sel: VoiceSel, label = '', persist = fa
 /** Brifing açılışını seçili sesle önceden üretip diske yazar (videonun ilk saniyesi: anında ve doğru). */
 export async function warmOpening(sel: VoiceSel) {
   if (!ttsEnabled(sel)) return;
+  // Google Gemini TTS ücretsiz katmanda dakikalık/günlük kota sınırlı: açılışta 20+ hazır cümle üretmek
+  // kullanıcı daha tek kelime etmeden HTTP 429 kotasını dolduruyor. Gemini'de yalnızca konuşulunca üretilir.
+  if (PROVIDER.tts === 'gemini-tts') {
+    console.log(`[tts] Gemini TTS hazır (${voiceId(sel)}) — kota koruması için açılış ön-üretimi kapalı.`);
+    return;
+  }
   const s = await synthesize(BRIEF_OPENING, sel, 'açılış (hazırlık)', true);
   console.log(s ? `Açılış sesi hazır: ${voiceId(sel)}` : `Açılış sesi hazırlanamadı: ${voiceId(sel)}`);
   // Hazır komutların cümleleri de: anında çalsın
