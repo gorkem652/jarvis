@@ -372,12 +372,12 @@ class VoiceEngine {
       const kadin = tip === 'tr-kadin';
       // Friday (kadın sesi): Jarvis'in tarayıcı sesinden farklı bir ses ve biraz daha yüksek perde
       const preferred = kadin
-        ? voices.find(v => /yelda|filiz|seda|female|kadın/i.test(v.name) && v.name !== this.browserVoiceName) || voices.find(v => v.name !== chosen?.name) || voices[0]
-        : chosen || voices.find(v => /cem|tolga|emre|ahmet|male|erkek|tr-tr-x-ama|tr-tr-x-efu/i.test(v.name)) || voices.find(v => /google|premium|enhanced/i.test(v.name)) || voices[0];
+        ? voices.find(v => /yelda|filiz|seda|female|kadın|tr-tr-x-ama|tr-tr-x-efu/i.test(v.name) && v.name !== this.browserVoiceName) || voices.find(v => v.name !== chosen?.name) || voices[0]
+        : chosen || voices.find(v => /cem|tolga|emre|ahmet|mehmet|male|erkek|tr-tr-x-tmc|tr-tr-x-mfm/i.test(v.name)) || voices[0];
       if (preferred) u.voice = preferred;
       u.rate = this.rate;
       u.onstart = () => this.onPlay?.();
-      u.pitch = kadin ? 1.12 : 0.85;
+      u.pitch = kadin ? 1.12 : 0.78;
       // TTS seslendiremediyse ya da <500ms'de sessiz bittiyse altyazı okunacak kadar ekranda kalsın
       u.onend = () => { if (Date.now() - basladi < 500) gecBitir(); else bitir(); };
       u.onerror = () => gecBitir();

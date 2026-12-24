@@ -674,3 +674,29 @@
 .ug-tv-alt a { color: #ff8a7a; text-decoration: none; font-weight: 700; white-space: nowrap; }
 .ultron-goz.dikey .ug-tv { inset: calc(var(--b) * 110px) calc(var(--b) * 18px) calc(var(--b) * 80px); }
 
+.ug-harita-ara { display: flex; gap: calc(var(--b) * 6px); align-items: center; }
+.ug-harita-ara input {
+  background: rgba(14, 2, 2, 0.92);
+  color: #fff;
+  border: 1px solid rgba(255, 80, 50, 0.45);
+  padding: calc(var(--b) * 5px) calc(var(--b) * 10px);
+  font: 500 calc(var(--b) * 13px) var(--bas);
+  width: calc(var(--b) * 230px);
+  border-radius: 3px;
+}
+.ug-harita-ara button, .ug-harita-mod button {
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(244, 235, 232, 0.85);
+  border: 1px solid rgba(255, 80, 50, 0.35);
+  padding: calc(var(--b) * 5px) calc(var(--b) * 10px);
+  font: 700 calc(var(--b) * 12px) var(--bas);
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.ug-harita-mod { display: flex; gap: calc(var(--b) * 4px); }
+.ug-harita-mod button.on { background: rgba(255, 42, 42, 0.28); border-color: var(--k); color: #fff; }
+.ultron-goz.dikey .ug-tv-ust { flex-wrap: wrap; }
+.ultron-goz.dikey .ug-harita-ara input { width: calc(var(--b) * 170px); }
+
+

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import { voice } from '../../lib/speech';
 import { gozArastir, gozAyar, gozKameraDuvar, gozKameraId, gozKameraYakin, gozKatmanlar, gozNobet, gozSor, gozTvUlkeler, gozUcak, gozUlkeTv, gozUydular, gozYer, konusYolu, sesCoz, type DepremAlarmi, type Gecis, type GozVeri, type NobetDurumu, type NobetOlayi, type SorCevap, type TvUlke, type UcakHedefi, type Kamera } from '../api';
-import { KameraDuvari, KokpitHud, SinyalAlarmi, UlkeTvModal, UyanisPerdesi, type Sinyal } from './Sahneler';
+import { HaritaModal, KameraDuvari, KokpitHud, SinyalAlarmi, UlkeTvModal, UyanisPerdesi, type Sinyal } from './Sahneler';
 import { UltronMuzik } from './muzik';
 import { SnapDetector, ekKare, startClapListener, type ClapListener } from '../../lib/clap';
 import { kirp, replik, sinirlayici, yankiKur } from '../ses';
@@ -108,6 +108,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
   const [tvUlkeler, setTvUlkeler] = useState<TvUlke[]>([]);
   const tvUlkelerRef = useRef<TvUlke[]>([]);
   const [ulkeTv, setUlkeTv] = useState<{ ulke: TvUlke | null; url: string } | null>(null);
+  const [harita, setHarita] = useState<string | null>(null);
   const [sinyal, setSinyal] = useState<Sinyal | null>(null);
   const sinyalSonra = useRef<(() => void) | null>(null);
   const [kokpit, setKokpit] = useState(false);
@@ -243,16 +244,18 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
 
   /** Ultron konuşur: sunucu sesi (Ultron'un sesi) + metal/yankı; ses seviyesi reaktörü atar. Ses yoksa yalnızca yazı. */
   const konusNo = useRef(0);
+  const medyaAcikRef = useRef(false);
   const konus = async (metin: string, kaynak?: string) => {
     const no = ++konusNo.current;
     sesRef.current?.dur();
     setKonusma({ metin, kaynak });
+    if (medyaAcikRef.current) return;
     voice.unlock();
     const ctx = voice.context;
     if (!ctx) return;
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     const b = await sesCoz(ctx, konusYolu(metin)).catch(() => null);
-    if (!b || no !== konusNo.current) return;
+    if (!b || no !== konusNo.current || medyaAcikRef.current) return;
     const k = kirp(b);
     const an = ctx.createAnalyser(); an.fftSize = 512;
     const g = ctx.createGain(); g.connect(an); an.connect(ctx.destination);
@@ -610,29 +613,49 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     else void konus('Göz ağına ulaşamadım.');
   };
   const duvarKapat = () => setDuvar(null);
+  const medyaAcik = !!ulkeTv || !!duvar;
+  medyaAcikRef.current = medyaAcik;
+  // TV kanalları veya canlı kamera duvarı açıldığında Ultron'un arka plan müziği, efektleri ve sesi tamamen kapanır; kapatılınca geri gelir.
+  useEffect(() => {
+    const sustur = sessiz || medyaAcik;
+    muzikRef.current?.sustur(sustur);
+    efekt.sustur(sustur);
+    if (medyaAcik) {
+      konusNo.current++;
+      sesRef.current?.dur();
+    }
+  }, [medyaAcik, sessiz]);
   const ulkeTvAc = async (kodVeyaAd: string) => {
+    medyaAcikRef.current = true;
+    konusNo.current++;
+    sesRef.current?.dur();
+    muzikRef.current?.sustur(true);
+    efekt.sustur(true);
+    setHarita(null);
     const aranan = sade(kodVeyaAd).trim();
     const u = tvUlkelerRef.current.find(x => sade(x.kod) === aranan || sade(x.ad) === aranan)
       ?? tvUlkelerRef.current.find(x => sade(x.ad).includes(aranan) || aranan.includes(sade(x.ad)))
       ?? null;
     if (u) {
       kureRef.current?.odakla(u.lat, u.lon, 2.2, zamanRef.current);
-      efekt.kilit();
       setUlkeTv({ ulke: u, url: u.tvgardenUrl });
-      void konus(`${u.ad} televizyon kanalları açılıyor.`);
       return;
     }
     const r = await gozUlkeTv(kodVeyaAd).catch(() => null);
     const hedefUrl = r?.tvgardenUrl || 'https://tvgarden.world/';
-    if (r?.ulke) {
-      kureRef.current?.odakla(r.ulke.lat, r.ulke.lon, 2.2, zamanRef.current);
-      efekt.kilit();
-    }
+    if (r?.ulke) kureRef.current?.odakla(r.ulke.lat, r.ulke.lon, 2.2, zamanRef.current);
     setUlkeTv({ ulke: r?.ulke ?? null, url: hedefUrl });
-    void konus(`${r?.ulke?.ad ?? 'Dünya'} televizyon kanalları açılıyor.`);
+  };
+  const haritaAc = async (ad: string) => {
+    const temiz = ad.trim() || veriRef.current?.ev?.ad || 'İzmir';
+    setUlkeTv(null);
+    setHarita(temiz);
+    void konus(`${temiz} haritada açıldı.`);
+    const r = await gozYer(temiz).catch(() => null);
+    if (r?.yer) kureRef.current?.odakla(r.yer.lat, r.yer.lon, 5, zamanRef.current);
   };
   // Kokpitteyken motor uğultusu (efekt sesi kapalıysa çalmaz)
-  useEffect(() => { if (kokpit && !sessiz) efekt.motor(true); return () => efekt.motor(false); }, [kokpit, sessiz]);
+  useEffect(() => { if (kokpit && !sessiz && !medyaAcik) efekt.motor(true); return () => efekt.motor(false); }, [kokpit, sessiz, medyaAcik]);
   const kokpitAc = (acik: boolean) => {
     const k = kureRef.current;
     if (!k) return;
@@ -741,6 +764,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
       case 'arastir': void depremiArastir(); break;
       case 'palet': setPalet(true); break;
       case 'kaynaklar': setKaynaklar(true); break;
+      case 'harita': if (k.acik) void haritaAc(k.ad); else setHarita(null); break;
       case 'dikey': setDikeyZorla(k.acik); break;
     }
     return true;
@@ -811,7 +835,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     const f = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalet(p => !p); return; }
       if (e.key === 'Escape') {
-        if (palet) setPalet(false); else if (kaynaklar) setKaynaklar(false); else if (ulkeTv) setUlkeTv(null); else if (duvar) duvarKapat(); else if (kokpit) kokpitAc(false); else if (kilit) kilitBirak(); else kapat();
+        if (palet) setPalet(false); else if (kaynaklar) setKaynaklar(false); else if (harita) setHarita(null); else if (ulkeTv) setUlkeTv(null); else if (duvar) duvarKapat(); else if (kokpit) kokpitAc(false); else if (kilit) kilitBirak(); else kapat();
         return;
       }
       const hedef = (e.target as HTMLElement)?.tagName;
@@ -825,6 +849,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
       if (t === 'u') { const y = !goruntuAcik; kureRef.current?.goruntuAyarla(y); setGoruntuAcik(y); }
       if (t === 'g') { if (duvar) duvarKapat(); else void duvarAc(); }
       if (t === 't') { if (ulkeTv) setUlkeTv(null); else void ulkeTvAc('TR'); }
+      if (t === 'h') { if (harita) setHarita(null); else void haritaAc(veriRef.current?.ev?.ad || 'İzmir'); }
       if (t === 'k') kokpitAc(!kokpit);
     };
     window.addEventListener('keydown', f);
@@ -850,6 +875,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
     { id: 's-sinyal', grup: 'HEDEF', ad: 'Sinyal tara (askerî uçak)', calistir: sinyalTara },
     { id: 'g-duvar', grup: 'GÖRÜNÜM', ad: duvar ? 'Kamera duvarını kapat' : 'Kamera duvarı (canlı yayınlar)', ipucu: 'G', calistir: () => (duvar ? duvarKapat() : void duvarAc()) },
     { id: 'g-tv', grup: 'GÖRÜNÜM', ad: ulkeTv ? 'Dünya TV kapat' : 'Dünya TV (ülke canlı kanalları)', ipucu: 'T', calistir: () => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR')) },
+    { id: 'g-harita', grup: 'GÖRÜNÜM', ad: harita ? 'Google Maps kapat' : 'Google Maps (uydu & sokak haritası)', ipucu: 'H', calistir: () => (harita ? setHarita(null) : void haritaAc(veriRef.current?.ev?.ad || 'İzmir')) },
     ...(kilit?.tur === 'ucak' ? [{ id: 'g-kokpit', grup: 'GÖRÜNÜM', ad: kokpit ? 'Kokpitten çık' : 'Kokpit görünümü', ipucu: 'K', calistir: () => kokpitAc(!kokpit) }] : []),
     { id: 'g-goruntu', grup: 'GÖRÜNÜM', ad: goruntuAcik ? 'Hologram görünümü' : 'Uydu görüntüsü', ipucu: 'U', calistir: () => { kureRef.current?.goruntuAyarla(!goruntuAcik); setGoruntuAcik(!goruntuAcik); } },
     ...YERLER.slice(0, 6).map(y => ({ id: 'd-' + y.ad, grup: 'DALIŞ', ad: `${y.ad}'a in`, calistir: () => void yereDon(y.ad, y.lat, y.lon, y.zoom, true) })),
@@ -946,6 +972,7 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
         {kokpit && kilit?.tur === 'ucak' && <KokpitHud h={kilit.hedef} onCik={() => kokpitAc(false)} />}
         {duvar && <KameraDuvari kameralar={duvar.kameralar} durum={duvar.durum} onKapat={duvarKapat} onSec={c => { duvarKapat(); kameraKilitle({ id: c.id, ad: c.ad, lat: c.lat, lon: c.lon }); }} />}
         {ulkeTv && <UlkeTvModal ulke={ulkeTv.ulke} ulkeler={tvUlkeler} url={ulkeTv.url} onUlkeSec={kod => void ulkeTvAc(kod)} onKapat={() => setUlkeTv(null)} />}
+        {harita && <HaritaModal yer={harita} onAra={y => void haritaAc(y)} onKapat={() => setHarita(null)} />}
         {sinyal && <SinyalAlarmi s={sinyal} onBitti={() => { setSinyal(null); const f = sinyalSonra.current; sinyalSonra.current = null; f?.(); }} />}
         <div className="ug-tarama" aria-hidden />
         <div className="ug-kose" aria-hidden><i /><i /><i /><i /></div>
@@ -970,7 +997,8 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
         {!sahne.d && (
           <SolPanel veri={veri} acik={acik} lens={lens} filtre={filtre} konum={!!konum} onLens={l => lensSec(l)} onKatman={katmanAyarla}
             onFiltre={m => { filtreAyarla(m); }} onKonum={konumIste} onKaynaklar={() => setKaynaklar(true)} onPalet={() => setPalet(true)}
-            onTv={() => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR'))} />
+            onTv={() => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR'))}
+            onHarita={() => (harita ? setHarita(null) : void haritaAc(veri?.ev?.ad || 'İzmir'))} />
         )}
 
         {sahne.d ? (
@@ -1004,10 +1032,11 @@ export default function UltronGozu({ gecis, komutla = false, girdi, nobetGirdi, 
 
         <footer className="ug-girdi gelistirici">
           <form onSubmit={e => { e.preventDefault(); if (yaz.trim()) { void cevapla(yaz.trim()); setYaz(''); } }}>
-            <input value={yaz} onChange={e => setYaz(e.target.value)} placeholder="Ultron'a söyle… (boğaz'a dön · japonya tv aç · başımın üstünde ne var)" />
+            <input value={yaz} onChange={e => setYaz(e.target.value)} placeholder="Ultron'a söyle… (izmir'i göster · japonya tv aç · başımın üstünde ne var)" />
           </form>
           <button className={dinliyor ? 'on' : ''} onClick={onMic} aria-label="Konuş">◉</button>
           {sahne.d && <button onClick={() => (ulkeTv ? setUlkeTv(null) : void ulkeTvAc('TR'))} aria-label="Dünya TV">📺 TV</button>}
+          {sahne.d && <button onClick={() => (harita ? setHarita(null) : void haritaAc(veri?.ev?.ad || 'İzmir'))} aria-label="Google Maps">🗺</button>}
           {sahne.d && <button onClick={() => setPalet(true)} aria-label="Komut paleti">⌘K</button>}
           <button className="geri" onClick={kapat}>Jarvis'i geri getir</button>
         </footer>

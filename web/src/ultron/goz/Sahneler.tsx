@@ -72,6 +72,74 @@ export function UlkeTvModal({
   return <div ref={kok} hidden>{sahne && createPortal(icerik, sahne)}</div>;
 }
 
+/** Google Maps etkileşimli harita/uydu görünümü: "İzmir'i göster" / "Eyfel Kulesi'ni göster" dendiğinde açılır */
+export function HaritaModal({
+  yer, onAra, onKapat,
+}: {
+  yer: string; onAra(yeniYer: string): void; onKapat(): void;
+}) {
+  const [mod, setMod] = useState<'h' | 'm' | 'p'>('h'); // h: uydu + sokak adları, m: harita, p: arazi
+  const [girdi, setGirdi] = useState(yer);
+  const [an, setAn] = useState(saat());
+  const kok = useRef<HTMLDivElement>(null);
+  const [sahne, setSahne] = useState<Element | null>(null);
+  useEsc(onKapat);
+  useEffect(() => { setSahne(sahneBul(kok.current)); }, []);
+  useEffect(() => { const i = setInterval(() => setAn(saat()), 1000); return () => clearInterval(i); }, []);
+  useEffect(() => { setGirdi(yer); }, [yer]);
+
+  const sorgu = yer.trim() || 'İzmir';
+  const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(sorgu)}&t=${mod}&z=15&ie=UTF8&iwloc=&output=embed`;
+  const disUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sorgu)}`;
+
+  const icerik = (
+    <div className="ug-tv ug-harita" role="dialog" aria-label="Google Maps">
+      <header className="ug-tv-ust">
+        <div className="ug-tv-baslik">
+          <b>ULTRON · GOOGLE MAPS</b>
+          <span>{sorgu.toLocaleUpperCase('tr')}</span>
+        </div>
+        <form
+          className="ug-harita-ara"
+          onSubmit={e => { e.preventDefault(); if (girdi.trim()) onAra(girdi.trim()); }}
+        >
+          <input
+            value={girdi}
+            onChange={e => setGirdi(e.target.value)}
+            placeholder="Yer, sokak veya mekan ara…"
+            aria-label="Haritada yer ara"
+          />
+          <button type="submit">ARA</button>
+        </form>
+        <div className="ug-harita-mod">
+          <button className={mod === 'h' ? 'on' : ''} onClick={() => setMod('h')}>🛰 UYDU</button>
+          <button className={mod === 'm' ? 'on' : ''} onClick={() => setMod('m')}>🗺 HARİTA</button>
+          <button className={mod === 'p' ? 'on' : ''} onClick={() => setMod('p')}>⛰ ARAZİ</button>
+        </div>
+        <i>{an}</i>
+        <button className="ug-tv-kapat" onClick={onKapat}>KAPAT ✕</button>
+      </header>
+
+      <div className="ug-tv-ekran">
+        <iframe
+          key={`${sorgu}-${mod}`}
+          src={embedUrl}
+          title={`${sorgu} — Google Maps`}
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+          loading="eager"
+        />
+      </div>
+
+      <footer className="ug-tv-alt">
+        <span>Google Maps · yakınlaştır, sürükle veya üstten yeni bir adres/mekân ara.</span>
+        <a href={disUrl} target="_blank" rel="noopener noreferrer">GOOGLE MAPS'TE AÇ ↗</a>
+      </footer>
+    </div>
+  );
+  return <div ref={kok} hidden>{sahne && createPortal(icerik, sahne)}</div>;
+}
+
 /** Kamera duvarı: canlı yayınlar karıncalanmayla tek tek açılır. Hücreye tıkla → o kameraya kilitlen. */
 export function KameraDuvari({ kameralar, durum, onSec, onKapat }: { kameralar: Kamera[]; durum: 'yukleniyor' | 'tamam' | 'yok' | 'anahtar' | 'hata'; onSec(k: Kamera): void; onKapat(): void }) {
   const [acilan, setAcilan] = useState(0);

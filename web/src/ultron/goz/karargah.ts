@@ -207,11 +207,21 @@ export type AnalistKomutu =
   | { tip: 'arastir' }
   | { tip: 'palet' }
   | { tip: 'kaynaklar' }
+  | { tip: 'harita'; ad: string; acik: boolean }
   | { tip: 'dikey'; acik: boolean };
 const sade = (s: string) => s.toLocaleLowerCase('tr').replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}' :]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^ultron\s+/, '')
   // Türkçe küçültmede büyük "I" → "ı" olur: "Istanbul" yazımı / ses tanıması "ıstanbul" vermesin
   .replace(/(^| )ıstanbul/g, '$1istanbul').replace(/(^| )ızmir/g, '$1izmir');
 const LENS_AD: [RegExp, Lens][] = [[/^d[üu]nya/, 'dunya'], [/^hava/, 'hava'], [/^deniz/, 'deniz'], [/^afet/, 'afet'], [/^kamera/, 'kamera']];
+const HARITA_DISI = /\b(deprem|u[çc]ak|u[çc]u[şs]|casus|ke[şs]if|asker|uydu|yang[ıi]n|gemi|haber|siber|kamera|d[üu]nya|kaynak|katman|istasyon|hava|t[üu]rksat|iss|lens|filtre|kokpit|tv|televizyon|kanal)\w*/i;
+function yerAdTemizle(s: string): string {
+  return s
+    .replace(/^(bana|lütfen|lutfen|google\s*maps(?:'?te)?|haritada|haritadan)\s+/gi, '')
+    .replace(/\s+(haritada|haritas[ıi]n[ıi]?|google\s*maps(?:'?te)?)$/gi, '')
+    .replace(/'(?:n?[ıiuü]|y?[ıiuü]|d[ae]|t[ae]|y?[ae])$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 /** Arayüzün kendi komutları. Eşleşmezse null: söz sunucuya (mevcut Ultron komutlarına) gider. */
 export function analistKomutu(metin: string): AnalistKomutu | null {
   const ham = metin.trim();
@@ -226,6 +236,7 @@ export function analistKomutu(metin: string): AnalistKomutu | null {
   if (/\bcrt\b|c r t|t[üu]pl[üu] ekran|eski ekran/.test(t)) return { tip: 'filtre', mod: 'crt' };
   if (/kamera duvar|g[öo]zlerini a[çc]|g[öo]z a[ğg][ıi]n[ıi]? a[çc]|(b[üu]t[üu]n|t[üu]m) kameralar[ıi]? (a[çc]|tara|g[öo]ster)|kameralar[ıi] tara/.test(t)) return { tip: 'duvar', acik: true };
   if (/(duvar[ıi]|kameralar[ıi]|g[öo]zleri) kapat/.test(t)) return { tip: 'duvar', acik: false };
+  if (/(haritay[ıi]|harita|google maps)\s*kapat/.test(t)) return { tip: 'harita', ad: '', acik: false };
   if (/kokpit|pilot g[öo]z|u[çc]a[ğg][ıi]n g[öo]z[üu]nden/.test(t)) return { tip: 'kokpit', acik: !/kapat|[çc][ıi]k/.test(t) };
   if (/uydu g[öo]r[üu]nt[üu]s[üu]n[üu]? (a[çc]|kapat)|hologram (g[öo]r[üu]n[üu]m|modu)|ger[çc]ek g[öo]r[üu]nt[üu]/.test(t)) return { tip: 'goruntu', acik: !/kapat|hologram/.test(t) };
   if (/(m[üu]zi[ğk]i|arka ?plan m[üu]zi[ğk]i(ni)?)\s*(kapat|durdur|kes|sustur)/.test(t)) return { tip: 'muzik', acik: false };
@@ -235,6 +246,14 @@ export function analistKomutu(metin: string): AnalistKomutu | null {
   if (/son (24|yirmi ?d[öo]rt) saat.*deprem|deprem.*son (24|yirmi ?d[öo]rt) saat/.test(t)) return { tip: 'depremler24' };
   const lens = t.match(/^(?:lens\s+)?(\S+)\s+lens(?:i|ine|ini)?\b|^lens(?:i)?\s+(\S+)/);
   if (lens) { const w = lens[1] ?? lens[2]; const l = LENS_AD.find(([r]) => r.test(w)); if (l) return { tip: 'lens', lens: l[1] }; }
+  // Google Maps / "bir yeri göster": "İzmir'i göster", "Eyfel Kulesi'ni haritada göster", "Google Maps Taksim"
+  const haritaAcik = t.match(/^(?:google\s*maps(?:'?te)?|harita(?:da|y[ıi])?)\s+(.+?)(?:\s+(?:g[öo]ster|a[çc]|bak))?$/)
+    ?? t.match(/^(.+?)\s+(?:haritada\s+)?g[öo]ster$/)
+    ?? t.match(/^(.+?)\s+haritas[ıi](?:n[ıi])?(?:\s+(?:a[çc]|g[öo]ster))?$/);
+  if (haritaAcik && !HARITA_DISI.test(haritaAcik[1])) {
+    const ad = yerAdTemizle(haritaAcik[1]);
+    if (ad.length >= 2) return { tip: 'harita', ad, acik: true };
+  }
   const don = t.match(/^(.+?)\s+(d[öo]n|odaklan|yakla[şs]|git|[çc]evir|in|dal|al[çc]al)(\s|$)/);
   if (don) {
     const dal = /^(in|dal|al[çc]al|yakla)/.test(don[2]);

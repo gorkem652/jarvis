@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EdgeTTS } from '@andresaya/edge-tts';
 import { API_KEY, BASE_URL, MOCK, PROVIDER, TTS_MODEL, beyinDinle, routellm, yetki, type ChatResponse } from './routellm.js';
 import { BRIEF_OPENING } from './brief.js';
 import { isMp3, isWav, normalizeSpeech, pcmToWav, wavSeconds } from './audio.js';
@@ -169,21 +170,42 @@ async function viaSpeech(text: string, sel: VoiceSel): Promise<Speech | 'yok'> {
   return { buf, mime: isWav(buf) ? 'audio/wav' : 'audio/mpeg' };
 }
 
+/** Microsoft Edge Neural TTS: sınırsız, ücretsiz, gerçek Türkçe erkek (AhmetNeural) ve kadın (EmelNeural) sesleri. */
+async function viaEdgeTts(text: string, sel: VoiceSel): Promise<Speech> {
+  const kadin = /^(Kore|Aoede|nova|shimmer|coral|tr-TR-EmelNeural)$/i.test(sel.voice);
+  const ultron = sel.voice === 'Fenrir' || sel.style === ULTRON_STYLE;
+  const voice = kadin ? 'tr-TR-EmelNeural' : 'tr-TR-AhmetNeural';
+  const pitch = ultron ? '-20Hz' : sel.voice === 'Orus' ? '-12Hz' : kadin ? '+2Hz' : '-6Hz';
+  const rate = ultron ? '-10%' : '+4%';
+  const tts = new EdgeTTS();
+  await tts.synthesize(text, voice, { pitch, rate });
+  const buf = tts.toBuffer();
+  if (!buf.length) throw new Error('Edge TTS boş ses döndü');
+  return { buf, mime: 'audio/mpeg' };
+}
+
+/** Gemini TTS ücretsiz katmanı 429 verirse 10 dk boyunca doğrudan hızlı Türkçe nöral Edge TTS kullanılır. */
+let geminiTtsBuz = 0;
+
 async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
+  // Öncelik: gerçek Türkçe nöral erkek (AhmetNeural) / kadın (EmelNeural) sesi — 0 kota hatası, ~600 ms, sıfır tekrar.
+  try {
+    return await viaEdgeTts(text, sel);
+  } catch { /* Edge erişilemezse Gemini TTS yedeğine düş */ }
+  if (Date.now() < geminiTtsBuz) throw new Error('TTS geçici olarak meşgul');
   // gemini-3.1-flash-tts-preview tekrar/takılma yapmadan en kararlı çalışan model; ardından 3.8 ve 2.5 yedeklenir.
   const adaylar = [...new Set([sel.model, 'gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts'])];
   // Tekrar/takılma koruması: Türkçe konuşma ~11-14 karakter/sn; bunun çok üstündeki süre cümle tekrarı (loop) demektir.
   const maxSure = Math.max(5.5, text.length / 5 + 3.5);
   let sonHata = 'Gemini TTS hatası';
+  let hepsi429 = true;
   for (let idx = 0; idx < adaylar.length; idx++) {
     const model = adaylar[idx];
-    // Uzun İngilizce talimatlar Gemini TTS'te cümleyi 10x tekrar ettirebiliyor: normal seste çıplak metin,
-    // Ultron'da yalnızca ilk denemede kısa 7 kelimelik yönlendirme (yedekte çıplak metin; asıl sertlik WebAudio DSP'de).
     const icerik = sel.style && idx === 0 ? `${sel.style}: ${text}` : text;
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(12_000),
       body: JSON.stringify({
         contents: [{ parts: [{ text: icerik }] }],
         generationConfig: {
@@ -201,18 +223,23 @@ async function viaGeminiTts(text: string, sel: VoiceSel): Promise<Speech> {
         const sure = wavSeconds(buf);
         if (sure !== null && sure > maxSure) {
           sonHata = `Gemini TTS tekrar şüphesi (${sure.toFixed(1)}s > ${maxSure.toFixed(1)}s)`;
+          hepsi429 = false;
           continue;
         }
         return { buf, mime: isMp3(buf) ? 'audio/mpeg' : 'audio/wav' };
       }
       sonHata = 'Gemini TTS boş ses döndü';
+      hepsi429 = false;
       continue;
     }
     const st = r?.status ?? 0;
+    if (st !== 429) hepsi429 = false;
     sonHata = `Gemini TTS HTTP ${st}`;
     if (st === 401 || st === 403) break;
   }
-  throw new Error(sonHata);
+  if (hepsi429) geminiTtsBuz = Date.now() + 10 * 60_000;
+  // Gemini TTS kotası dolduysa/hata verdiyse asla tarayıcının kötü kadın sesine düşme: gerçek Türkçe nöral Edge TTS'e geç!
+  return viaEdgeTts(text, sel).catch(() => { throw new Error(sonHata); });
 }
 
 async function viaChat(text: string, sel: VoiceSel): Promise<Speech & { transcript?: string }> {
