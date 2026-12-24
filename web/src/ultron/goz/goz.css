@@ -571,3 +571,106 @@
 @keyframes ug-soldan { from { opacity: 0; transform: translateX(-60%); } to { opacity: 1; transform: none; } }
 @keyframes ug-sagdan { from { opacity: 0; transform: translateX(60%); } to { opacity: 1; transform: none; } }
 @keyframes ug-alttan { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+
+/* ---------------- Tıklanabilir ülke adları & Dünya TV ---------------- */
+.ug-etiket.ulke {
+  pointer-events: auto;
+  cursor: pointer;
+  margin: 0;
+  transform-origin: center;
+  padding: calc(var(--b) * 2px) calc(var(--b) * 7px);
+  font: 700 calc(var(--b) * 11px) var(--bas);
+  letter-spacing: 0.16em;
+  color: rgba(255, 224, 194, 0.92);
+  background: rgba(18, 4, 4, 0.62);
+  border: 1px solid rgba(255, 110, 60, 0.35);
+  border-left: 2px solid #ff6a1a;
+  border-radius: 3px;
+  text-shadow: 0 0 6px #000;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ug-etiket.ulke:hover, .ug-etiket.ulke:active {
+  background: rgba(255, 42, 42, 0.28);
+  border-color: #ff6a1a;
+  color: #fff;
+}
+.ultron-goz.dikey .ug-etiket.ulke { font-size: calc(var(--b) * 20px); padding: calc(var(--b) * 4px) calc(var(--b) * 10px); }
+
+.ug-tv {
+  position: absolute;
+  inset: calc(var(--b) * 74px) calc(var(--b) * 60px) calc(var(--b) * 58px);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 2, 2, 0.96);
+  border: 1px solid rgba(255, 42, 42, 0.55);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.9), 0 0 18px rgba(255, 42, 42, 0.2);
+}
+.ug-tv-ust {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--b) * 14px);
+  padding: calc(var(--b) * 10px) calc(var(--b) * 16px);
+  border-bottom: 1px solid rgba(255, 42, 42, 0.3);
+  background: rgba(24, 4, 4, 0.9);
+}
+.ug-tv-baslik { display: flex; align-items: baseline; gap: calc(var(--b) * 10px); margin-right: auto; }
+.ug-tv-baslik b { font: 700 calc(var(--b) * 16px) var(--bas); letter-spacing: 0.24em; color: var(--k); }
+.ug-tv-baslik span { font: 600 calc(var(--b) * 13px) var(--mono); letter-spacing: 0.14em; color: var(--s); }
+.ug-tv-sec {
+  background: rgba(20, 4, 4, 0.95);
+  color: #fff;
+  border: 1px solid rgba(255, 80, 50, 0.45);
+  padding: calc(var(--b) * 5px) calc(var(--b) * 10px);
+  font: 600 calc(var(--b) * 13px) var(--bas);
+  border-radius: 3px;
+}
+.ug-tv-ust i { font: 500 calc(var(--b) * 12px) var(--mono); color: var(--s6); }
+.ug-tv-kapat {
+  background: rgba(255, 42, 42, 0.16);
+  color: #fff;
+  border: 1px solid rgba(255, 42, 42, 0.6);
+  padding: calc(var(--b) * 6px) calc(var(--b) * 12px);
+  font: 700 calc(var(--b) * 12px) var(--bas);
+  letter-spacing: 0.15em;
+  cursor: pointer;
+}
+.ug-tv-kanallar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--b) * 8px);
+  padding: calc(var(--b) * 10px) calc(var(--b) * 16px);
+  border-bottom: 1px solid rgba(255, 42, 42, 0.2);
+  background: rgba(14, 2, 2, 0.85);
+}
+.ug-tv-kanallar button {
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(244, 235, 232, 0.85);
+  border: 1px solid rgba(255, 80, 50, 0.3);
+  padding: calc(var(--b) * 6px) calc(var(--b) * 12px);
+  font: 600 calc(var(--b) * 13px) var(--bas);
+  cursor: pointer;
+  border-radius: 3px;
+}
+.ug-tv-kanallar button.on {
+  background: rgba(255, 42, 42, 0.26);
+  border-color: var(--k);
+  color: #fff;
+}
+.ug-tv-durum { font: 500 calc(var(--b) * 13px) var(--mono); color: rgba(255, 200, 170, 0.85); }
+.ug-tv-ekran { position: relative; flex: 1; background: #000; min-height: 220px; }
+.ug-tv-ekran iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.ug-tv-bos { display: grid; place-items: center; height: 100%; font: 600 calc(var(--b) * 14px) var(--mono); letter-spacing: 0.2em; color: rgba(255, 160, 130, 0.7); }
+.ug-tv-alt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--b) * 12px);
+  padding: calc(var(--b) * 8px) calc(var(--b) * 16px);
+  border-top: 1px solid rgba(255, 42, 42, 0.22);
+  font: 500 calc(var(--b) * 12px) var(--mono);
+  color: var(--s6);
+}
+.ug-tv-alt a { color: #ff8a7a; text-decoration: none; font-weight: 700; white-space: nowrap; }
+.ultron-goz.dikey .ug-tv { inset: calc(var(--b) * 110px) calc(var(--b) * 18px) calc(var(--b) * 80px); }
+

@@ -195,7 +195,7 @@ const YON = ['kuzey', 'kuzeydoğu', 'doğu', 'güneydoğu', 'güney', 'güneybat
   const y = yerAdaylari('Alucra Merkez Canlı Yayın | Nurettin Canikli Meydanı');
   ok('YT: yer adayları başlıktan, kamera sözcükleri atılır', y[0] === 'Alucra' && !y.some(a => /canlı|yayın/i.test(a)), JSON.stringify(y));
   ok('YT: başlıktaki il bulunur, köy adı il sayılmaz', gecenIller('Pınarbeyli köyü Canlı Yayın (Tokat/Erbaa)').join() === 'tokat' && gecenIller('OSMANİYE KÖYÜ CANLI YAYIN').length === 0);
-  ok('YT: gömme adresi çerezsiz ve sessiz başlar', ytGom('abc_123').startsWith('https://www.youtube-nocookie.com/embed/abc_123?autoplay=1&mute=1'));
+  ok('YT: gömme adresi sessiz ve otomatik başlar', ytGom('abc_123').startsWith('https://www.youtube.com/embed/abc_123?autoplay=1&mute=1'));
 }
 
 console.log(`\n${n - fail}/${n} geçti`);

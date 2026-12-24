@@ -6,9 +6,16 @@
 
 type F = typeof fetch;
 export const ytAnahtari = () => process.env.YOUTUBE_API_KEY?.trim() || '';
-export const SORGULAR = ['canlı kamera', 'şehir kamerası canlı', 'yayla canlı yayın', 'live cam turkey', 'istanbul canlı kamera', 'boğaz canlı kamera', 'antalya canlı kamera', 'kapadokya canlı kamera', 'karadeniz canlı kamera', 'ege sahil canlı kamera'];
+export const SORGULAR = ['canlı kamera', 'şehir kamerası canlı', 'live cam turkey', 'istanbul canlı kamera', 'izmir canlı kamera', 'antalya canlı kamera', 'boğaz canlı kamera', 'kapadokya canlı kamera', 'karadeniz canlı kamera'];
+export const DUNYA_SORGULAR: { q: string; yer: string; ulke: string; lat: number; lon: number }[] = [
+  { q: 'tokyo shibuya live cam', yer: 'Tokyo', ulke: 'Japonya', lat: 35.6762, lon: 139.6503 },
+  { q: 'new york times square live cam', yer: 'New York', ulke: 'ABD', lat: 40.758, lon: -73.9855 },
+  { q: 'london live webcam', yer: 'Londra', ulke: 'İngiltere', lat: 51.5074, lon: -0.1278 },
+  { q: 'paris live webcam', yer: 'Paris', ulke: 'Fransa', lat: 48.8566, lon: 2.3522 },
+  { q: 'rome venice italy live webcam', yer: 'Roma', ulke: 'İtalya', lat: 41.9028, lon: 12.4964 },
+];
 
-export interface YtKamera { id: string; vid: string; ad: string; kanal: string; lat: number; lon: number; yer: string; konum: 'video' | 'baslik' }
+export interface YtKamera { id: string; vid: string; ad: string; kanal: string; lat: number; lon: number; yer: string; ulke?: string; konum: 'video' | 'baslik' }
 
 /** 81 il (küçük harf) */
 export const ILLER = ["adana", "adıyaman", "afyonkarahisar", "ağrı", "aksaray", "amasya", "ankara", "antalya", "ardahan", "artvin", "aydın", "balıkesir", "bartın", "batman", "bayburt", "bilecik", "bingöl", "bitlis", "bolu", "burdur", "bursa", "çanakkale", "çankırı", "çorum", "denizli", "diyarbakır", "düzce", "edirne", "elazığ", "erzincan", "erzurum", "eskişehir", "gaziantep", "giresun", "gümüşhane", "hakkari", "hatay", "ığdır", "ısparta", "isparta", "istanbul", "izmir", "kahramanmaraş", "karabük", "karaman", "kars", "kastamonu", "kayseri", "kırıkkale", "kırklareli", "kırşehir", "kilis", "kocaeli", "izmit", "konya", "kütahya", "malatya", "manisa", "mardin", "mersin", "muğla", "bodrum", "muş", "nevşehir", "niğde", "ordu", "osmaniye", "rize", "sakarya", "samsun", "siirt", "sinop", "sivas", "şanlıurfa", "urfa", "şırnak", "tekirdağ", "tokat", "trabzon", "tunceli", "uşak", "van", "yalova", "yozgat", "zonguldak"];
@@ -131,7 +138,30 @@ export async function ytKameralar(f: F): Promise<YtKamera[]> {
     const yeni = (await bul(h.a.baslik, [baskin], false)) ?? (await ilMerkezi(baskin));
     if (yeni) h.yer = yeni;
   }
-  const out: YtKamera[] = ham.map(h => ({ id: 'yt-' + h.vid, vid: h.vid, ad: h.a.baslik, kanal: h.a.kanal, lat: h.yer.lat, lon: h.yer.lon, yer: h.yer.ad, konum: h.konum }));
+  const out: YtKamera[] = ham.map(h => ({ id: 'yt-' + h.vid, vid: h.vid, ad: h.a.baslik, kanal: h.a.kanal, lat: h.yer.lat, lon: h.yer.lon, yer: h.yer.ad, ulke: 'Türkiye', konum: h.konum }));
+  // Dünya şehirlerinden de canlı YouTube kameraları (Tokyo, New York, Londra, Paris, Roma)
+  const dunyaAday = new Map<string, { baslik: string; kanal: string; sehir: (typeof DUNYA_SORGULAR)[number] }>();
+  for (const d of DUNYA_SORGULAR) {
+    const j = await yt(f, 'search', { part: 'snippet', type: 'video', eventType: 'live', maxResults: '8', q: d.q }).catch(() => ({ items: [] }));
+    for (const it of j.items ?? []) {
+      const vid = it.id?.videoId;
+      if (!vid || aday.has(vid) || dunyaAday.has(vid)) continue;
+      const b = temizle(it.snippet?.title ?? ''), k = temizle(it.snippet?.channelTitle ?? '');
+      if (/(cam|webcam|live|shibuya|times square|street|harbor|harbour|bridge|tower|plaza|square|skyline)/i.test(`${b} ${k}`) && !/(news|music|lofi|gaming|podcast|radio)/i.test(`${b} ${k}`)) {
+        dunyaAday.set(vid, { baslik: b, kanal: k, sehir: d });
+      }
+    }
+  }
+  if (dunyaAday.size) {
+    const dAyr = await canliAyrinti(f, [...dunyaAday.keys()]).catch(() => new Map());
+    let sayac = 0;
+    for (const [vid, info] of dunyaAday) {
+      if (!dAyr.has(vid)) continue;
+      // Aynı şehirdeki birden fazla kamera üst üste binmesin diye çok küçük açısal serpme
+      const j = (sayac++ % 6) * 0.08;
+      out.push({ id: 'yt-' + vid, vid, ad: info.baslik, kanal: info.kanal, lat: info.sehir.lat + j * 0.5, lon: info.sehir.lon + j, yer: info.sehir.yer, ulke: info.sehir.ulke, konum: 'baslik' });
+    }
+  }
   return out;
 }
 /** Tek yayın hâlâ canlı mı (1 birim) */

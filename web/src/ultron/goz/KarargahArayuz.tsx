@@ -60,9 +60,9 @@ export function Saatler() {
 
 // ---------------------------------------------------------------- Sol panel: lensler, katmanlar, görünüm
 
-export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, onFiltre, onKonum, onKaynaklar, onPalet }: {
+export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, onFiltre, onKonum, onKaynaklar, onPalet, onTv }: {
   veri: GozVeri | null; acik: Record<GorselKatman, boolean>; lens: Lens; filtre: Filtre; konum: boolean;
-  onLens(l: Lens): void; onKatman(k: GorselKatman, a: boolean): void; onFiltre(f: Filtre): void; onKonum(): void; onKaynaklar(): void; onPalet(): void;
+  onLens(l: Lens): void; onKatman(k: GorselKatman, a: boolean): void; onFiltre(f: Filtre): void; onKonum(): void; onKaynaklar(): void; onPalet(): void; onTv?: () => void;
 }) {
   return (
     <aside className="ug-sol ug-panelkutu">
@@ -92,6 +92,7 @@ export function SolPanel({ veri, acik, lens, filtre, konum, onLens, onKatman, on
         ))}
       </div>
       <div className="ug-arac gelistirici">
+        {onTv && <button onClick={onTv} title="Ülke canlı TV kanalları (Kısayol T)">📺 TV</button>}
         <button onClick={onKonum} className={konum ? 'on' : ''} title="Yalnızca bu panelin sorularında kullanılır; saklanmaz">{konum ? '◉ KONUM' : '○ KONUM'}</button>
         <button onClick={onKaynaklar}>KAYNAKLAR</button>
         <button onClick={onPalet} title="Komut paleti">⌘K</button>

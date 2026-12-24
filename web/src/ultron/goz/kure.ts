@@ -179,8 +179,10 @@ export class GozKuresi {
   private odak = { lat: 25, lon: 30, uzak: 3.4 };
   private gecis: { bas: number; sure: number; den: { lat: number; lon: number; uzak: number }; e: { lat: number; lon: number; uzak: number }; log?: boolean } | null = null;
   private serbest = true; private serbestBas = 0; private serbestLon = 30;
+  private ulkeler: { kod: string; ad: string; lat: number; lon: number }[] = [];
   /** Son render'daki görünür etiketler (DOM/HUD için) */
-  ekranEtiketleri: { id: string; x: number; y: number; metin: string; tur: Etiket['tur'] | 'sehir' }[] = [];
+  ekranEtiketleri: { id: string; x: number; y: number; metin: string; tur: Etiket['tur'] | 'sehir' | 'ulke' }[] = [];
+  ulkelerAyarla(l: { kod: string; ad: string; lat: number; lon: number }[]) { this.ulkeler = l; }
   /** Turkiye'deki siber nabzın ekran konumu */
   private renk = { ana: new THREE.Color('#ff2a2a'), koyu: new THREE.Color('#8b0000'), cekirdek: new THREE.Color('#ffd6cf'), acik: new THREE.Color('#ff8a7a') };
 
@@ -778,10 +780,23 @@ export class GozKuresi {
       const s = this.ekran(vek(e.lat, e.lon, e.r), o.w, o.h);
       if (s.gor) this.ekranEtiketleri.push({ id: e.id, x: s.x, y: s.y, metin: e.metin, tur: e.tur });
     }
+    const b = o.w > o.h ? Math.min(o.w / 1920, o.h / 1080) : o.w / 1080, olc = o.w > o.h ? 1 : 2;
+    const dolu: [number, number, number, number][] = this.ekranEtiketleri.map(e => [e.x, e.y - 30 * b, e.x + 220 * b, e.y]);
+    // Ülke adları: tıklanınca o ülkenin canlı televizyon kanalları açılır
+    if (this.ulkeler.length && this.kokpitK < 0.3 && su.uzak > 1.25) {
+      for (const u of this.ulkeler) {
+        const s = this.ekran(vek(u.lat, u.lon, 1.005), o.w, o.h);
+        if (!s.gor || s.x < 40 || s.y < 40 || s.x > o.w - 40 || s.y > o.h - 40) continue;
+        const metin = u.ad.toLocaleUpperCase('tr');
+        const gen = (24 + metin.length * 8.5) * b * olc;
+        const r: [number, number, number, number] = [s.x - gen / 2, s.y - 12 * b * olc, s.x + gen / 2, s.y + 12 * b * olc];
+        if (dolu.some(d => r[0] < d[2] && r[2] > d[0] && r[1] < d[3] && r[3] > d[1])) continue;
+        dolu.push(r);
+        this.ekranEtiketleri.push({ id: `tv-${u.kod}`, x: s.x, y: s.y, metin, tur: 'ulke' });
+      }
+    }
     // Şehir adları: yalnızca yakında; üst üste binen ad yazılmaz (önce büyük şehirler, il merkezleri daha yakında)
     if (su.uzak < 2.1) {
-      const b = o.w > o.h ? Math.min(o.w / 1920, o.h / 1080) : o.w / 1080, olc = o.w > o.h ? 1 : 2;
-      const dolu: [number, number, number, number][] = this.ekranEtiketleri.map(e => [e.x, e.y - 30 * b, e.x + 220 * b, e.y]);
       for (const e of this.sehirler) {
         if (e.id.startsWith('c-') && su.uzak > 1.55) continue;
         const s = this.ekran(vek(e.lat, e.lon, this.kokpitK > 0.3 ? 1.00005 : 1.003), o.w, o.h); // kokpitte yere otursun, gökte asılı durmasın

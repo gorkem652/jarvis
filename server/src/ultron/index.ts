@@ -20,6 +20,7 @@ import { depremArastir } from './goz/arastir.js';
 import { googleHaber } from '../worldNews.js';
 import { enYakinKamera, kameraGetir, kmArasi, windyAnahtari, type KameraAyrinti, type KameraNokta } from './goz/kamera.js';
 import { canliAyrinti, ytAnahtari, ytGom, ytHalaCanli, ytKucuk, ytSayfa } from './goz/ytkamera.js';
+import { ulkeListesi, ulkeTvGetir } from './goz/ulkeTv.js';
 import { ayar, evSehriAyarla, KATMAN, KATMAN_ADLARI, SAHNE, type Deprem, type KatmanAdi, type KatmanVeri, type Ucak, type Uydu } from './goz/katmanlar.js';
 import { cevreOzeti, dunyaOzeti, enTehlikeliYer, turkiyeOzeti, uyduAdi, uyduKonumu, type Ev, type Katmanlar } from './goz/ozet.js';
 
@@ -387,6 +388,20 @@ export function ultronRouter() {
       if (!windyAnahtari()) return res.json({ kamera: null, sebep: 'anahtar' });
       res.json({ kamera: await kameraGetir(fetch, id, yer), sebep: null });
     } catch (e) { res.json({ kamera: null, sebep: 'hata', hata: (e as Error).message.slice(0, 120) }); }
+  });
+
+  // Dünya TV: 3D kürede ülke adına tıklanınca o ülkenin canlı televizyon kanalları
+  r.get('/api/ultron/goz/tv/ulkeler', (_req, res) => res.json({ ulkeler: ulkeListesi() }));
+  r.get('/api/ultron/goz/tv', async (req, res) => {
+    const ulke = String(req.query.ulke ?? '').slice(0, 40).trim();
+    if (!ulke) return res.status(400).json({ error: 'ulke gerekli' });
+    try {
+      const sonuc = await ulkeTvGetir(ulke);
+      if (!sonuc) return res.status(404).json({ error: 'Ülke bulunamadı' });
+      res.json(sonuc);
+    } catch (e) {
+      res.status(502).json({ error: (e as Error).message.slice(0, 120) });
+    }
   });
 
   /** Açılış anlatımı (B1) ya da bir soru (B2–B5) */

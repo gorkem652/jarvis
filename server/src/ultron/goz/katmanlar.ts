@@ -366,16 +366,40 @@ export const KATMAN = {
     const h = await askeriGetir(f);
     return askeriOzet(h);
   }),
-  // Kameraların yeri seyrek değişir: 6 saatte bir. Bölge: Türkiye ve çevresi (kuzey, doğu, güney, batı).
-  // İki kaynak: Windy Webcams (Türkiye ve çevresi) + YouTube canlı kamera yayınları (Türkiye). Biri düşerse diğeri gösterilir.
+  // Kameraların yeri seyrek değişir: 12 saatte bir. Dünya geneli 7 büyük bölge + canlı YouTube kameraları.
   kamera: new Katman<KameraNokta>('kamera', 'Windy Webcams · YouTube', sn('kamera', 43200), async f => {
-    const kutu = (ayar().goz?.kamera_bolgesi as [number, number, number, number] | undefined) ?? [43.5, 45, 35.5, 25.5];
-    const [w, y] = await Promise.allSettled([bolgeKameralari(f, kutu), ytKameralar(f)]);
-    const wl = w.status === 'fulfilled' ? w.value.kameralar : [];
-    const yl: KameraNokta[] = y.status === 'fulfilled' ? y.value.map(k => ({ id: k.id, ad: k.ad, lat: k.lat, lon: k.lon, sehir: k.yer || null, ulke: 'Türkiye', t: null, kaynak: 'youtube' as const, canli: true, kanal: k.kanal, konum: k.konum })) : [];
-    if (!wl.length && !yl.length) throw new Error([w, y].map(r => (r.status === 'rejected' ? (r.reason as Error).message : '')).filter(Boolean).join(' · ') || 'kamera yok');
+    const ozelKutu = ayar().goz?.kamera_bolgesi as [number, number, number, number] | undefined;
+    const bolgeler: { kutu: [number, number, number, number]; sayfa: number }[] = ozelKutu
+      ? [{ kutu: ozelKutu, sayfa: 4 }]
+      : [
+          { kutu: [43.5, 45, 35.5, 25.5], sayfa: 4 },   // Türkiye & Doğu Akdeniz
+          { kutu: [60, 25.5, 36, -10], sayfa: 4 },      // Avrupa
+          { kutu: [55, -65, 24, -125], sayfa: 3 },      // Kuzey Amerika (ABD & Kanada)
+          { kutu: [46, 146, 20, 100], sayfa: 3 },       // Doğu Asya (Japonya, Kore, Tayvan)
+          { kutu: [35.5, 60, 12, -10], sayfa: 2 },      // Orta Doğu & Kuzey Afrika
+          { kutu: [12, -34, -55, -82], sayfa: 2 },      // Güney Amerika
+          { kutu: [-10, 155, -45, 112], sayfa: 2 },     // Avustralya & Okyanusya
+        ];
+    const [wSonuclar, y] = await Promise.all([
+      Promise.allSettled(bolgeler.map(b => bolgeKameralari(f, b.kutu, b.sayfa))),
+      ytKameralar(f).then(v => ({ status: 'fulfilled' as const, value: v })).catch(reason => ({ status: 'rejected' as const, reason })),
+    ]);
+    const windyMap = new Map<string, KameraNokta>();
+    let bolgeToplam: number | null = null;
+    let windyHata = '';
+    for (const r of wSonuclar) {
+      if (r.status === 'fulfilled') {
+        for (const k of r.value.kameralar) windyMap.set(k.id, k);
+        if (typeof r.value.toplam === 'number') bolgeToplam = (bolgeToplam ?? 0) + r.value.toplam;
+      } else if (!windyHata) {
+        windyHata = (r.reason as Error)?.message ?? '';
+      }
+    }
+    const wl = [...windyMap.values()];
+    const yl: KameraNokta[] = y.status === 'fulfilled' ? y.value.map(k => ({ id: k.id, ad: k.ad, lat: k.lat, lon: k.lon, sehir: k.yer || null, ulke: k.ulke ?? 'Türkiye', t: null, kaynak: 'youtube' as const, canli: true, kanal: k.kanal, konum: k.konum })) : [];
+    if (!wl.length && !yl.length) throw new Error([windyHata, y.status === 'rejected' ? (y.reason as Error)?.message : ''].filter(Boolean).join(' · ') || 'kamera yok');
     const kaynak = [wl.length ? 'Windy Webcams' : '', yl.length ? 'YouTube' : ''].filter(Boolean).join(' · ');
-    return { kaynak, items: [...wl, ...yl], summary: { kamera_sayisi: wl.length + yl.length, windy: wl.length, youtube: yl.length, canli: wl.filter(k => k.canli).length + yl.length, bolge_toplam: w.status === 'fulfilled' ? w.value.toplam : null } };
+    return { kaynak, items: [...wl, ...yl], summary: { kamera_sayisi: wl.length + yl.length, windy: wl.length, youtube: yl.length, canli: wl.filter(k => k.canli).length + yl.length, bolge_toplam: bolgeToplam } };
   }),
 };
 export const KATMAN_ADLARI = Object.keys(KATMAN) as KatmanAdi[];
