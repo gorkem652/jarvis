@@ -271,7 +271,8 @@ class VoiceEngine {
 
   /** Sahnenin sesini önden ister; aynı ses+metin için tek istek. force: cevabın yedeğe düşmesine bakma (karşılama). */
   preload(text: string, v?: VoiceSel, i?: number, n?: number, force = false, ctx: TtsCtx = {}): Promise<string | null> {
-    if (!this.serverTts || (this.replyBrowser && !force)) return Promise.resolve(null);
+    const ozelSunucu = !!v && v.model !== 'browser';
+    if ((!this.serverTts && !ozelSunucu) || (this.replyBrowser && !force && !ozelSunucu)) return Promise.resolve(null);
     const k = this.key(text, v);
     if (!this.prefetch.has(k)) {
       this.prefetch.set(
@@ -285,7 +286,10 @@ class VoiceEngine {
     return this.prefetch.get(k)!;
   }
 
-  private play(url: string): Promise<boolean> {
+  private async play(url: string): Promise<boolean> {
+    if (this.ctx && this.ctx.state !== 'running') {
+      await Promise.race([this.ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 300))]);
+    }
     const a = this.audio;
     return new Promise<boolean>(resolve => {
       let guard: ReturnType<typeof setTimeout> | undefined;
@@ -313,26 +317,25 @@ class VoiceEngine {
   async speak(text: string, v?: VoiceSel, i?: number, n?: number, ctx: TtsCtx = {}): Promise<void> {
     this.stop();
     const gen = this.gen;
-    // Toplantı Odası: Friday'in sesi tarayıcı sesiyse (ElevenLabs yokken) yalnızca o cümle tarayıcıda okunur
+    // Toplantı Odası: ses tarayıcı sesiyse yalnızca o cümle tarayıcıda okunur
     if (v?.model === 'browser') return this.speakBrowser(text, v.voice);
     this.playRate = v?.model.startsWith('eleven_') ? 1 : this.rate;
-    if (this.serverTts && !this.replyBrowser) {
-      // Seçili ses ASLA başka sese düşmez (kullanıcının kuralı). Sunucu kısa süre cevap veremezse (ör. yeniden başlarken)
-      // artan aralıklarla tekrar denenir; yine olmazsa bu cümle sessiz geçer (altyazı ekranda kalır).
-      for (const wait of [0, 600, 1500, 3000]) {
+    const ozelSunucu = !!v && v.model !== 'browser';
+    if ((this.serverTts && !this.replyBrowser) || ozelSunucu) {
+      // Sunucu sesi geçici hata verirse birkaç kez dene; yine alınamazsa sessiz kalmak yerine tarayıcı sesiyle oku.
+      for (const wait of [0, 600, 1500]) {
         if (wait) await new Promise(r => setTimeout(r, wait));
         if (this.gen !== gen) return; // bu arada durduruldu / yeni cevap başladı
         if (wait) this.prefetch.delete(this.key(text, v));
-        const url = await this.preload(text, v, i, n, false, ctx);
+        const url = await this.preload(text, v, i, n, ozelSunucu, ctx);
         if (this.gen !== gen) return;
         if (!url) continue;
         const ok = await this.play(url);
         this.cancelCurrent = null;
         if (ok || this.gen !== gen) return;
       }
-      this.onFallback?.('seçili ses alınamadı; bu cümle sessiz geçti');
-      // Altyazı okunabilsin diye cümle süresi kadar bekle
-      return new Promise(r => setTimeout(r, Math.min(8000, Math.max(1500, text.length * 60))));
+      this.onFallback?.('sunucu sesi alınamadı; tarayıcı sesiyle okunuyor');
+      return this.speakBrowser(text, v?.voice === 'Kore' || v?.voice === 'Aoede' || v?.voice === 'nova' ? 'tr-kadin' : undefined);
     }
     return this.speakBrowser(text);
   }

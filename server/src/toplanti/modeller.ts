@@ -55,9 +55,9 @@ export async function modeller(): Promise<Modeller> {
   if (PROVIDER.id === 'gemini') {
     const yedekler = [...new Set([CHAT_MODEL, ...yedekSohbetModelleri(PROVIDER, CHAT_MODEL)].filter(Boolean))];
     const jarvis = env.jarvis || yedekler.find(x => /3-flash-preview/.test(x)) || CHAT_MODEL || yedekler[0];
-    const friday = env.friday || yedekler.find(x => x !== jarvis && /3\.5-flash-lite/.test(x)) || yedekler.find(x => x !== jarvis && /flash-lite/.test(x)) || yedekler.find(x => x !== jarvis) || jarvis;
-    const hakem = env.hakem || yedekler.find(x => /3\.5-flash-lite/.test(x)) || friday;
-    const m: Modeller = { jarvis, friday, hakem, ayniAile: aile(jarvis) === aile(friday), kaynak: env.jarvis && env.friday ? 'env' : 'otomatik' };
+    const friday = env.friday || 'gemini-4-hydrogen';
+    const hakem = env.hakem || yedekler.find(x => /3\.5-flash-lite/.test(x)) || yedekler.find(x => /flash-lite/.test(x)) || jarvis;
+    const m: Modeller = { jarvis, friday, hakem, ayniAile: jarvis === friday, kaynak: env.jarvis && env.friday ? 'env' : 'otomatik' };
     onbellek = { t: Date.now(), m };
     sonIyi = m;
     return m;

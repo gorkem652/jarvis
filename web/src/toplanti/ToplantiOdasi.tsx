@@ -66,6 +66,8 @@ export default function ToplantiOdasi(p: ToplantiProps) {
   useEffect(() => { liste.current?.scrollTo({ top: liste.current.scrollHeight, behavior: 'smooth' }); }, [g.satirlar]);
 
   const gonder = (t: string) => {
+    voice.unlock();
+    if (voice.context?.state === 'suspended') void voice.context.resume();
     const k = t.toLocaleLowerCase('tr');
     if (/^(bekle|dur|sus)\b/.test(k)) { const son = oyn.current?.durdur(); void toplantiKes(son ?? null); return; }
     // Toplantı yoksa sunucu açar (istemci kendi durumuna bakıp yeni toplantı başlatmaz: sıfırlanma olmaz)
@@ -219,7 +221,7 @@ export default function ToplantiOdasi(p: ToplantiProps) {
           <canvas ref={tuval} className="tp-tuval" />
           <div className="tp-ad j"><b style={{ color: k?.jarvis.renk }}>JARVIS</b><span>{g.modeller?.jarvis ?? '…'}</span></div>
           <div className="tp-ad f"><b style={{ color: k?.friday.renk }}>FRIDAY</b><span>{g.modeller?.friday ?? '…'}</span></div>
-          {g.modeller?.ayniAile && <div className="tp-uyari">Jarvis ve Friday aynı model ailesinde: JARVIS_MODEL / FRIDAY_MODEL ile farklı iki model seçin, tartışma daha gerçek olur.</div>}
+          {g.modeller && g.modeller.jarvis === g.modeller.friday && <div className="tp-uyari">Jarvis ve Friday aynı modelde; farklı iki modelle tartışma daha zengin olur.</div>}
           <div className={`tp-kullanici${mik ? ' acik' : ''}`}>
             <canvas ref={dalga} />
             <span>{mik ? (ara || 'mikrofon açık · konuşun ya da sözü kesin') : 'mikrofon kapalı (M)'}</span>

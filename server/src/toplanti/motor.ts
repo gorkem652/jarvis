@@ -222,7 +222,7 @@ export class Toplanti {
         for (let i = 0; i < adaylar.length; i++) {
           const denenen = adaylar[i];
           try {
-            r = await routellmStream({ model: denenen, messages: mesajlar, temperature: kim === 'friday' ? 0.8 : 0.6, max_tokens: 220 }, (_d, full) => {
+            r = await routellmStream({ model: denenen, messages: mesajlar, temperature: kim === 'friday' ? 0.8 : 0.6, max_tokens: 1024 }, (_d, full) => {
               olc.ilkToken ??= Math.round(performance.now() - t0);
               sonFull = full;
               if (yeter) { if (siraEtiketi(full).sira) ac.abort(); return; } // sınırdan sonra yalnızca söz etiketi beklenir
@@ -312,7 +312,7 @@ export class Toplanti {
     const tur = this.oturum.transcript.slice(-2).map(s => `${s.konusan === 'jarvis' ? 'Jarvis' : s.konusan === 'friday' ? 'Friday' : 'Kullanıcı'}: ${s.metin}`).join('\n');
     const once = this.oturum.transcript.slice(0, -2).filter(s => s.konusan !== 'user').map(s => s.metin).join(' ').slice(-2500);
     const mesajlar: ChatMessage[] = [{ role: 'system', content: promptOku('hakem') }, { role: 'user', content: `Konu: ${this.oturum.topic}\n\nÖnceki turlarda söylenenler: ${once || '(yok)'}\n\nSon tur:\n${tur}` }];
-    const r = await this.tekCagri(this.m.hakem, mesajlar, 0, 80);
+    const r = await this.tekCagri(this.m.hakem, mesajlar, 0, 512);
     this.maliyetEkle(mesajlar, r?.content ?? '');
     return hakemDogrula(r?.content ?? '') ?? { agreement: 50, new_point_raised: true, should_continue: this.oturum.round + 1 < this.oturum.maxRounds };
   }
@@ -321,7 +321,7 @@ export class Toplanti {
     if (this.demo?.uzlasma) { await bekle(ayarOku().demo.hakem_ms); return this.demo.uzlasma; }
     const ad = { user: 'Kullanıcı', jarvis: 'Jarvis', friday: 'Friday' };
     const mesajlar: ChatMessage[] = [{ role: 'system', content: promptOku('uzlasma') }, { role: 'user', content: `Konu: ${this.oturum.topic}\n\n${this.oturum.transcript.map(s => `${ad[s.konusan]}: ${s.metin}`).join('\n')}` }];
-    const r = await this.tekCagri(this.m.jarvis, mesajlar, 0.2, 350);
+    const r = await this.tekCagri(this.m.jarvis, mesajlar, 0.2, 1024);
     this.maliyetEkle(mesajlar, r?.content ?? '');
     return uzlasmaDogrula(r?.content ?? '') ?? { agreed: [], disagreed: [], recommendation: 'Kararı kendi önceliklerinize göre verin; iki görüşü de not ettim', confidence: 'düşük' };
   }

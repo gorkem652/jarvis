@@ -46,7 +46,7 @@ export async function tutanakCikar(o: DebateSession, model: string, maliyet: (m:
   ];
   let r: { content: string } | null = null;
   for (const m of [...new Set([model, ...yedekSohbetModelleri(PROVIDER, model)].filter(Boolean))]) {
-    r = await routellmStream({ model: m, messages: mesajlar, temperature: 0.1, max_tokens: 900 }).catch(() => null);
+    r = await routellmStream({ model: m, messages: mesajlar, temperature: 0.1, max_tokens: 2048 }).catch(() => null);
     if (r?.content) break;
   }
   maliyet(mesajlar, r?.content ?? '');
