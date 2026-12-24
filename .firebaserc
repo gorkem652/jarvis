@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "indigo-study-ktpdm",
+    "production": "indigo-study-ktpdm"
+  }
+}

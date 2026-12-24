@@ -1,0 +1,39 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated owner profile for Jarvis Cloud.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 320 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "JarvisStateDoc": {
+      "title": "Jarvis State Document",
+      "description": "Per-user synchronized Jarvis state JSON document (profile, reminders, finance alerts, Ultron rules, settings, messages).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "key": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_-]+$" },
+        "payload": { "type": "string", "maxLength": 262144 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "key", "payload", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner user profile document."
+    },
+    "/users/{userId}/jarvis_state/{docId}": {
+      "schema": "JarvisStateDoc",
+      "description": "Private per-user Jarvis persisted state documents."
+    }
+  }
+}

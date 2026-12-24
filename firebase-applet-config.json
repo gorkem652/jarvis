@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyCTReKC7_6TZWlHdSEd4YKB713d8xyRny0",
+  "appId": "1:341610108669:web:7ca8a35c7188a2ea625094",
+  "authDomain": "indigo-study-ktpdm.firebaseapp.com",
+  "messagingSenderId": "341610108669",
+  "projectId": "indigo-study-ktpdm",
+  "projectNumber": "341610108669",
+  "storageBucket": "indigo-study-ktpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "jarvis-db"
+}

@@ -8,7 +8,7 @@ import { runJarvis } from './agent.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import { buildDashboard } from './dashboard.js';
 import { IMG_DIR } from './imagegen.js';
-import { CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
+import { beyinYukle, CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
 import { beyinRouter } from './beyin.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
@@ -40,6 +40,7 @@ import { ekranAnahtariGecerli, ekraniDogrula } from './ekranDogrula.js';
 import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gundem/akis.js';
 import { atolyeRouter, initAtolye } from './atolye/index.js';
 import { ekstralarRouter } from './ekstralar.js';
+import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutOturumKapat, bulutOturumKur, bulutYetkiKontrol } from './bulut.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -167,13 +168,28 @@ initNewsCenter(broadcast);
 initAdvisor(broadcast);
 initLibrary(broadcast);
 initAtolye(broadcast);
+bulutBaslat({
+  beyinYenile: () => {
+    beyinYukle();
+    toplantiBeyinDegisti();
+  },
+  durumYenile: () => {
+    Object.assign(state, loadState());
+  },
+});
 
 const app = express();
 app.use(express.json({ limit: '12mb' })); // kamera fotoğrafı (istemci ~1280 px JPEG'e küçültür)
 
+app.get('/api/bulut/durum', (_req, res) => res.json(bulutDurumYaniti()));
+app.post('/api/bulut/oturum', bulutOturumKur);
+app.post('/api/bulut/cikis', bulutOturumKapat);
+app.use('/api', bulutYetkiKontrol);
+
 // İsteğe bağlı erişim koruması (tünel/deploy için önerilir)
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   if (!ACCESS_TOKEN) return next();
+  if (req.path === '/bulut/durum') return next();
   const t = req.header('x-jarvis-token') || (req.query.token as string);
   if (t === ACCESS_TOKEN) return next();
   // Jarvis Ekran (Mac uygulaması, ⌥⌘J): yalnızca ekran doğrulamayı tetikleyebilir, kendi anahtarıyla
@@ -336,7 +352,7 @@ app.use(toplantiRouter());
 app.use(sahneRouter());
 app.use(ultronRouter());
 app.use(beyinRouter({
-  korumali: !!ACCESS_TOKEN,
+  korumali: !!ACCESS_TOKEN || BULUT_MODU,
   degisti: () => {
     const v = currentVoice();
     console.log(`[tts] seslendiren: ${voiceId(v)}`);

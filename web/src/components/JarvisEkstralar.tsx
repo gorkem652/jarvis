@@ -5,7 +5,7 @@
 // 4) Eller Serbest "Hey Jarvis" Sürekli Dinleme (useHeyJarvis)
 // 5) Doğal Türkçe sesli komut çözücü (ekstraKomutCoz)
 import { useEffect, useRef, useState } from 'react';
-import { headers, token } from '../lib/api';
+import { authHeaders, headers } from '../lib/api';
 import type { CoreState, Dashboard } from '../lib/types';
 import './jarvis-ekstralar.css';
 
@@ -31,7 +31,7 @@ export interface FinansAlarm {
   tetiklendi: boolean;
 }
 
-const hAuth = (): HeadersInit => (token ? { 'x-jarvis-token': token } : {});
+const hAuth = (): HeadersInit => authHeaders();
 export const hatirlaticiGetir = () => fetch('/api/hatirlaticilar', { headers: hAuth() }).then(r => r.json() as Promise<{ hatirlaticilar: Hatirlatici[] }>);
 export const hatirlaticiEkle = (body: { metin: string; dakika?: number; saniye?: number; saat?: string }) =>
   fetch('/api/hatirlaticilar', { method: 'POST', headers: headers(), body: JSON.stringify(body) }).then(r => r.json() as Promise<{ ok: boolean; hatirlatici?: Hatirlatici; hatirlaticilar?: Hatirlatici[] }>);

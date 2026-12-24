@@ -31,7 +31,16 @@ export function detectDevice(): Device {
 }
 export function saveDevice(d: Device) { safeSet('jarvis.device', d); }
 
-export const headers = (): HeadersInit => ({ 'Content-Type': 'application/json', ...(token ? { 'x-jarvis-token': token } : {}) });
+export let authToken = '';
+export const setAuthToken = (t: string) => { authToken = t; };
+export const authHeaders = (): Record<string, string> => ({
+  ...(token ? { 'x-jarvis-token': token } : {}),
+  ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+});
+export const authQuery = () =>
+  `${token ? `&token=${encodeURIComponent(token)}` : ''}${authToken ? `&idToken=${encodeURIComponent(authToken)}` : ''}`;
+
+export const headers = (): HeadersInit => ({ 'Content-Type': 'application/json', ...authHeaders() });
 
 export interface AppState {
   messages: StoredMessage[];
@@ -107,7 +116,7 @@ export async function getVoices(): Promise<{ voices: VoiceOption[]; current: Voi
   if (!r.ok) throw new Error('ses listesi alınamadı');
   return r.json();
 }
-export const previewUrl = (id: string) => `/api/voices/preview?id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+export const previewUrl = (id: string) => `/api/voices/preview?id=${encodeURIComponent(id)}${authQuery()}`;
 
 /** Ses seçimi tüm cihazlarda ortaktır: sunucuda saklanır ve SSE ile herkese yayılır. */
 export async function saveSettings(patch: { voice?: VoiceSel; sfx?: boolean; wake?: Partial<WakeConfig>; ui?: UiMode }) {
@@ -118,7 +127,7 @@ export async function saveSettings(patch: { voice?: VoiceSel; sfx?: boolean; wak
 
 /** Mikrofon kaydını sunucudaki ses tanımayla (beynin STT modeli) yazıya çevirir. */
 export async function stt(audio: Blob): Promise<string> {
-  const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm', ...(token ? { 'x-jarvis-token': token } : {}) }, body: audio });
+  const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm', ...authHeaders() }, body: audio });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'ses yazıya çevrilemedi');
   return (await r.json()).text ?? '';
 }
@@ -191,6 +200,7 @@ export function ttsUrl(text: string, voice?: VoiceSel, i?: number, n?: number, c
   if (i !== undefined) q.set('i', String(i));
   if (n !== undefined) q.set('n', String(n));
   if (token) q.set('token', token);
+  if (authToken) q.set('idToken', authToken);
   return `/api/tts?${q}`;
 }
 
@@ -200,7 +210,7 @@ export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onS
   let sonId = '';
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Yerel sekme/PWA (localhost / LAN IP / Cloudflare Tunnel) doğrudan SSE kullanır;
+  // Yerel sekme/PWA (localhost / LAN IP / Cloudflare Tunnel / Cloud Run) doğrudan SSE kullanır;
   // iframe içi önizleme panellerinde (streaming yanıt desteklenmediği için) uyarı çıkmadan doğrudan hızlı JSON poll başlar.
   let ustPencere = true;
   try { ustPencere = window.self === window.top; } catch { ustPencere = false; }
@@ -208,7 +218,7 @@ export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onS
     ustPencere &&
     typeof EventSource !== 'undefined' &&
     (/^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname) ||
-      /\.trycloudflare\.com$/i.test(location.hostname));
+      /\.(trycloudflare\.com|run\.app|cloud\.run)$/i.test(location.hostname));
 
   const startPoll = () => {
     let cursor = sonId ? Number(sonId) : -1;
@@ -218,7 +228,7 @@ export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onS
       inflight = true;
       try {
         const r = await fetch(
-          `/api/events/poll?client=${encodeURIComponent(clientId)}&device=${device}&role=${role}&son=${cursor}${token ? `&token=${encodeURIComponent(token)}` : ''}`,
+          `/api/events/poll?client=${encodeURIComponent(clientId)}&device=${device}&role=${role}&son=${cursor}${authQuery()}`,
           { headers: headers(), cache: 'no-store' },
         );
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -250,7 +260,7 @@ export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onS
 
   const openSse = () => {
     let acildi = false;
-    es = new EventSource(`/api/events?client=${clientId}&device=${device}&role=${role}${sonId ? `&son=${sonId}` : ''}${token ? `&token=${encodeURIComponent(token)}` : ''}`);
+    es = new EventSource(`/api/events?client=${clientId}&device=${device}&role=${role}${sonId ? `&son=${sonId}` : ''}${authQuery()}`);
     es.onopen = () => { acildi = true; onStatus(true); };
     es.onmessage = m => { if (m.lastEventId) sonId = m.lastEventId; try { onEvent(JSON.parse(m.data)); } catch { /* yok say */ } };
     es.onerror = () => {

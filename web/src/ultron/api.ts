@@ -1,5 +1,5 @@
 // Ultron Paketi · sunucu çağrıları (server/src/ultron).
-import { headers, token } from '../lib/api';
+import { authHeaders, authQuery, headers } from '../lib/api';
 import type { Satir, ZamanDosyasi } from './zaman';
 import type { SahneAyari } from './sahne';
 
@@ -14,7 +14,11 @@ const gonder = async <T,>(yol: string, govde: object): Promise<T> => {
   return r.json();
 };
 /** Ses/medya adresine erişim belirteci (audio fetch'i başlık taşıyamazsa) */
-export const belirtecli = (yol: string) => (token ? `${yol}${yol.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}` : yol);
+export const belirtecli = (yol: string) => {
+  const q = authQuery();
+  if (!q) return yol;
+  return `${yol}${yol.includes('?') ? '' : '?'}${yol.includes('?') ? q : q.slice(1)}`;
+};
 
 export interface UltronDurum {
   savas: boolean; goz: boolean; final: 'A' | 'B'; parola: string; canli: boolean; oran: string;
@@ -78,7 +82,7 @@ export interface UltronKural { id: string; tip: 'deprem' | 'ucak' | 'gemi'; basl
 export const gozKurallar = () => al<{ kurallar: UltronKural[] }>('/api/ultron/goz/kurallar');
 export const gozKuralEkle = (body: { tip: 'deprem' | 'ucak' | 'gemi'; sehir?: string; yaricapKm?: number; minMag?: number; kod?: string }) => gonder<{ ok: boolean; kural: UltronKural; kurallar: UltronKural[] }>('/api/ultron/goz/kurallar', body);
 export const gozKuralSil = async (id: string) => {
-  const r = await fetch(`/api/ultron/goz/kurallar/${encodeURIComponent(id)}`, { method: 'DELETE', headers: token ? { 'x-jarvis-token': token } : {} });
+  const r = await fetch(`/api/ultron/goz/kurallar/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() });
   return r.json() as Promise<{ ok: boolean; kurallar: UltronKural[] }>;
 };
 export const gozYer = (ad: string) => al<{ yer: { ad: string; lat: number; lon: number } | null }>(`/api/ultron/goz/yer?ad=${encodeURIComponent(ad)}`);
@@ -89,17 +93,17 @@ export const gozSor = (metin: string, o: { konum?: { lat: number; lon: number } 
 /** Ajan sahada: depremi araştırır (artçılar, bölgenin geçmişi, basın); rapor kalıp cümlelerle, sayılar koddan */
 export interface AjanRaporu { rapor: string; ozet: string; kaynaklar: { ad: string; url: string }[] }
 export const gozArastir = (deprem: { yer: string; lat: number; lon: number; mag: number; t: number; derinlik: number }) => gonder<AjanRaporu>('/api/ultron/goz/arastir', { deprem });
-export const konusYolu = (metin: string) => `/api/ultron/konus?metin=${encodeURIComponent(metin)}`;
+export const konusYolu = (metin: string) => belirtecli(`/api/ultron/konus?metin=${encodeURIComponent(metin)}`);
 
 // ---------------------------------------------------------------- Kayıt
 
 export const kayitBasla = (mod: 'war' | 'eye' | 'full', oran: string, snapshot?: string | null) => gonder<{ ad: string; snapshot: string | null }>('/api/ultron/kayit/basla', { mod, oran, ...(snapshot ? { snapshot } : {}) });
 export async function kayitKare(ad: string, no: number, png: Blob) {
-  const r = await fetch(`/api/ultron/kayit/kare/${ad}/${no}`, { method: 'POST', headers: { 'Content-Type': 'image/png', ...(token ? { 'x-jarvis-token': token } : {}) }, body: png });
+  const r = await fetch(`/api/ultron/kayit/kare/${ad}/${no}`, { method: 'POST', headers: { 'Content-Type': 'image/png', ...authHeaders() }, body: png });
   if (!r.ok) throw new Error(`kare ${no}: HTTP ${r.status}`);
 }
 export async function kayitSes(ad: string, dosya: string, w: Blob) {
-  const r = await fetch(`/api/ultron/kayit/ses/${ad}/${dosya}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', ...(token ? { 'x-jarvis-token': token } : {}) }, body: w });
+  const r = await fetch(`/api/ultron/kayit/ses/${ad}/${dosya}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', ...authHeaders() }, body: w });
   if (!r.ok) throw new Error(`${dosya}: HTTP ${r.status}`);
 }
 export const kayitBitir = (ad: string, bilgi: object) => gonder<{ ok: boolean; klasor: string; mp4: string | null }>(`/api/ultron/kayit/bitir/${ad}`, bilgi);

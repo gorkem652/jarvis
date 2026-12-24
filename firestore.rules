@@ -1,0 +1,96 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection /users/{userId}: uid (string, immutable, == userId), displayName (string, <= 100),
+//   email (optional string, valid email <= 320), photoURL (optional string, valid URL <= 2048), updatedAt (string, <= 64)
+// - Subcollection /users/{userId}/jarvis_state/{docId}: ownerId (string, immutable, == userId),
+//   key (string, ^[a-z0-9_-]+$, <= 64), payload (string, <= 262144), updatedAt (string, <= 64)
+//
+// Access Matrix:
+// - /users/{userId}: get/list/create/update/delete -> owner only (request.auth.uid == userId), strict schema & immutable uid
+// - /users/{userId}/jarvis_state/{docId}: get/list/create/update/delete -> owner only (request.auth.uid == userId), strict schema & immutable ownerId/key
+// - All other paths: deny
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 2048
+        && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64
+        && (!('email' in data) || isValidEmail(data.email))
+        && (!('photoURL' in data) || data.photoURL == '' || isValidUrl(data.photoURL));
+    }
+
+    function isValidJarvisState(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'key', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'key', 'payload', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.key is string
+        && data.key == docId
+        && data.key.size() >= 1
+        && data.key.size() <= 64
+        && data.key.matches("^[a-z0-9_-]+$")
+        && data.payload is string
+        && data.payload.size() <= 262144
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 64;
+    }
+
+    match /users/{userId} {
+      allow get, list, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidUser(request.resource.data, userId)
+        && areImmutableFieldsUnchanged(['uid']);
+
+      match /jarvis_state/{docId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidJarvisState(request.resource.data, userId, docId);
+        allow update: if isOwner(userId)
+          && isValidJarvisState(request.resource.data, userId, docId)
+          && areImmutableFieldsUnchanged(['ownerId', 'key']);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
