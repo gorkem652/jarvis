@@ -1,7 +1,8 @@
 // Ses tanıma (STT) RouteLLM'den: tarayıcının Web Speech API'si iPhone'da güvenilir değil, yalnızca yedek.
 // Ölçüm (5 Ekim 2026): /audio/transcriptions RouteLLM'de yok (404). Ses girdili sohbet modelleri arasında
 // gemini-2.5-flash 2,7 sn'de birebir doğru yazdı; gemini-2.5-pro 9 sn; gpt-audio-1.5 metni bozdu.
-import { BASE_URL, MOCK, PROVIDER, STT_MODEL, beyinDinle, routellm, yetki, type ChatResponse } from './routellm.js';
+import { API_KEY, BASE_URL, MOCK, PROVIDER, STT_MODEL, beyinDinle, routellm, yetki, type ChatResponse } from './routellm.js';
+import { yedekSohbetModelleri } from './providers.js';
 
 export { STT_MODEL };
 /** Sunucuda ses tanıma var mı (yoksa istemci tarayıcının ses tanımasını kullanır) */
@@ -21,6 +22,17 @@ export function audioFormat(mime: string): string | null {
   return null;
 }
 
+/** Gemini native generateContent için temiz MIME türü (codec eki olmadan) */
+function geminiAudioMime(mime: string, format: string): string {
+  const temiz = mime.split(';')[0].trim().toLowerCase();
+  if (temiz.startsWith('audio/')) return temiz;
+  if (format === 'webm') return 'audio/webm';
+  if (format === 'm4a') return 'audio/mp4';
+  if (format === 'ogg') return 'audio/ogg';
+  if (format === 'wav') return 'audio/wav';
+  return 'audio/mpeg';
+}
+
 /**
  * "Jarvis"in yanlış duyulmuş biçimleri (cümlenin başında, hitap olarak). Yalnızca gerçek bir Türkçe kelime olmayanlar:
  * "Ceviz" ya da "Charlie" gerçek kelime olabilir, onları sistem talimatı bağlamdan anlar.
@@ -29,15 +41,52 @@ const YANLIS_HITAP = /^(\s*(?:hey\s+)?)(?:cervis|cerviz|çarvis|çarviz|şarvis|
 export const hitapDuzelt = (text: string) => text.replace(YANLIS_HITAP, '$1Jarvis');
 
 /** Ses tanımaya verilen bağlam: konuşmanın son mesajları (kısa) */
-export function sttIstemi(baglam: string[]): string {
-  const son = baglam.map(x => x.replace(/\s+/g, ' ').trim().slice(0, 220)).filter(Boolean).slice(-4);
-  return 'Bu Türkçe konuşmayı kelimesi kelimesine yazıya dök. Sadece duyduğun metni yaz; tırnak, açıklama ya da başlık ekleme. Konuşma yoksa hiçbir şey yazma.\n' +
-    'Konuşan kişi "Jarvis" adlı yapay zekâ asistanıyla konuşuyor; cümle çoğu zaman "Jarvis" diye başlar (Ceviz, Charlie, Cervis değil). ' +
-    'Bazen "Ultron" adlı ikinci asistana seslenir ("Ultron uyan", "Ultron, gözlerini aç"); duyduğun "Ultron"u "Jarvis" ya da "Ultra" diye yazma.' +
-    (son.length
-      ? '\nKonuşmanın son mesajları aşağıda. Bunu YALNIZCA belirsiz duyduğun kelimeyi doğru seçmek için kullan (ör. önceki konu bir kitapsa "ağır gelmesi", "yağmur gelmesi" değil). ' +
-        'Duymadığın bir şeyi ekleme, bu mesajları tekrar yazma.\n' + son.map(x => `- ${x}`).join('\n')
-      : '');
+export function sttIstemi(_baglam: string[]): string {
+  return 'Bu Türkçe ses kaydını kelimesi kelimesine yazıya dök. Sadece duyduğun konuşmayı yaz; tırnak, açıklama, madde işareti ya da başlık ekleme. Kayıtta konuşma yoksa veya sessizse tamamen BOŞ bırak.\n' +
+    'Konuşan kişi "Jarvis" adlı yapay zekâ asistanıyla konuşuyor ("Ceviz", "Charlie", "Cervis" değil "Jarvis"); bazen de "Ultron" der.';
+}
+
+function sttTemizle(raw: string, baglam: string[]): string {
+  // Model bazen {"text": "..."} biçiminde dönüyor
+  let text = (/^\{\s*"(?:text|transcript(?:ion)?)"\s*:\s*"([\s\S]*)"\s*\}$/.exec(raw)?.[1] ?? raw).replace(/^["“]|["”]$/g, '').trim();
+  // Sessiz kayıtta model bazen kendi talimatını ya da önceki mesaj listesini geri döndürüyor
+  const f = text.toLocaleLowerCase('tr');
+  if (/kelimesi kelimesine|yazıya dök|duyduğun (metni|konuşmayı)|konuşma yok|ses yok|son mesajları|tamamen boş|^\W*$/.test(f)) text = '';
+  if (text && baglam.some(b => { const t = b.trim().toLocaleLowerCase('tr'); return t.length > 5 && f.includes(t); })) text = '';
+  return hitapDuzelt(text);
+}
+
+/** Gemini yerel ucu audio/webm, ogg, mp4, wav biçimlerinin tamamını doğrudan destekler (OpenAI uyumlu uç webm'i reddeder) */
+async function geminiNativeStt(audio: Buffer, mimeType: string, baglam: string[]): Promise<{ raw: string; model: string }> {
+  const adaylar = [STT_MODEL, ...yedekSohbetModelleri(PROVIDER, STT_MODEL)].slice(0, 4);
+  let sonHata = 'Gemini STT hatası';
+  for (const model of adaylar) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { inlineData: { mimeType, data: audio.toString('base64') } },
+              { text: sttIstemi(baglam) },
+            ],
+          },
+        ],
+      }),
+    }).catch(() => null);
+    if (r?.ok) {
+      const j: any = await r.json().catch(() => ({}));
+      const raw = (j?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? '').join('').trim();
+      return { raw, model };
+    }
+    const status = r?.status ?? 0;
+    const body = r ? await r.text().catch(() => '') : 'bağlantı yok';
+    sonHata = `Gemini STT HTTP ${status}: ${body.slice(0, 160)}`;
+    if (status === 401 || status === 403) break;
+  }
+  throw new Error(sonHata);
 }
 
 export async function transcribe(audio: Buffer, mime: string, baglam: string[] = []): Promise<{ text: string; model: string; ms: number }> {
@@ -45,6 +94,11 @@ export async function transcribe(audio: Buffer, mime: string, baglam: string[] =
   const t0 = Date.now();
   const format = audioFormat(mime);
   if (!format) throw new Error(`desteklenmeyen ses biçimi: ${mime}`);
+
+  if (PROVIDER.id === 'gemini') {
+    const { raw, model } = await geminiNativeStt(audio, geminiAudioMime(mime, format), baglam);
+    return { text: sttTemizle(raw, baglam), model, ms: Date.now() - t0 };
+  }
 
   if (transcriptionsEndpoint !== false) {
     const form = new FormData();
@@ -75,13 +129,5 @@ export async function transcribe(audio: Buffer, mime: string, baglam: string[] =
     ],
   });
   const raw = String(resp.choices?.[0]?.message?.content ?? '').trim();
-  // Model bazen {"text": "..."} biçiminde dönüyor
-  let text = (/^\{\s*"(?:text|transcript(?:ion)?)"\s*:\s*"([\s\S]*)"\s*\}$/.exec(raw)?.[1] ?? raw).replace(/^["“]|["”]$/g, '').trim();
-  // Sessiz kayıtta model bazen kendi talimatını geri döndürüyor ("Türkçeyi kelimesi kelimesine yazıya dök"):
-  // bu, kullanıcının sözü değil. Boş say (istemci "Sizi duyamadım" der).
-  const f = text.toLocaleLowerCase('tr');
-  if (/kelimesi kelimesine|yazıya dök|duyduğun metni|konuşma yok|ses yok|son mesajları|^\W*$/.test(f)) text = '';
-  // Sessiz kayıtta bağlamdaki bir mesajı geri döndürdüyse o da kullanıcının sözü değil
-  if (text && baglam.some(b => b.trim().toLocaleLowerCase('tr') === f)) text = '';
-  return { text: hitapDuzelt(text), model: resp.model ?? STT_MODEL, ms: Date.now() - t0 };
+  return { text: sttTemizle(raw, baglam), model: resp.model ?? STT_MODEL, ms: Date.now() - t0 };
 }

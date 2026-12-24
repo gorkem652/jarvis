@@ -139,6 +139,6 @@ export async function ytHalaCanli(f: F, vid: string): Promise<boolean> {
   if (!ytAnahtari()) return false;
   return (await canliAyrinti(f, [vid]).catch(() => new Map())).has(vid);
 }
-export const ytGom = (vid: string) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`;
+export const ytGom = (vid: string) => `https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`;
 export const ytKucuk = (vid: string) => `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault_live.jpg`;
 export const ytSayfa = (vid: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`;
