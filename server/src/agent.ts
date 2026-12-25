@@ -417,6 +417,21 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
         round--;
         continue;
       }
+      if (!noTools && e instanceof RouteLLMError && e.status === 400 && round > 0 && toolText.trim()) {
+        // Model paralel araç geçmişinde 400 (ör. INVALID_ARGUMENT / thought_signature) dönerse elde edilen verilerle araçsız tamamla
+        for (let i = messages.length - 1; i >= 0; i--) {
+          if (messages[i].role === 'tool' || (messages[i].role === 'assistant' && messages[i].tool_calls?.length)) {
+            messages.splice(i, 1);
+          }
+        }
+        messages.push({
+          role: 'user',
+          content: `[Güncel araç verileri]\n${toolText.trim().slice(0, 14_000)}\n\nYukarıdaki gerçek verilere dayanarak kullanıcının isteğini şemaya uygun JSON olarak yanıtla.`,
+        });
+        noTools = true;
+        round--;
+        continue;
+      }
       if (!noTools && e instanceof RouteLLMError && e.status === 400 && /does not support tools|tool.*not supported|thought_signature|function_call/i.test(e.body)) {
         noTools = true; // araç çağrısı desteklemeyen veya sıkı imza isteyen modellerde araçsız devam et
         round--;

@@ -151,7 +151,7 @@ export interface MarketItem {
   change_pct: number | null;
   history: { date: string; value: number }[];
 }
-export interface Markets { items: MarketItem[]; date: string; source: 'TCMB' | 'demo' }
+export interface Markets { items: MarketItem[]; date: string; source: 'TCMB' | 'ECB' | 'demo' }
 
 export interface NewsStats {
   total: number;

@@ -162,7 +162,12 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   let model: string | null = null;
   let firstTokenMs: number | null = null;
   let extraContent: unknown;
-  const calls: { id: string; name: string; args: string; extra_content?: unknown }[] = [];
+  const calls: { id: string; index?: number; name: string; args: string; extra_content?: unknown }[] = [];
+  const jsonTamMi = (s: string) => {
+    const t = s.trim();
+    if (!t.startsWith('{') || !t.endsWith('}')) return false;
+    try { JSON.parse(t); return true; } catch { return false; }
+  };
   for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
     buf += dec.decode(chunk, { stream: true });
     let nl: number;
@@ -179,12 +184,41 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
       if (d.extra_content !== undefined) extraContent = d.extra_content;
       if ((d.content || d.tool_calls) && firstTokenMs === null) firstTokenMs = Math.round(performance.now() - t0);
       for (const tc of d.tool_calls ?? []) {
-        const i = tc.index ?? 0;
-        calls[i] ??= { id: '', name: '', args: '' };
-        if (tc.id) calls[i].id = tc.id;
-        if (tc.function?.name) calls[i].name += tc.function.name;
-        if (tc.function?.arguments) calls[i].args += tc.function.arguments;
-        if (tc.extra_content !== undefined) calls[i].extra_content = tc.extra_content;
+        const hasIndex = typeof tc.index === 'number';
+        let target: (typeof calls)[number] | undefined;
+
+        if (tc.id) {
+          target = calls.find(c => c.id === tc.id);
+          if (!target) {
+            // Gemini paralel araç çağrılarında index'i göndermeyebilir veya hepsinde 0 döndürebilir:
+            // Farklı bir id gelirse mevcut dolu yuvanın üstüne yazma, yeni çağrı aç.
+            if (hasIndex && calls[tc.index] && !calls[tc.index].id && !calls[tc.index].name) {
+              target = calls[tc.index];
+            } else {
+              target = { id: tc.id, ...(hasIndex ? { index: tc.index } : {}), name: '', args: '' };
+              calls.push(target);
+            }
+          }
+        } else {
+          // Devam parçası (id yok): index eşleşen son yuvayı bul; ancak yeni bir fonksiyon adı + önceki args zaten tam JSON ise yeni çağrı başlat
+          const aday = hasIndex
+            ? [...calls].reverse().find(c => c.index === tc.index) ?? calls[tc.index]
+            : calls[calls.length - 1];
+          if (aday && tc.function?.name && aday.name && (!aday.args || jsonTamMi(aday.args))) {
+            target = { id: '', ...(hasIndex ? { index: tc.index } : {}), name: '', args: '' };
+            calls.push(target);
+          } else if (aday) {
+            target = aday;
+          } else {
+            target = { id: '', ...(hasIndex ? { index: tc.index } : {}), name: '', args: '' };
+            calls.push(target);
+          }
+        }
+
+        if (tc.id) target.id = tc.id;
+        if (tc.function?.name) target.name += tc.function.name;
+        if (tc.function?.arguments) target.args += tc.function.arguments;
+        if (tc.extra_content !== undefined) target.extra_content = tc.extra_content;
       }
       if (typeof d.content === 'string' && d.content) {
         content += d.content;
@@ -194,10 +228,10 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   }
   return {
     content,
-    tool_calls: calls.filter(Boolean).map((c, i) => ({
+    tool_calls: calls.filter(c => c && c.name).map((c, i) => ({
       id: c.id || `call_${i}`,
       type: 'function' as const,
-      function: { name: c.name, arguments: c.args },
+      function: { name: c.name, arguments: c.args.trim() || '{}' },
       ...(c.extra_content !== undefined ? { extra_content: c.extra_content } : {}),
     })),
     ...(extraContent !== undefined ? { extra_content: extraContent } : {}),
