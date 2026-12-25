@@ -1,7 +1,9 @@
 package com.gorkemyorulmaz.jarvis;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -10,44 +12,94 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.IBinder;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Jarvis · Mark II Tam Ekran Yerel Android Uygulaması (v3.0).
+ * Chrome veya adres çubuğu olmadan doğrudan tam ekran Jarvis HUD olarak açılır;
+ * kamera, mikrofon, ses tanıma, dosya indirme ve Yüzen Jarvis Küresi yerleşik gelir.
+ */
 public class MainActivity extends Activity {
     public static final String JARVIS_URL = "https://jarvis-gorkem.cloud.run";
+    public static final String JARVIS_HOST = "jarvis-gorkem.cloud.run";
     public static final String EXTRA_AC_URL = "jarvis_ac_url";
     public static final String PREFS = "jarvis_prefs";
     public static final String KEY_COMPANION = "companion_key";
     private static final int REQ_PERM = 7702;
+    private static final int REQ_FILE = 7703;
 
-    private Button baglaBtn;
-    private Button kureBtn;
-    private TextView durumTxt;
+    private FrameLayout kokKapsayici;
+    private WebView webView;
+    private View tamEkranVideo;
+    private WebChromeClient.CustomViewCallback tamEkranCb;
+    private ValueCallback<Uri[]> dosyaSecimCb;
+    private PermissionRequest bekleyenWebIzin;
+    private SpeechRecognizer speechRecognizer;
+    private volatile String aktifUrl = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (intentIsle(getIntent())) return;
-        arayuzKur();
+        getWindow().setStatusBarColor(Color.parseColor("#030A14"));
+        getWindow().setNavigationBarColor(Color.parseColor("#030A14"));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        intentIsle(getIntent());
+        ekraniGoster();
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        intentIsle(intent);
+        if (intentIsle(intent)) {
+            ekraniGoster();
+        }
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        if (kureBtn != null) durumGuncelle();
+    protected void onDestroy() {
+        sesDinlemeyiDurdur();
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
     }
 
     private boolean intentIsle(Intent intent) {
@@ -56,47 +108,37 @@ public class MainActivity extends Activity {
         if (data != null && "jarvis".equals(data.getScheme()) && "eslestir".equals(data.getHost())) {
             String key = data.getQueryParameter("key");
             if (key != null && key.length() >= 16) {
-                SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-                sp.edit().putString(KEY_COMPANION, key.trim()).apply();
-                Toast.makeText(this, "✓ Jarvis Yüzen Küre bağlandı! Artık doğrudan cevap verecek.", Toast.LENGTH_LONG).show();
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_COMPANION, key.trim()).apply();
+                Toast.makeText(this, "✓ Jarvis bağlandı! Artık tam uygulama olarak açılıyor.", Toast.LENGTH_SHORT).show();
+                return true;
             }
-            if (kureBtn == null) arayuzKur();
-            else durumGuncelle();
-            return true;
         }
         String ozel = intent.getStringExtra(EXTRA_AC_URL);
-        if (ozel != null && !ozel.isEmpty()) {
-            acJarvis(ozel);
-            finish();
-            return true;
+        if (ozel != null && ozel.contains("eslestir=1")) {
+            tekSeferlikGoogleBagla();
+            return false;
         }
         return false;
+    }
+
+    private String eslesmeAnahtari() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_COMPANION, "").trim();
     }
 
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
-    private Button dugme(String metin, boolean vurgu, Runnable onTikla) {
-        Button b = new Button(this);
-        b.setText(metin);
-        b.setTextSize(15f);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setPadding(dp(18), dp(13), dp(18), dp(13));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(vurgu ? Color.argb(175, 14, 165, 233) : Color.argb(55, 56, 232, 255));
-        bg.setCornerRadius(dp(10));
-        bg.setStroke(dp(1), Color.rgb(56, 232, 255));
-        b.setBackground(bg);
-        b.setOnClickListener(v -> onTikla.run());
-        return b;
+    private void ekraniGoster() {
+        if (eslesmeAnahtari().isEmpty()) {
+            kurulumEkraniniKur();
+        } else {
+            uygulamaEkraniniKur();
+        }
     }
 
-    private void arayuzKur() {
-        getWindow().setStatusBarColor(Color.parseColor("#030A14"));
-        getWindow().setNavigationBarColor(Color.parseColor("#030A14"));
-
+    /** Yalnızca ilk kurulumda (hesap henüz bağlı değilse) tek seferlik görünür. */
+    private void kurulumEkraniniKur() {
         LinearLayout kok = new LinearLayout(this);
         kok.setOrientation(LinearLayout.VERTICAL);
         kok.setGravity(Gravity.CENTER);
@@ -106,89 +148,286 @@ public class MainActivity extends Activity {
         LinearLayout kart = new LinearLayout(this);
         kart.setOrientation(LinearLayout.VERTICAL);
         kart.setGravity(Gravity.CENTER_HORIZONTAL);
-        kart.setPadding(dp(26), dp(26), dp(26), dp(26));
+        kart.setPadding(dp(28), dp(28), dp(28), dp(28));
         GradientDrawable kartBg = new GradientDrawable();
         kartBg.setColor(Color.parseColor("#071525"));
         kartBg.setCornerRadius(dp(18));
-        kartBg.setStroke(dp(1), Color.argb(170, 56, 232, 255));
+        kartBg.setStroke(dp(1), Color.argb(175, 56, 232, 255));
         kart.setBackground(kartBg);
 
         KureGorunumu kure = new KureGorunumu(this);
-        LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(dp(96), dp(96));
-        kLp.bottomMargin = dp(14);
+        LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(dp(104), dp(104));
+        kLp.bottomMargin = dp(16);
         kart.addView(kure, kLp);
 
         TextView t1 = new TextView(this);
         t1.setText("JARVİS · MARK II");
         t1.setTextColor(Color.rgb(56, 232, 255));
-        t1.setTextSize(22f);
+        t1.setTextSize(23f);
         t1.setLetterSpacing(0.18f);
         t1.setGravity(Gravity.CENTER);
         kart.addView(t1);
 
         TextView t2 = new TextView(this);
-        t2.setText("Görkem Yorulmaz · Doğrudan Yüzen Asistan (v2.2)");
-        t2.setTextColor(Color.argb(195, 210, 245, 255));
+        t2.setText("Görkem Yorulmaz · Tam Ekran Android Uygulaması (v3.0)");
+        t2.setTextColor(Color.argb(200, 210, 245, 255));
         t2.setTextSize(13f);
         t2.setGravity(Gravity.CENTER);
-        t2.setPadding(0, dp(4), 0, dp(14));
+        t2.setPadding(0, dp(6), 0, dp(14));
         kart.addView(t2);
 
-        durumTxt = new TextView(this);
-        durumTxt.setTextColor(Color.argb(195, 140, 225, 255));
-        durumTxt.setTextSize(12.5f);
-        durumTxt.setGravity(Gravity.CENTER);
-        durumTxt.setPadding(0, 0, 0, dp(16));
-        kart.addView(durumTxt);
+        TextView t3 = new TextView(this);
+        t3.setText("İlk kurulum için Google hesabını yalnızca 1 kez onayla. Sonrasında tarayıcı bir daha hiç açılmayacak; Jarvis doğrudan tam ekran uygulama olarak çalışacak.");
+        t3.setTextColor(Color.argb(190, 155, 225, 255));
+        t3.setTextSize(13f);
+        t3.setGravity(Gravity.CENTER);
+        t3.setPadding(0, 0, 0, dp(20));
+        kart.addView(t3);
 
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        btnLp.bottomMargin = dp(12);
+        Button baglaBtn = new Button(this);
+        baglaBtn.setText("🔗 Google Hesabınla Giriş Yap (Tek Seferlik)");
+        baglaBtn.setTextSize(15f);
+        baglaBtn.setAllCaps(false);
+        baglaBtn.setTextColor(Color.WHITE);
+        baglaBtn.setPadding(dp(20), dp(14), dp(20), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(195, 14, 165, 233));
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), Color.rgb(56, 232, 255));
+        baglaBtn.setBackground(bg);
+        baglaBtn.setOnClickListener(v -> tekSeferlikGoogleBagla());
+        kart.addView(baglaBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        baglaBtn = dugme("🔗 Google Hesabını Bağla (1 Kez)", true, () -> acJarvis(JARVIS_URL + "/?eslestir=1"));
-        kart.addView(baglaBtn, btnLp);
-
-        kureBtn = dugme("🔵 Yüzen Jarvis Küresini Başlat", true, this::kureyiDegistir);
-        kart.addView(kureBtn, btnLp);
-
-        kart.addView(dugme("⚡ Tam Ekran Jarvis HUD Aç", false, () -> acJarvis(JARVIS_URL)),
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        int kartW = Math.min(dp(430), (int) (getResources().getDisplayMetrics().widthPixels * 0.92f));
+        int kartW = Math.min(dp(440), (int) (getResources().getDisplayMetrics().widthPixels * 0.92f));
         kok.addView(kart, new LinearLayout.LayoutParams(kartW, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(kok);
-        durumGuncelle();
     }
 
-    private boolean bagliMi() {
-        return !getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_COMPANION, "").isEmpty();
-    }
-
-    private void durumGuncelle() {
-        boolean bagli = bagliMi();
-        boolean izinli = Settings.canDrawOverlays(this);
-
-        baglaBtn.setText(bagli ? "✓ Bulut Hesabı Bağlı (Yeniden Eşleştir)" : "🔗 1. Adım: Google Hesabını Bağla (1 Kez)");
-        if (JarvisKureServisi.calisiyor) {
-            kureBtn.setText("⏹ Yüzen Jarvis Küresini Kapat");
-        } else if (izinli) {
-            kureBtn.setText("🔵 Yüzen Jarvis Küresini Başlat");
-        } else {
-            kureBtn.setText("🔓 2. Adım: Uygulama Üstünde Göster İzni Ver");
+    /** Asıl tam ekran yerel Jarvis uygulaması (tarayıcı yok, adres çubuğu yok). */
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    private void uygulamaEkraniniKur() {
+        if (webView != null) {
+            webView.reload();
+            return;
         }
+        temelIzinleriIste();
 
-        if (!bagli) {
-            durumTxt.setText("Önce 1 kez hesabını bağla; ardından küre tarayıcı açmadan doğrudan konuşarak cevap verir.");
-        } else if (JarvisKureServisi.calisiyor) {
-            durumTxt.setText("✓ Hazır! Küre tüm uygulamaların üstünde doğrudan sesli ve yazılı cevap veriyor.");
-        } else {
-            durumTxt.setText("✓ Hesap bağlı · Küreyi başlatıp istediğin uygulamaya geçebilirsin.");
+        kokKapsayici = new FrameLayout(this);
+        kokKapsayici.setBackgroundColor(Color.parseColor("#030A14"));
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#030A14"));
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setSupportMultipleWindows(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(webView, true);
+
+        webView.addJavascriptInterface(new JarvisKopru(), "JarvisAndroid");
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                aktifUrl = url != null ? url : "";
+                super.onPageStarted(view, url, favicon);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                aktifUrl = url != null ? url : "";
+                CookieManager.getInstance().flush();
+                super.onPageFinished(view, url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) return false;
+                String scheme = uri.getScheme();
+                if ("jarvis".equals(scheme)) {
+                    if ("eslestir".equals(uri.getHost())) {
+                        String key = uri.getQueryParameter("key");
+                        if (key != null && key.length() >= 16) {
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_COMPANION, key.trim()).apply();
+                        }
+                    }
+                    return true;
+                }
+                String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+                if (host.contains("accounts.google.com")) {
+                    tekSeferlikGoogleBagla();
+                    return true;
+                }
+                if (host.equals(JARVIS_HOST) || host.endsWith(".cloud.run") || host.endsWith(".run.app")
+                        || host.contains("youtube.com") || host.contains("youtu.be") || host.contains("tvgarden.world")) {
+                    return false; // Uygulama içinde aç
+                }
+                // Dış bağlantılar gerekirse sistemle açılsın
+                if ("http".equals(scheme) || "https".equals(scheme)) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) {}
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    Toast.makeText(MainActivity.this, "Bağlantı kesildi, yeniden deneniyor…", Toast.LENGTH_SHORT).show();
+                    view.postDelayed(() -> {
+                        if (webView != null) webView.reload();
+                    }, 2500);
+                }
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                Uri origin = request.getOrigin();
+                if (origin == null || !JARVIS_HOST.equalsIgnoreCase(origin.getHost())) {
+                    request.deny();
+                    return;
+                }
+                runOnUiThread(() -> {
+                    List<String> eksik = new ArrayList<>();
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                            eksik.add(Manifest.permission.CAMERA);
+                        }
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            eksik.add(Manifest.permission.RECORD_AUDIO);
+                        }
+                    }
+                    if (eksik.isEmpty()) {
+                        request.grant(request.getResources());
+                    } else {
+                        bekleyenWebIzin = request;
+                        requestPermissions(eksik.toArray(new String[0]), REQ_PERM);
+                    }
+                });
+            }
+
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (tamEkranVideo != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                tamEkranVideo = view;
+                tamEkranCb = callback;
+                kokKapsayici.addView(view, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+
+            @Override
+            public void onHideCustomView() {
+                if (tamEkranVideo != null) {
+                    kokKapsayici.removeView(tamEkranVideo);
+                    tamEkranVideo = null;
+                }
+                if (tamEkranCb != null) {
+                    tamEkranCb.onCustomViewHidden();
+                    tamEkranCb = null;
+                }
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams params) {
+                if (dosyaSecimCb != null) dosyaSecimCb.onReceiveValue(null);
+                dosyaSecimCb = filePathCallback;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILE);
+                    return true;
+                } catch (Exception e) {
+                    dosyaSecimCb = null;
+                    return false;
+                }
+            }
+        });
+
+        kokKapsayici.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(kokKapsayici);
+        webView.loadUrl(JARVIS_URL);
+    }
+
+    private void temelIzinleriIste() {
+        List<String> eksik = new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            eksik.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            eksik.add(Manifest.permission.CAMERA);
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            eksik.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (!eksik.isEmpty()) {
+            requestPermissions(eksik.toArray(new String[0]), REQ_PERM);
         }
     }
 
-    private void kureyiDegistir() {
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_PERM && bekleyenWebIzin != null) {
+            try {
+                bekleyenWebIzin.grant(bekleyenWebIzin.getResources());
+            } catch (Exception ignored) {}
+            bekleyenWebIzin = null;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE && dosyaSecimCb != null) {
+            Uri[] sonuc = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            dosyaSecimCb.onReceiveValue(sonuc);
+            dosyaSecimCb = null;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (tamEkranVideo != null) {
+            if (tamEkranCb != null) tamEkranCb.onCustomViewHidden();
+            if (kokKapsayici != null) kokKapsayici.removeView(tamEkranVideo);
+            tamEkranVideo = null;
+            tamEkranCb = null;
+            return;
+        }
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        moveTaskToBack(true);
+    }
+
+    /** Yüzen Jarvis Küresi servisini açar/kapatır. */
+    private void kureyiDegistirIc() {
         if (JarvisKureServisi.calisiyor) {
             stopService(new Intent(this, JarvisKureServisi.class));
-            kureBtn.postDelayed(this::durumGuncelle, 200);
+            Toast.makeText(this, "Yüzen Jarvis Küresi kapatıldı.", Toast.LENGTH_SHORT).show();
             return;
         }
         if (!Settings.canDrawOverlays(this)) {
@@ -196,29 +435,154 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             return;
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
-                (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
-            String[] izinler = Build.VERSION.SDK_INT >= 33
-                    ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
-                    : new String[]{Manifest.permission.RECORD_AUDIO};
-            requestPermissions(izinler, REQ_PERM);
-        }
-        Intent i = new Intent(this, JarvisKureServisi.class);
-        startForegroundService(i);
-        kureBtn.postDelayed(() -> {
-            durumGuncelle();
-            moveTaskToBack(true);
-        }, 250);
+        temelIzinleriIste();
+        startForegroundService(new Intent(this, JarvisKureServisi.class));
+        Toast.makeText(this, "✓ Yüzen Jarvis Küresi aktif! İstediğin uygulamaya geçebilirsin.", Toast.LENGTH_SHORT).show();
+        moveTaskToBack(true);
     }
 
-    private void acJarvis(String url) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+    /** Yerel Android SpeechRecognizer (uygulama içi Konuş butonu için). */
+    private void sesDinlemeyiBaslat() {
+        sesDinlemeyiDurdur();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERM);
+            jsCagir("onError", "Mikrofon izni gerekli");
+            jsCagir("onEnd", null);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            jsCagir("onError", "Ses tanıma servisi bulunamadı");
+            jsCagir("onEnd", null);
+            return;
+        }
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onError(int error) {
+                if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    jsCagir("onError", "ses-hata-" + error);
+                }
+                jsCagir("onEnd", null);
+                sesDinlemeyiDurdur();
+            }
+            @Override public void onResults(Bundle results) {
+                ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (list != null && !list.isEmpty()) {
+                    String duyulan = list.get(0).trim();
+                    if (!duyulan.isEmpty()) jsCagir("onFinal", duyulan);
+                }
+                jsCagir("onEnd", null);
+                sesDinlemeyiDurdur();
+            }
+            @Override public void onPartialResults(Bundle partial) {
+                ArrayList<String> list = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (list != null && !list.isEmpty()) {
+                    jsCagir("onInterim", list.get(0));
+                }
+            }
+            @Override public void onEvent(int eventType, Bundle params) {}
+        });
+
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        speechRecognizer.startListening(i);
+    }
+
+    private void sesDinlemeyiDurdur() {
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.stopListening();
+                speechRecognizer.destroy();
+            } catch (Exception ignored) {}
+            speechRecognizer = null;
+        }
+    }
+
+    private void jsCagir(String metod, String arg) {
+        if (webView == null) return;
+        final String js = arg == null
+                ? "window.__jarvisSes && window.__jarvisSes." + metod + " && window.__jarvisSes." + metod + "();"
+                : "window.__jarvisSes && window.__jarvisSes." + metod + " && window.__jarvisSes." + metod + "(" + JSONObject.quote(arg) + ");";
+        webView.post(() -> {
+            if (webView != null) webView.evaluateJavascript(js, null);
+        });
+    }
+
+    private void dosyaKaydetIc(String dosyaAdi, String base64Veri) {
+        try {
+            String temizAd = (dosyaAdi == null || dosyaAdi.trim().isEmpty()) ? "jarvis-sunum.pptx" : dosyaAdi.replaceAll("[^a-zA-Z0-9._çğıöşüÇĞİÖŞÜ-]", "_");
+            byte[] bytes = Base64.decode(base64Veri, Base64.DEFAULT);
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.Downloads.DISPLAY_NAME, temizAd);
+                cv.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Jarvis");
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri != null) {
+                    try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                        if (os != null) os.write(bytes);
+                    }
+                }
+            } else {
+                File dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Jarvis");
+                if (!dir.exists()) dir.mkdirs();
+                try (FileOutputStream fos = new FileOutputStream(new File(dir, temizAd))) {
+                    fos.write(bytes);
+                }
+            }
+            Toast.makeText(this, "✓ İndirilenler/Jarvis klasörüne kaydedildi: " + temizAd, Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Dosya kaydedilemedi: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void tekSeferlikGoogleBagla() {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(JARVIS_URL + "/?eslestir=1"));
         Bundle extras = new Bundle();
         extras.putBinder("android.support.customtabs.extra.SESSION", (IBinder) null);
         i.putExtras(extras);
         i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF040B14);
         i.putExtra("androidx.browser.customtabs.extra.COLOR_SCHEME", 2);
-        i.putExtra("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true);
         startActivity(i);
+    }
+
+    /** Jarvis WebView ile Android yerel özellikleri arasındaki güvenli köprü. */
+    private final class JarvisKopru {
+        @JavascriptInterface
+        public String anahtarAl() {
+            try {
+                Uri u = Uri.parse(aktifUrl);
+                if (u != null && "https".equalsIgnoreCase(u.getScheme()) && JARVIS_HOST.equalsIgnoreCase(u.getHost())) {
+                    return eslesmeAnahtari();
+                }
+            } catch (Exception ignored) {}
+            return "";
+        }
+
+        @JavascriptInterface
+        public void kureyiDegistir() {
+            runOnUiThread(MainActivity.this::kureyiDegistirIc);
+        }
+
+        @JavascriptInterface
+        public void sesDinleBaslat() {
+            runOnUiThread(MainActivity.this::sesDinlemeyiBaslat);
+        }
+
+        @JavascriptInterface
+        public void sesDinleDurdur() {
+            runOnUiThread(MainActivity.this::sesDinlemeyiDurdur);
+        }
+
+        @JavascriptInterface
+        public void dosyaKaydet(String dosyaAdi, String base64Veri) {
+            runOnUiThread(() -> dosyaKaydetIc(dosyaAdi, base64Veri));
+        }
     }
 }

@@ -35,9 +35,35 @@ function Root() {
     fetch('/api/bulut/durum', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : { bulut: false }))
       .catch(() => ({ bulut: false }))
-      .then((d: { bulut?: boolean }) => {
+      .then(async (d: { bulut?: boolean }) => {
         if (iptal) return
         if (d.bulut) {
+          // Android yerel uygulaması: eşleştirme anahtarı veya kalıcı HttpOnly oturum çerezi varsa doğrudan HUD'a geç
+          const android = (window as unknown as { JarvisAndroid?: { anahtarAl?: () => string } }).JarvisAndroid
+          const appKey = android?.anahtarAl?.()?.trim() || ''
+          if (appKey) {
+            try {
+              const r = await fetch('/api/bulut/uygulama-oturum', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Jarvis-Key': appKey },
+                body: JSON.stringify({ key: appKey }),
+              })
+              if (!iptal && r.ok) {
+                setBulutHata(null)
+                setDurum('ok')
+                return
+              }
+            } catch { /* normal akışa devam */ }
+          }
+          try {
+            const k = await fetch('/api/bulut/uygulama-kontrol', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
+            if (!iptal && k?.aktif) {
+              setBulutHata(null)
+              setDurum('ok')
+              return
+            }
+          } catch { /* normal akışa devam */ }
+
           unsub = onIdTokenChanged(auth, async user => {
             if (iptal) return
             if (!user) {

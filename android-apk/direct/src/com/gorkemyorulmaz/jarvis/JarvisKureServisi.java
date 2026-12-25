@@ -537,8 +537,7 @@ public class JarvisKureServisi extends Service {
 
     private void jarvisTamEkranAc() {
         Intent i = new Intent(this, MainActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        i.putExtra(MainActivity.EXTRA_AC_URL, MainActivity.JARVIS_URL);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(i);
     }
 }

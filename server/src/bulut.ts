@@ -233,15 +233,83 @@ export async function bulutOturumKur(req: Request, res: Response) {
   }
 }
 
+function appCookieDegeri(key: string): string {
+  return crypto.createHmac('sha256', key).update('jarvis-android-app-v3').digest('base64url');
+}
+
+export async function bulutUygulamaOturum(req: Request, res: Response) {
+  if (!BULUT_MODU) return res.json({ ok: true, bulut: false, uygulama: true });
+  const gelen = (req.header('x-jarvis-key') || String(req.body?.key || '')).trim();
+  if (!gelen) return res.status(401).json({ error: 'Uygulama anahtarı eksik.' });
+  try {
+    await sahipUidYukle();
+    const beklenen = companionKeyOku();
+    if (!beklenen || !anahtarEsitMi(gelen, beklenen)) {
+      return res.status(401).json({ error: 'Uygulama eşleştirme anahtarı geçersiz.' });
+    }
+    const guvenli = req.secure || req.header('x-forwarded-proto') === 'https';
+    const deger = appCookieDegeri(beklenen);
+    res.setHeader(
+      'Set-Cookie',
+      `jarvis_app=${encodeURIComponent(deger)}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=7776000${guvenli ? '; Secure' : ''}`,
+    );
+    return res.json({ ok: true, email: SAHIP_EPOSTA, uygulama: true });
+  } catch {
+    return res.status(500).json({ error: 'Uygulama oturumu doğrulanamadı.' });
+  }
+}
+
+export async function bulutUygulamaKontrol(req: Request, res: Response) {
+  if (!BULUT_MODU) return res.json({ ok: true, aktif: true });
+  const cerez = cerezOku(req, 'jarvis_app');
+  if (!cerez) return res.json({ ok: true, aktif: false });
+  try {
+    await sahipUidYukle();
+    const beklenen = companionKeyOku();
+    const aktif = Boolean(beklenen && anahtarEsitMi(cerez, appCookieDegeri(beklenen)));
+    return res.json({ ok: true, aktif });
+  } catch {
+    return res.json({ ok: true, aktif: false });
+  }
+}
+
 export function bulutOturumKapat(req: Request, res: Response) {
   const guvenli = req.secure || req.header('x-forwarded-proto') === 'https';
-  res.setHeader('Set-Cookie', `jarvis_id=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0${guvenli ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', [
+    `jarvis_id=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0${guvenli ? '; Secure' : ''}`,
+    `jarvis_app=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0${guvenli ? '; Secure' : ''}`,
+  ]);
   return res.json({ ok: true });
 }
 
 export async function bulutYetkiKontrol(req: Request, res: Response, next: NextFunction) {
   if (!BULUT_MODU) return next();
-  if (req.path === '/bulut/durum' || req.path === '/bulut/oturum' || req.path === '/bulut/cikis') return next();
+  if (
+    req.path === '/bulut/durum' ||
+    req.path === '/bulut/oturum' ||
+    req.path === '/bulut/cikis' ||
+    req.path === '/bulut/uygulama-oturum' ||
+    req.path === '/bulut/uygulama-kontrol'
+  ) {
+    return next();
+  }
+
+  // Android Uygulaması (kalıcı HttpOnly jarvis_app çerezi) — tüm /api uçları için geçerli
+  const appCerez = cerezOku(req, 'jarvis_app');
+  if (appCerez) {
+    try {
+      await sahipUidYukle();
+      const beklenen = companionKeyOku();
+      if (beklenen && anahtarEsitMi(appCerez, appCookieDegeri(beklenen))) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.on('finish', () => {
+            setTimeout(() => void firestoreKaydet(), 300);
+          });
+        }
+        return next();
+      }
+    } catch { /* standart Firebase kontrolüne düş */ }
+  }
 
   // Android Yüzen Jarvis Küresi doğrudan asistan & ses anahtarı (yalnızca /asistan/sor ve /tts için geçerli)
   const kureAnahtar = (req.header('x-jarvis-key') || String(req.query.kkey || '')).trim();

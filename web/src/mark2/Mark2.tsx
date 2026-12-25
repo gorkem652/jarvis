@@ -132,9 +132,18 @@ export default function Mark2(p: Mark2Props) {
             {!p.mock && p.model && <button className="m2-brain m2-brain-btn" onClick={p.onDemo} title="Beyin ayarlarını aç">BEYİN · {p.model}</button>}
           </div>
         </div>
-        {((p.finans && p.finans.length > 0) || p.onHeyJarvis) && (
+        {((p.finans && p.finans.length > 0) || p.onHeyJarvis || typeof (window as any).JarvisAndroid?.kureyiDegistir === 'function') && (
           <div className="m2-top-sub">
             {p.finans && p.finans.length > 0 && <FinansSeridi kalemler={p.finans} onTikla={() => p.onHatirlatici?.('finans')} />}
+            {typeof (window as any).JarvisAndroid?.kureyiDegistir === 'function' && (
+              <button
+                className="jx-hey-btn"
+                onClick={() => (window as any).JarvisAndroid.kureyiDegistir()}
+                title="Diğer uygulamaların üstünde Yüzen Jarvis Küresini aç/kapat"
+              >
+                🔵 YÜZEN KÜRE
+              </button>
+            )}
             {p.onHeyJarvis && (
               <button className={`jx-hey-btn${p.heyJarvis ? ' on' : ''}`} onClick={p.onHeyJarvis} title="Eller serbest 'Hey Jarvis' sürekli dinleme">
                 {p.heyJarvis ? '🎙 HEY JARVİS · AÇIK' : '🎙 HEY JARVİS'}

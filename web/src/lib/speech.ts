@@ -410,11 +410,29 @@ export const voice = new VoiceEngine();
 export interface Recognizer { start(): void; stop(): void }
 
 export function speechRecognitionSupported() {
-  return !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  const w = window as any;
+  return !!(w.JarvisAndroid?.sesDinleBaslat || w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 
 export function createRecognizer(h: { onInterim(t: string): void; onFinal(t: string): void; onEnd(): void; onError(msg: string): void }): Recognizer | null {
-  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  const w = window as any;
+  if (w.JarvisAndroid?.sesDinleBaslat) {
+    return {
+      start: () => {
+        w.__jarvisSes = {
+          onInterim: (t: string) => h.onInterim(t),
+          onFinal: (t: string) => h.onFinal(t),
+          onEnd: () => h.onEnd(),
+          onError: (m: string) => h.onError(m),
+        };
+        w.JarvisAndroid.sesDinleBaslat();
+      },
+      stop: () => {
+        try { w.JarvisAndroid.sesDinleDurdur(); } catch { /* yoksay */ }
+      },
+    };
+  }
+  const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
   if (!SR) return null;
   const rec = new SR();
   rec.lang = 'tr-TR';

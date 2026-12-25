@@ -240,6 +240,12 @@ export function SunumModu({
     }
 
     const dosya = `${aktif.baslik.toLowerCase().replace(/[^a-z0-9çğıöşü]+/gi, '-').slice(0, 40) || 'jarvis-sunum'}.pptx`;
+    const android = (window as unknown as { JarvisAndroid?: { dosyaKaydet?: (ad: string, b64: string) => void } }).JarvisAndroid;
+    if (android?.dosyaKaydet) {
+      const b64 = (await pptx.write({ outputType: 'base64' })) as string;
+      android.dosyaKaydet(dosya, b64);
+      return;
+    }
     await pptx.writeFile({ fileName: dosya });
   };
 

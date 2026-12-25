@@ -41,7 +41,7 @@ import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gund
 import { atolyeRouter, initAtolye } from './atolye/index.js';
 import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
-import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutYetkiKontrol } from './bulut.js';
+import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutUygulamaKontrol, bulutUygulamaOturum, bulutYetkiKontrol } from './bulut.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -185,6 +185,8 @@ app.use(express.json({ limit: '12mb' })); // kamera fotoğrafı (istemci ~1280 p
 app.get('/api/bulut/durum', (_req, res) => res.json(bulutDurumYaniti()));
 app.post('/api/bulut/oturum', bulutOturumKur);
 app.post('/api/bulut/cikis', bulutOturumKapat);
+app.post('/api/bulut/uygulama-oturum', bulutUygulamaOturum);
+app.get('/api/bulut/uygulama-kontrol', bulutUygulamaKontrol);
 app.use('/api', bulutYetkiKontrol);
 
 // İsteğe bağlı erişim koruması (tünel/deploy için önerilir)
