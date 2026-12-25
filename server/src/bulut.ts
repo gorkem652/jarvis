@@ -80,8 +80,25 @@ async function sahipUidYukle() {
   if (yuklendi && aktifUid) return;
   adminHazirla();
   if (!aktifUid && SAHIP_EPOSTA) {
-    const user = await getAuth().getUserByEmail(SAHIP_EPOSTA);
-    aktifUid = user.uid;
+    try {
+      const user = await getAuth().getUserByEmail(SAHIP_EPOSTA);
+      aktifUid = user.uid;
+    } catch {
+      // Cloud Run varsayılan servis hesabında Auth Admin izni yoksa Firestore users koleksiyonundan sahip UID'yi bul
+      if (db) {
+        const refs = await db.collection('users').listDocuments();
+        for (const ref of refs) {
+          const snap = await ref.collection('jarvis_state').doc('companion').get();
+          if (snap.exists) {
+            aktifUid = ref.id;
+            break;
+          }
+        }
+        if (!aktifUid && refs.length > 0) {
+          aktifUid = refs[0].id;
+        }
+      }
+    }
   }
   if (aktifUid && !yuklendi) {
     yuklemeSozu ??= firestoreYukle(aktifUid).catch(e => {
