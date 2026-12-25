@@ -36,7 +36,7 @@ import { sahneAcKomutu } from './sahne/yardim';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
-import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
+import { type AppState, type ElevenUsage, clearConversation, headers, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
 import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
 import { gucKomutu } from './lib/guc';
@@ -1970,11 +1970,26 @@ export default function App() {
     return () => { clearTimeout(t); setHl(NO_HIGHLIGHT); };
   }, [scene, core]);
 
-  // Android Yüzen Jarvis Küresi'nden ?q=... ile gelen komutu otomatik çalıştır
+  // Android Yüzen Jarvis Küresi: ?eslestir=1 ile 1 dokunuşta otomatik eşleştirme; ?q=... ile doğrudan komut
   const qTetiklendi = useRef(false);
   useEffect(() => {
     if (qTetiklendi.current) return;
     const p = new URLSearchParams(location.search);
+    if (p.get('eslestir') === '1') {
+      qTetiklendi.current = true;
+      p.delete('eslestir');
+      history.replaceState(null, '', location.pathname);
+      fetch('/api/bulut/eslestir', { headers: headers() })
+        .then(r => (r.ok ? r.json() : null))
+        .then(j => {
+          if (j?.key) {
+            flash('✓ Yüzen Küre eşleştirildi, uygulamaya dönülüyor…');
+            window.location.href = `jarvis://eslestir?key=${encodeURIComponent(j.key)}`;
+          }
+        })
+        .catch(() => flash('Eşleştirme anahtarı alınamadı.'));
+      return;
+    }
     const q = p.get('q')?.trim();
     if (!q) return;
     qTetiklendi.current = true;

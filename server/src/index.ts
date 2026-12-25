@@ -41,7 +41,7 @@ import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gund
 import { atolyeRouter, initAtolye } from './atolye/index.js';
 import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
-import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutOturumKapat, bulutOturumKur, bulutYetkiKontrol } from './bulut.js';
+import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutYetkiKontrol } from './bulut.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -544,6 +544,33 @@ app.use(atolyeRouter(asDevice));
 // ---------- Hatırlatıcılar & Canlı Finans/Altın/Kripto Alarmları ----------
 app.use(ekstralarRouter(broadcast));
 app.use(sunumRouter());
+app.get('/api/bulut/eslestir', bulutEslestirmeYaniti);
+
+// Android Yüzen Küre: tarayıcı açmadan doğrudan metin + sesli cevap
+app.post('/api/asistan/sor', async (req, res) => {
+  const text = hitapDuzelt(String(req.body?.text || '').trim().slice(0, 1200));
+  if (!text) return res.status(400).json({ ok: false, error: 'Soru boş olamaz' });
+  const history = state.messages.slice(-16);
+  const userMsg: StoredMessage = { role: 'user', text, device: 'tablet', at: new Date().toISOString() };
+  state.messages.push(userMsg);
+  try {
+    const reply = await runJarvis({
+      text,
+      device: 'tablet',
+      prevDevice: state.lastDevice,
+      photoMode: state.photoMode,
+      history,
+      progress: () => {},
+    });
+    const yanit = reply.sahneler.map(s => s.ses).filter(Boolean).join(' ').trim() || 'Anlaşıldı efendim.';
+    const botMsg: StoredMessage = { role: 'assistant', text: yanit, reply, device: 'tablet', at: new Date().toISOString() };
+    state.messages.push(botMsg);
+    saveState();
+    return res.json({ ok: true, yanit });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
 
 // Masaüstü sayfası uyanış olayını görünürken aldı: kanıt
 app.post('/api/guc/onay', (req, res) => {

@@ -3,6 +3,7 @@ package com.gorkemyorulmaz.jarvis;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -11,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.provider.Settings;
-import android.speech.RecognizerIntent;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.Button;
@@ -19,15 +19,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.ArrayList;
-
 public class MainActivity extends Activity {
     public static final String JARVIS_URL = "https://jarvis-gorkem.cloud.run";
     public static final String EXTRA_AC_URL = "jarvis_ac_url";
-    public static final String EXTRA_SESLI_DINLE = "jarvis_sesli_dinle";
-    private static final int REQ_SPEECH = 7701;
+    public static final String PREFS = "jarvis_prefs";
+    public static final String KEY_COMPANION = "companion_key";
     private static final int REQ_PERM = 7702;
 
+    private Button baglaBtn;
     private Button kureBtn;
     private TextView durumTxt;
 
@@ -48,37 +47,27 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (kureBtn != null) kureDurumGuncelle();
-    }
-
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req == REQ_SPEECH && res == RESULT_OK && data != null) {
-            ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (list != null && !list.isEmpty()) {
-                String metin = list.get(0).trim();
-                if (!metin.isEmpty()) {
-                    acJarvis(JARVIS_URL + "?q=" + Uri.encode(metin));
-                    finish();
-                    return;
-                }
-            }
-        }
-        if (kureBtn == null) arayuzKur();
+        if (kureBtn != null) durumGuncelle();
     }
 
     private boolean intentIsle(Intent intent) {
         if (intent == null) return false;
+        Uri data = intent.getData();
+        if (data != null && "jarvis".equals(data.getScheme()) && "eslestir".equals(data.getHost())) {
+            String key = data.getQueryParameter("key");
+            if (key != null && key.length() >= 16) {
+                SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                sp.edit().putString(KEY_COMPANION, key.trim()).apply();
+                Toast.makeText(this, "✓ Jarvis Yüzen Küre bağlandı! Artık doğrudan cevap verecek.", Toast.LENGTH_LONG).show();
+            }
+            if (kureBtn == null) arayuzKur();
+            else durumGuncelle();
+            return true;
+        }
         String ozel = intent.getStringExtra(EXTRA_AC_URL);
         if (ozel != null && !ozel.isEmpty()) {
             acJarvis(ozel);
             finish();
-            return true;
-        }
-        if (intent.getBooleanExtra(EXTRA_SESLI_DINLE, false)) {
-            intent.removeExtra(EXTRA_SESLI_DINLE);
-            sesliKomutBaslat();
             return true;
         }
         return false;
@@ -138,15 +127,15 @@ public class MainActivity extends Activity {
         kart.addView(t1);
 
         TextView t2 = new TextView(this);
-        t2.setText("Görkem Yorulmaz · Tablet Asistanı");
+        t2.setText("Görkem Yorulmaz · Doğrudan Yüzen Asistan (v2.2)");
         t2.setTextColor(Color.argb(195, 210, 245, 255));
         t2.setTextSize(13f);
         t2.setGravity(Gravity.CENTER);
-        t2.setPadding(0, dp(4), 0, dp(16));
+        t2.setPadding(0, dp(4), 0, dp(14));
         kart.addView(t2);
 
         durumTxt = new TextView(this);
-        durumTxt.setTextColor(Color.argb(185, 140, 225, 255));
+        durumTxt.setTextColor(Color.argb(195, 140, 225, 255));
         durumTxt.setTextSize(12.5f);
         durumTxt.setGravity(Gravity.CENTER);
         durumTxt.setPadding(0, 0, 0, dp(16));
@@ -155,38 +144,51 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         btnLp.bottomMargin = dp(12);
 
-        kart.addView(dugme("⚡ Jarvis HUD'ı Tam Ekran Aç", true, () -> acJarvis(JARVIS_URL)), btnLp);
+        baglaBtn = dugme("🔗 Google Hesabını Bağla (1 Kez)", true, () -> acJarvis(JARVIS_URL + "/?eslestir=1"));
+        kart.addView(baglaBtn, btnLp);
 
-        kureBtn = dugme("🔵 Yüzen Jarvis Küresini Başlat", false, this::kureyiDegistir);
+        kureBtn = dugme("🔵 Yüzen Jarvis Küresini Başlat", true, this::kureyiDegistir);
         kart.addView(kureBtn, btnLp);
 
-        kart.addView(dugme("🎙 Hızlı Sesli Komut Ver", false, this::sesliKomutBaslat),
+        kart.addView(dugme("⚡ Tam Ekran Jarvis HUD Aç", false, () -> acJarvis(JARVIS_URL)),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        int kartW = Math.min(dp(420), (int) (getResources().getDisplayMetrics().widthPixels * 0.92f));
+        int kartW = Math.min(dp(430), (int) (getResources().getDisplayMetrics().widthPixels * 0.92f));
         kok.addView(kart, new LinearLayout.LayoutParams(kartW, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(kok);
-        kureDurumGuncelle();
+        durumGuncelle();
     }
 
-    private void kureDurumGuncelle() {
+    private boolean bagliMi() {
+        return !getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_COMPANION, "").isEmpty();
+    }
+
+    private void durumGuncelle() {
+        boolean bagli = bagliMi();
         boolean izinli = Settings.canDrawOverlays(this);
+
+        baglaBtn.setText(bagli ? "✓ Bulut Hesabı Bağlı (Yeniden Eşleştir)" : "🔗 1. Adım: Google Hesabını Bağla (1 Kez)");
         if (JarvisKureServisi.calisiyor) {
             kureBtn.setText("⏹ Yüzen Jarvis Küresini Kapat");
-            durumTxt.setText("Yüzen küre aktif · Diğer uygulamaların üstünde sürükleyip dokunabilirsin.");
         } else if (izinli) {
             kureBtn.setText("🔵 Yüzen Jarvis Küresini Başlat");
-            durumTxt.setText("İzin hazır · Küreyi başlatıp başka uygulamalara geçebilirsin.");
         } else {
-            kureBtn.setText("🔓 Uygulama Üstünde Göster İzni Ver");
-            durumTxt.setText("Diğer uygulamaların üstünde yüzen Jarvis küresi için bir kez izin ver.");
+            kureBtn.setText("🔓 2. Adım: Uygulama Üstünde Göster İzni Ver");
+        }
+
+        if (!bagli) {
+            durumTxt.setText("Önce 1 kez hesabını bağla; ardından küre tarayıcı açmadan doğrudan konuşarak cevap verir.");
+        } else if (JarvisKureServisi.calisiyor) {
+            durumTxt.setText("✓ Hazır! Küre tüm uygulamaların üstünde doğrudan sesli ve yazılı cevap veriyor.");
+        } else {
+            durumTxt.setText("✓ Hesap bağlı · Küreyi başlatıp istediğin uygulamaya geçebilirsin.");
         }
     }
 
     private void kureyiDegistir() {
         if (JarvisKureServisi.calisiyor) {
             stopService(new Intent(this, JarvisKureServisi.class));
-            kureBtn.postDelayed(this::kureDurumGuncelle, 200);
+            kureBtn.postDelayed(this::durumGuncelle, 200);
             return;
         }
         if (!Settings.canDrawOverlays(this)) {
@@ -194,27 +196,19 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             return;
         }
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO}, REQ_PERM);
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+                (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
+            String[] izinler = Build.VERSION.SDK_INT >= 33
+                    ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
+                    : new String[]{Manifest.permission.RECORD_AUDIO};
+            requestPermissions(izinler, REQ_PERM);
         }
         Intent i = new Intent(this, JarvisKureServisi.class);
         startForegroundService(i);
         kureBtn.postDelayed(() -> {
-            kureDurumGuncelle();
+            durumGuncelle();
             moveTaskToBack(true);
         }, 250);
-    }
-
-    private void sesliKomutBaslat() {
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Jarvis seni dinliyor…");
-        try {
-            startActivityForResult(i, REQ_SPEECH);
-        } catch (Exception e) {
-            acJarvis(JARVIS_URL);
-        }
     }
 
     private void acJarvis(String url) {

@@ -2,6 +2,7 @@
 // - Firebase Auth (Google Sign-In) ID token doğrulama (yalnızca sahip hesaba erişim)
 // - Firestore Enterprise (jarvis-db) kalıcı durum eşitleme (beyin, profil, hatırlatıcı, finans alarmı, ultron kuralları, sohbet)
 // Yerel Termux / localhost çalışmasında K_SERVICE olmadığı için tamamen devre dışıdır.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,7 @@ export const BULUT_MODU = Boolean(process.env.K_SERVICE || process.env.JARVIS_CL
 
 const ESITLENECEK: { key: string; dosya: string; maxBoyut: number }[] = [
   { key: 'beyin', dosya: 'beyin.json', maxBoyut: 16_384 },
+  { key: 'companion', dosya: 'companion.json', maxBoyut: 4_096 },
   { key: 'profile', dosya: 'profile.json', maxBoyut: 65_536 },
   { key: 'memory', dosya: 'memory.json', maxBoyut: 65_536 },
   { key: 'hatirlaticilar', dosya: 'hatirlaticilar.json', maxBoyut: 65_536 },
@@ -43,6 +45,50 @@ function adminHazirla() {
   }
   if (!db) {
     db = getFirestore(getApps()[0], DB_ID);
+  }
+}
+
+function companionDosyaYolu() {
+  return path.join(VERI_DIZIN, 'companion.json');
+}
+
+function companionKeyOku(): string {
+  try {
+    const j = JSON.parse(fs.readFileSync(companionDosyaYolu(), 'utf8'));
+    return typeof j?.key === 'string' ? j.key.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+function companionKeyOlustur(): string {
+  const mevcut = companionKeyOku();
+  if (mevcut.length >= 24) return mevcut;
+  const yeni = `jrv_${crypto.randomBytes(24).toString('base64url')}`;
+  fs.mkdirSync(VERI_DIZIN, { recursive: true });
+  fs.writeFileSync(companionDosyaYolu(), JSON.stringify({ key: yeni, createdAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+  void firestoreKaydet();
+  return yeni;
+}
+
+function anahtarEsitMi(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
+async function sahipUidYukle() {
+  if (yuklendi && aktifUid) return;
+  adminHazirla();
+  if (!aktifUid && SAHIP_EPOSTA) {
+    const user = await getAuth().getUserByEmail(SAHIP_EPOSTA);
+    aktifUid = user.uid;
+  }
+  if (aktifUid && !yuklendi) {
+    yuklemeSozu ??= firestoreYukle(aktifUid).catch(e => {
+      yuklemeSozu = null;
+      console.warn('[bulut] Firestore ilk yükleme hatası:', e instanceof Error ? e.message : e);
+    });
+    await yuklemeSozu;
   }
 }
 
@@ -80,7 +126,7 @@ async function firestoreYukle(uid: string) {
     const payload = doc.data()?.payload;
     if (!k || typeof payload !== 'string' || !payload.trim()) continue;
     const tamYol = path.join(VERI_DIZIN, k.dosya);
-    fs.writeFileSync(tamYol, payload, k.key === 'beyin' ? { mode: 0o600 } : undefined);
+    fs.writeFileSync(tamYol, payload, k.key === 'beyin' || k.key === 'companion' ? { mode: 0o600 } : undefined);
     sonHash.set(k.key, payload);
     if (k.key === 'beyin') beyinGeldi = true;
     if (k.key === 'state') durumGeldi = true;
@@ -103,7 +149,6 @@ async function firestoreKaydet() {
       continue;
     }
     if (icerik.length > k.maxBoyut) {
-      // state.json büyüdüyse yalnızca son 40 mesajı tutarak 240 KB sınırında sakla
       if (k.key === 'state') {
         try {
           const j = JSON.parse(icerik);
@@ -152,6 +197,12 @@ export function bulutDurumYaniti() {
   };
 }
 
+export function bulutEslestirmeYaniti(_req: Request, res: Response) {
+  const key = companionKeyOlustur();
+  void firestoreKaydet();
+  return res.json({ ok: true, key });
+}
+
 export async function bulutOturumKur(req: Request, res: Response) {
   if (!BULUT_MODU) return res.json({ ok: true, bulut: false });
   const idToken = idTokenCikar(req);
@@ -192,6 +243,24 @@ export async function bulutYetkiKontrol(req: Request, res: Response, next: NextF
   if (!BULUT_MODU) return next();
   if (req.path === '/bulut/durum' || req.path === '/bulut/oturum' || req.path === '/bulut/cikis') return next();
 
+  // Android Yüzen Jarvis Küresi doğrudan asistan & ses anahtarı (yalnızca /asistan/sor ve /tts için geçerli)
+  const kureAnahtar = (req.header('x-jarvis-key') || String(req.query.kkey || '')).trim();
+  if (kureAnahtar && (req.path === '/asistan/sor' || req.path === '/tts')) {
+    try {
+      await sahipUidYukle();
+      const beklenen = companionKeyOku();
+      if (beklenen && anahtarEsitMi(kureAnahtar, beklenen)) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.on('finish', () => {
+            setTimeout(() => void firestoreKaydet(), 300);
+          });
+        }
+        return next();
+      }
+    } catch { /* standart Firebase kontrolüne düş */ }
+    return res.status(401).json({ error: 'Yüzen Küre eşleştirme anahtarı geçersiz. Uygulamadan yeniden eşleştirin.' });
+  }
+
   const idToken = idTokenCikar(req);
   if (!idToken) {
     return res.status(401).json({ error: 'Google ile giriş yapın', authRequired: true });
@@ -211,7 +280,6 @@ export async function bulutYetkiKontrol(req: Request, res: Response, next: NextF
       });
       await yuklemeSozu;
     }
-    // Yazma isteklerinden sonra değişiklikleri hızlıca Firestore'a eşitle
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.on('finish', () => {
         setTimeout(() => void firestoreKaydet(), 300);
