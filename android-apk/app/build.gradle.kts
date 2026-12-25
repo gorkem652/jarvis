@@ -15,7 +15,7 @@ android {
         versionName = "2.0.0"
 
         val jarvisUrl = (project.findProperty("JARVIS_URL") as String?)
-            ?: "https://jarvis-341610108669.europe-west1.run.app"
+            ?: "https://jarvis-gorkem.cloud.run"
         buildConfigField("String", "JARVIS_URL", "\"$jarvisUrl\"")
     }
 

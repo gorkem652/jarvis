@@ -11,7 +11,7 @@ on:
       jarvis_url:
         description: 'Jarvis canlı URL (boş bırakılırsa varsayılan Cloud Run adresi kullanılır)'
         required: false
-        default: 'https://jarvis-341610108669.europe-west1.run.app'
+        default: 'https://jarvis-gorkem.cloud.run'
 
 jobs:
   build-apk:
@@ -34,7 +34,7 @@ jobs:
       - name: Build Debug APK
         working-directory: android-apk
         run: |
-          URL="${{ inputs.jarvis_url || 'https://jarvis-341610108669.europe-west1.run.app' }}"
+          URL="${{ inputs.jarvis_url || 'https://jarvis-gorkem.cloud.run' }}"
           gradle assembleDebug -PJARVIS_URL="$URL" --no-daemon
 
       - name: Prepare Jarvis.apk

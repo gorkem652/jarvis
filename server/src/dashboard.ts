@@ -134,7 +134,11 @@ async function fetchWeatherCoords(city: string, lat: number, lon: number): Promi
     '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunrise,sunset' +
     '&hourly=temperature_2m,precipitation_probability' +
     '&timezone=Europe/Istanbul&forecast_days=2';
-  const r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+  let r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) }).catch(() => null);
+  if (!r || !r.ok) {
+    await new Promise(res => setTimeout(res, 600));
+    r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+  }
   if (!r.ok) throw new Error(`Open-Meteo HTTP ${r.status}`);
   const j: any = await r.json();
   const c = j.current ?? {};

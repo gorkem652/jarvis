@@ -17,7 +17,7 @@ export interface YtVideo {
 }
 
 const YT_KEY = process.env.YOUTUBE_API_KEY || '';
-export const youtubeSearchReady = () => !!YT_KEY;
+export const youtubeSearchReady = () => true;
 
 /**
  * Maç özeti için resmi kanallar (yayın hakları ülkeye/lige göre dağınık: Süper Lig beIN'de, La Liga beIN'de değil).
@@ -173,17 +173,62 @@ export async function latestFromChannel(kanal: string, tur?: VideoTur): Promise<
   return { kanal: ch.name, tur: want, videolar: pick.map(v => ({ ...v, jarvis_icinde: isEmbeddable(v.video_id) !== false })) };
 }
 
-/** Genel video araması: resmi YouTube Data API (gömülebilir videolar, Türkiye). Anahtar yoksa null. */
+/** Anahtarsız YouTube araması (ytInitialData + oEmbed gömülebilirlik doğrulaması) */
+async function searchVideosKeyless(q: string, o: { muzik?: boolean } = {}): Promise<YtVideo[]> {
+  const sorgu = o.muzik && !/müzik|muzik|music|şarkı|sarki|song|official/i.test(q) ? `${q} müzik` : q;
+  const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(sorgu)}`, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8',
+    },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!r.ok) throw new Error(`YouTube arama HTTP ${r.status}`);
+  const html = await r.text();
+  const m = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+  if (!m) return [];
+  let veri: any;
+  try { veri = JSON.parse(m[1]); } catch { return []; }
+  const ham: YtVideo[] = [];
+  const gorulen = new Set<string>();
+  const gez = (x: any) => {
+    if (!x || typeof x !== 'object' || ham.length >= 10) return;
+    const vr = x.videoRenderer;
+    if (vr?.videoId && /^[\w-]{11}$/.test(vr.videoId) && !gorulen.has(vr.videoId)) {
+      const baslik = decode((vr.title?.runs ?? []).map((t: any) => t.text ?? '').join('')).trim();
+      const kanal = decode(vr.ownerText?.runs?.[0]?.text ?? '').trim();
+      if (baslik) {
+        gorulen.add(vr.videoId);
+        ham.push({ video_id: vr.videoId, baslik, kanal, tarih: null });
+      }
+    }
+    for (const v of Object.values(x)) gez(v);
+  };
+  gez(veri);
+  // Gömülebilirlik kontrolü (oEmbed): Jarvis içinde açılabilen videolar üstte gelsin
+  await Promise.all(ham.slice(0, 8).map(v => checkVideo(v.video_id).catch(() => null)));
+  const sonuc = ham.slice(0, 8).map(v => ({ ...v, jarvis_icinde: isEmbeddable(v.video_id) !== false }));
+  sonuc.sort((a, b) => Number(!!b.jarvis_icinde) - Number(!!a.jarvis_icinde));
+  return sonuc.slice(0, 5);
+}
+
+/** Genel video araması: YOUTUBE_API_KEY varsa resmi Data API, yoksa veya kota dolduysa anahtarsız canlı arama. */
 export async function searchVideos(q: string, o: { muzik?: boolean } = {}): Promise<YtVideo[] | null> {
-  if (!YT_KEY) return null;
-  const p = new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '5', regionCode: 'TR', relevanceLanguage: 'tr', safeSearch: 'moderate', q, key: YT_KEY });
-  if (o.muzik) p.set('videoCategoryId', '10'); // Müzik kategorisi
-  const r = await fetch(`https://www.googleapis.com/youtube/v3/search?${p}`, { signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) throw new Error(`YouTube arama HTTP ${r.status}: ${(await r.text()).slice(0, 120)}`);
-  const j: any = await r.json();
-  return (j.items ?? [])
-    .filter((it: any) => it.id?.videoId)
-    .map((it: any) => ({ video_id: it.id.videoId, baslik: decode(it.snippet?.title ?? ''), kanal: decode(it.snippet?.channelTitle ?? ''), tarih: it.snippet?.publishedAt ?? null }));
+  if (YT_KEY) {
+    try {
+      const p = new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '5', regionCode: 'TR', relevanceLanguage: 'tr', safeSearch: 'moderate', q, key: YT_KEY });
+      if (o.muzik) p.set('videoCategoryId', '10'); // Müzik kategorisi
+      const r = await fetch(`https://www.googleapis.com/youtube/v3/search?${p}`, { signal: AbortSignal.timeout(10_000) });
+      if (r.ok) {
+        const j: any = await r.json();
+        const list: YtVideo[] = (j.items ?? [])
+          .filter((it: any) => it.id?.videoId)
+          .map((it: any) => ({ video_id: it.id.videoId, baslik: decode(it.snippet?.title ?? ''), kanal: decode(it.snippet?.channelTitle ?? ''), tarih: it.snippet?.publishedAt ?? null, jarvis_icinde: true }));
+        if (list.length) return list;
+      }
+    } catch { /* anahtarsız yedeğe geç */ }
+  }
+  return searchVideosKeyless(q, o);
 }
 
 /** Linkten video kimliği: youtu.be/ID · watch?v=ID · shorts/ID · embed/ID · çıplak 11 karakter */
