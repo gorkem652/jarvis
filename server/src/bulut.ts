@@ -254,7 +254,8 @@ export async function bulutUygulamaOturum(req: Request, res: Response) {
       `jarvis_app=${encodeURIComponent(deger)}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=7776000${guvenli ? '; Secure' : ''}`,
     );
     return res.json({ ok: true, email: SAHIP_EPOSTA, uygulama: true });
-  } catch {
+  } catch (e) {
+    console.warn('[bulut] uygulama-oturum hatası:', e instanceof Error ? e.message : e);
     return res.status(500).json({ error: 'Uygulama oturumu doğrulanamadı.' });
   }
 }
