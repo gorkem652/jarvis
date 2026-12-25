@@ -5,14 +5,28 @@
 // Laboratuvarda: Z yakınlaş/uzaklaş · Y yaşanabilir bölge · Boşluk zamanı durdur
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { Controller, KONTROLLER, type Kontrol, type Status } from './controller';
+import { Controller, type Kontrol, type Status } from './controller';
 import { Fx } from './fx';
 import { GESTURE_LABEL } from './gestures';
 import { Sfx } from './sfx';
 import { demoBookHands, demoHands } from './synthetic';
 import { detect, listCameras, loadLandmarker, openCamera, type CameraInfo, type RawHand } from './tracker';
-import { FaceHud, demoFace, detectFaces, loadFaceDetector, type FaceBox } from './face';
-import type { FaceDetector } from '@mediapipe/tasks-vision';
+import {
+  FaceHud,
+  demoFace,
+  detectFaces,
+  loadFaceDetector,
+  yuzAvatarYakala,
+  yuzGuncelleApi,
+  yuzKaydetApi,
+  yuzSilApi,
+  yuzleriGetir,
+  type FaceBox,
+  type FaceEngine,
+  type TaninanYuz,
+  type YuzKaydi,
+  type YuzOrnek,
+} from './face';
 import { Library, loadCover, thumbOf, type KalemKaydi } from './library';
 import LibraryEditor from './LibraryEditor';
 import { DEMO_TARGET, buildDemoShelf, demoBolumAlanlari, demoStream, demoTahmin, demoTarama } from './shelfDemo';
@@ -145,11 +159,6 @@ const LEGEND_HABER: [string, string][] = [
   ['🤏🤏 ↕', 'terazi: iddia'], ['☝️', 'vurgula'], ['👍 1 sn', 'özetle'], ['✌️', 'mikrofon'],
 ];
 
-const LEGEND: [string, string][] = [
-  ['✋', 'ateş'], ['✋✋', 'mühür'], ['🤏', 'gezegen'], ['🤏🤏', 'büyüt'], ['✊→✋', 'patlat'], ['☝️☝️', 'şimşek'], ['☝️', 'iz'],
-  ...KONTROLLER.map(k => [k.jest === 'basparmak' ? '👍' : k.jest === 'zafer' ? '✌️' : k.jest === 'yumruk' ? '✊ tut' : k.jest, k.ad.replace(/^\S+\s/, '').toLocaleLowerCase('tr')] as [string, string]),
-];
-
 /** Kitap dışarıdayken (seçili/tutuldu/açık) jest listesi */
 const LEGEND_KITAP: [string, string][] = [['☝️', 'kitap seç'], ['🤏', 'tut ve çek'], ['✋⇠', 'sayfa çevir'], ['👍', 'özeti oku'], ['✊', 'rafa koy'], ['✋⤴', 'ileri it: rafa koy']];
 
@@ -202,6 +211,120 @@ export default function HandControl(p: HandControlProps) {
   /** Efekt ayarları (⚙ / E): bu cihazda saklanır. Kitaplık demosunda yüz kilidi kapalı başlar (raf temiz görünsün). */
   const [ayar, setAyarState] = useState<ElAyar>(() => ({ ...loadAyar(), ...(shelfDemo ? { yuz: false } : {}) }));
   const [ayarOpen, setAyarOpen] = useState(false);
+  const [yuzPanelOpen, setYuzPanelOpen] = useState(false);
+  const [yuzler, setYuzler] = useState<YuzKaydi[]>([]);
+  const [yuzAd, setYuzAd] = useState('');
+  const [yuzRol, setYuzRol] = useState<'Sahip' | 'Aile' | 'Arkadaş' | 'Misafir'>('Sahip');
+  const [yuzSelam, setYuzSelam] = useState('');
+  const [yuzTaraniyor, setYuzTaraniyor] = useState(false);
+  const [canliYuzler, setCanliYuzler] = useState<TaninanYuz[]>([]);
+  const hudFaceRef = useRef<FaceHud | null>(null);
+  const sonYuzlerRef = useRef<FaceBox[]>([]);
+  const yuzlerRef = useRef<YuzKaydi[]>([]);
+  useEffect(() => {
+    yuzlerRef.current = yuzler;
+    hudFaceRef.current?.setRegistry(yuzler);
+  }, [yuzler]);
+  useEffect(() => {
+    if (p.demo) return;
+    yuzleriGetir().then(list => {
+      setYuzler(list);
+      hudFaceRef.current?.setRegistry(list);
+    }).catch(() => {});
+  }, [p.demo]);
+
+  const ROL_RENK: Record<string, string> = {
+    Sahip: '#38e8ff',
+    Aile: '#7dffb0',
+    Arkadaş: '#ffd54f',
+    Misafir: '#c084fc',
+  };
+
+  /** Kameradaki en büyük yüzü 5 kare tarayıp sunucuya + Firestore'a kaydeder (veya mevcut kişiye ek açı ekler) */
+  const yuzuTaraVeKaydet = async (hedefId?: string) => {
+    if (yuzTaraniyor) return;
+    const ad = hedefId ? '' : yuzAd.trim();
+    if (!hedefId && !ad) {
+      setToast('Önce kaydedilecek kişinin adını yaz.');
+      setTimeout(() => setToast(null), 2000);
+      return;
+    }
+    const video = videoRef.current;
+    const hudF = hudFaceRef.current;
+    if (!video || !hudF || p.demo) {
+      setToast('Yüz kaydı için canlı kamera açık olmalı.');
+      setTimeout(() => setToast(null), 2200);
+      return;
+    }
+    setYuzTaraniyor(true);
+    const toplam = hedefId ? 3 : 5;
+    hudF.scanLabel = hedefId ? 'EK AÇI TARANIYOR…' : `${ad.toLocaleUpperCase('tr')} TARANIYOR…`;
+    hudF.scanProgress = 0.05;
+    const ornekler: YuzOrnek[] = [];
+    let avatar: string | undefined;
+
+    for (let deneme = 0; deneme < 30 && ornekler.length < toplam; deneme++) {
+      const f = sonYuzlerRef.current[0];
+      if (f?.ornek) {
+        ornekler.push(f.ornek);
+        if (!avatar && f.rawBox) avatar = yuzAvatarYakala(video, f.rawBox, ayna.acik);
+        hudF.scanProgress = ornekler.length / toplam;
+      }
+      await new Promise(r => setTimeout(r, 240));
+    }
+
+    hudF.scanProgress = null;
+    hudF.scanLabel = '';
+
+    if (ornekler.length < 2) {
+      setYuzTaraniyor(false);
+      setToast('Yüz algılanamadı — kameraya dönüp tekrar dene.');
+      setTimeout(() => setToast(null), 2600);
+      return;
+    }
+
+    try {
+      const r = hedefId
+        ? await yuzGuncelleApi(hedefId, { ekOrnekler: ornekler, ...(avatar ? { onizleme: avatar } : {}) })
+        : await yuzKaydetApi({
+            ad,
+            rol: yuzRol,
+            selam: yuzSelam.trim() || undefined,
+            renk: ROL_RENK[yuzRol] || '#38e8ff',
+            onizleme: avatar,
+            ornekler,
+          });
+      if (r.ok && r.yuzler) {
+        setYuzler(r.yuzler);
+        hudF.setRegistry(r.yuzler);
+        if (!hedefId) {
+          setYuzAd('');
+          setYuzSelam('');
+        }
+        setToast(hedefId ? `✓ Ek açılar eklendi (${ornekler.length} kare)` : `✓ ${ad} kaydedildi (${ornekler.length} kare)`);
+        setTimeout(() => setToast(null), 2600);
+      } else {
+        setToast(r.error || 'Yüz kaydedilemedi.');
+        setTimeout(() => setToast(null), 2600);
+      }
+    } catch {
+      setToast('Yüz kaydedilirken bağlantı hatası oluştu.');
+      setTimeout(() => setToast(null), 2600);
+    } finally {
+      setYuzTaraniyor(false);
+    }
+  };
+
+  const yuzSil = async (id: string, ad: string) => {
+    const r = await yuzSilApi(id);
+    if (r.ok && r.yuzler) {
+      setYuzler(r.yuzler);
+      hudFaceRef.current?.setRegistry(r.yuzler);
+      setToast(`🗑 ${ad} silindi`);
+      setTimeout(() => setToast(null), 2000);
+    }
+  };
+
   const setAyar = (patch: Partial<ElAyar>) => setAyarState(a => { const n = { ...a, ...patch }; if (!shelfDemo) saveAyar(n); return n; });
   const face = ayar.yuz;
   const faceOn = useRef(face);
@@ -289,7 +412,15 @@ export default function HandControl(p: HandControlProps) {
       if (!p.demo) actionRef.current(k);
     };
     const hudFace = new FaceHud(faceRef.current!, p.userName || '');
+    hudFaceRef.current = hudFace;
+    hudFace.setRegistry(yuzlerRef.current);
     hudFace.onLock = () => { sfx.lockOn(); faceLockRef.current?.(); };
+    hudFace.onRecognize = k => {
+      sfx.lockOn();
+      setToast(`✓ ${k.ad} · ${k.rol}`);
+      setTimeout(() => setToast(c => (c === `✓ ${k.ad} · ${k.rol}` ? null : c)), 2400);
+      if (k.selam && !p.demo) propsRef.current.onSay?.(k.selam);
+    };
     const lib = new Library(shelfRef.current!, stageRef.current!, video, fx, sfx, {
       onRead: k => {
         if (p.demo) { setToast('demo · Jarvis özeti seçili sesle okurdu'); setTimeout(() => setToast(null), 2200); return; }
@@ -369,7 +500,8 @@ export default function HandControl(p: HandControlProps) {
     size();
     window.addEventListener('resize', size);
 
-    let alive = true, raf = 0, stream: MediaStream | null = null, lm: HandLandmarker | null = null, fd: FaceDetector | null = null, faceTick = 0;
+    let alive = true, raf = 0, stream: MediaStream | null = null, lm: HandLandmarker | null = null, fd: FaceEngine | null = null, faceTick = 0;
+    let sonTaninan: TaninanYuz[] = [];
     // Yüz algılayıcı kurulumu ana iş parçacığını ~1 sn dondurur: haber açılışı sürerken ertelenir
     let fdBasladi = false;
     const yuzBaslat = () => {
@@ -557,14 +689,25 @@ export default function HandControl(p: HandControlProps) {
         }
         news.listening = !!propsRef.current.listening;
       }
-      // Yüz: demoda sahte yüz; kamerada her 3. yeni karede algıla (el takibine yer kalsın), arada yumuşatılmış kutu
+      // Yüz: demoda sahte yüz; kamerada her 3. karede 3B biyometrik algılama + çoklu yüz tanıma
       if (faceOn.current && !uz && !hb) {
-        if (p.demo) hudFace.update(demoFace((now - demoStart) / 1000, fx.W, fx.H), now);
-        else if (fd && video.readyState >= 2 && ++faceTick % 3 === 0) {
-          try { hudFace.update(detectFaces(fd, video, now, fx.W, fx.H), now); } catch (e) { console.warn('[el] yüz', e); }
+        if (p.demo) {
+          const df = demoFace((now - demoStart) / 1000, fx.W, fx.H);
+          sonYuzlerRef.current = df;
+          sonTaninan = hudFace.update(df, now);
+        } else if (fd && video.readyState >= 2 && ++faceTick % 3 === 0) {
+          try {
+            const bulunan = detectFaces(fd, video, now, fx.W, fx.H);
+            sonYuzlerRef.current = bulunan;
+            sonTaninan = hudFace.update(bulunan, now);
+          } catch (e) { console.warn('[el] yüz', e); }
         }
         hudFace.render(now);
-      } else hudFace.clear();
+      } else {
+        sonYuzlerRef.current = [];
+        sonTaninan = [];
+        hudFace.clear();
+      }
       ctl.ayar = ayarRef.current;
       const st = ctl.update(hands, now, dt);
       // Kitaplık ayardan kapatılınca (ya da uzay modunda) dışarıdaki kitap ve raf katmanı temizlenir
@@ -577,6 +720,7 @@ export default function HandControl(p: HandControlProps) {
         const fps = Math.round((frames * 1000) / (now - fpsAt));
         frames = 0; fpsAt = now;
         setStats({ fps, st, delegate, step });
+        setCanliYuzler(sonTaninan);
       }
     };
 
@@ -958,6 +1102,10 @@ export default function HandControl(p: HandControlProps) {
   useEffect(() => sfx.setOn(!muted), [muted, sfx]);
 
   const st = stats.st;
+  const tanimsizVar = mod === 'buyu' && face && canliYuzler.some(y => !y.kayit);
+  const canliMap = new Map<string, TaninanYuz>();
+  for (const y of canliYuzler) if (y.kayit) canliMap.set(y.kayit.id, y);
+
   return (
     <div onPointerDown={dokunBasla} onPointerUp={dokunBitir} className={'el-root' + (dokunmatik ? ' dokunmatik' : '') + (p.demo ? ' demo' : '') + (shelfDemo ? ' shelf' : '') + (mod === 'uzay' ? ` uzay ${p.demo && !DEMO_ODA ? 'tam' : arka}` : '') + (mod === 'uzay' && sahne === 'ekstra' && numara !== 'ay' ? ' ekstra' : '') + (mod === 'haber' ? ' haber' : '') + (hud ? '' : ' temiz')}>
       <video ref={videoRef} className={'el-video' + (aynaAcik ? '' : ' aynasiz')} playsInline muted />
@@ -974,34 +1122,64 @@ export default function HandControl(p: HandControlProps) {
       {hud && (
         <>
           <i className="el-corner tl" /><i className="el-corner tr" /><i className="el-corner bl" /><i className="el-corner br" />
-          <div className="el-top">
-            <span className="el-title">JARVIS · {mod === 'haber' ? 'HABER MERKEZİ' : mod === 'uzay' ? (sahne === 'lab' ? 'UZAY LABORATUVARI' : sahne === 'ekstra' ? 'UZAY · EKSTRA' : 'UZAY · GÖSTERİ') : 'EL KONTROLÜ'}</span>
-            <span className="el-chip">MOD: {st.mode.toLocaleUpperCase('tr')}</span>
-            <span className="el-meta">{stats.fps} FPS · {st.hands.length} el{stats.delegate ? ` · ${stats.delegate}` : ''}{p.demo ? ' · DEMO' : ''}</span>
-            {st.hands.map(h => <span key={h.id} className="el-meta">{GESTURE_LABEL[h.gesture]}</span>)}
+          <div className="el-top" onPointerDown={e => e.stopPropagation()}>
+            <span className="el-title">JARVİS · {mod === 'haber' ? 'HABER' : mod === 'uzay' ? 'UZAY' : 'EL & YÜZ'}</span>
+            <span className="el-chip">{st.mode.toLocaleUpperCase('tr')}</span>
+            <span className="el-meta">
+              {stats.fps} FPS · {st.hands.length} el
+              {st.hands.length > 0 ? ` (${st.hands.map(h => GESTURE_LABEL[h.gesture]).join(' / ')})` : ''}
+              {canliYuzler.length > 0 ? ` · ${canliYuzler.length} yüz` : ''}
+            </span>
             <span className="el-sp" />
-            <button className={'el-btn' + (mod === 'uzay' ? ' on' : '')} onClick={() => { setEditing(false); setMod(m => (m === 'uzay' ? 'buyu' : 'uzay')); }} title="Uzay modu (U)">{mod === 'uzay' ? '✨ büyü' : '🪐 uzay'}</button>
-            <button className={'el-btn' + (mod === 'haber' ? ' on' : '')} onClick={() => { setEditing(false); setMod(m => (m === 'haber' ? 'buyu' : 'haber')); }} title="Haber modu (N)">{mod === 'haber' ? '✨ büyü' : '📰 haber'}</button>
+
+            <div className="el-seg" role="tablist" aria-label="Mod seçimi">
+              <button className={'el-btn' + (mod === 'buyu' ? ' on' : '')} onClick={() => { setEditing(false); setMod('buyu'); }}>✨ Büyü</button>
+              <button className={'el-btn' + (mod === 'uzay' ? ' on' : '')} onClick={() => { setEditing(false); setYuzPanelOpen(false); setMod('uzay'); }}>🪐 Uzay</button>
+              <button className={'el-btn' + (mod === 'haber' ? ' on' : '')} onClick={() => { setEditing(false); setYuzPanelOpen(false); setMod('haber'); }}>📰 Haber</button>
+            </div>
+
             {mod === 'uzay' && (['lab', 'gosteri', 'ekstra'] as const).map(x => (
-              <button key={x} className={'el-btn' + (sahne === x ? ' on' : '')} onClick={() => setSahne(x)} title="Sahne (G)">{x === 'lab' ? '🔬 laboratuvar' : x === 'gosteri' ? '🎆 gösteri' : '✨ ekstra'}</button>
+              <button key={x} className={'el-btn' + (sahne === x ? ' on' : '')} onClick={() => setSahne(x)} title="Sahne (G)">{x === 'lab' ? '🔬 Lab' : x === 'gosteri' ? '🎆 Gösteri' : '✨ Ekstra'}</button>
             ))}
             {mod === 'uzay' && sahne === 'ekstra' && NUMARALAR.map((n, i) => (
               <button key={n.ad} className={'el-btn' + (numara === n.ad ? ' on' : '')} onClick={() => { setNumara(n.ad); extraRef.current?.sec(n.ad, performance.now()); }} title={`${i + 1}`}>{n.etiket}</button>
             ))}
-            {mod === 'uzay' && !p.demo && <button className="el-btn" onClick={() => setArka(a => (a === 'tam' ? 'katman' : 'tam'))} title="Arka plan (B)">{arka === 'tam' ? '🏠 oda' : '🌌 tam uzay'}</button>}
-            {mod === 'buyu' && <button className="el-btn" onClick={() => void runScan()} disabled={scanning} title="Kitaplığı tara">🔍 tara</button>}
-            {mod === 'buyu' && <button className={'el-btn' + (editing ? ' on' : '')} onClick={() => setEditing(v => !v)} title="Kitaplık ayarı (K)">📚 kitaplık</button>}
-            {cams.length > 1 && <button className="el-btn" onClick={nextCam} title="Kamera değiştir (C)">⟳ kamera</button>}
-            <button className={'el-btn' + (aynaAcik ? ' on' : '')} onClick={aynaDegistir} title="Ayna (A)">↔ ayna</button>
-            <button className="el-btn" onClick={() => setAyar({ ses: !ayar.ses })} title="Efekt sesi (M)">{muted ? '🔇' : '🔊'}</button>
-            <button className={'el-btn' + (ayarOpen ? ' on' : '')} onClick={() => setAyarOpen(v => !v)} title="Efektleri aç/kapat (E)">⚙ efektler</button>
-            <button className="el-btn" onClick={p.onClose} title="Kapat (Esc)">✕</button>
+            {mod === 'uzay' && !p.demo && (
+              <button className="el-btn" onClick={() => setArka(a => (a === 'tam' ? 'katman' : 'tam'))}>{arka === 'tam' ? '🏠 Oda' : '🌌 Tam Uzay'}</button>
+            )}
+
+            {mod === 'buyu' && (
+              <button
+                className={'el-btn' + (yuzPanelOpen ? ' on' : tanimsizVar ? ' warn' : '')}
+                onClick={() => { setAyarOpen(false); setYuzPanelOpen(v => !v); }}
+                title="Yüz tanıma kayıtları"
+              >
+                👤 Yüzler ({yuzler.length})
+              </button>
+            )}
+            <button
+              className={'el-btn' + (ayarOpen ? ' on' : '')}
+              onClick={() => { setYuzPanelOpen(false); setAyarOpen(v => !v); }}
+              title="Ayarlar ve kamera (E)"
+            >
+              ⚙ Ayarlar
+            </button>
+            <button className="el-btn danger" onClick={p.onClose} title="Kapat (Esc)">✕</button>
           </div>
-          {!st.mode.includes('taraması') && !(dokunmatik && kitapAcik) && <div className="el-legend">
-            {(mod === 'haber' ? LEGEND_HABER : mod === 'uzay' ? (sahne === 'lab' ? LEGEND_LAB : sahne === 'ekstra' ? LEGEND_EKSTRA : LEGEND_UZAY) : st.mode.startsWith('kitap') ? LEGEND_KITAP : LEGEND).map(([g, t]) => <span key={g + t}><b>{g}</b> {t}</span>)}
-            {dokunmatik && mod === 'buyu' && <span className="el-dokun-ipucu">{kitapAcik ? '👆 kaydır: sayfa çevir' : '👆 kitabın sırtına dokun: raftan çıkar'}</span>}
-            <span className="el-keys">{mod === 'haber' ? '←/→ haber · ↑/↓ kategori · Enter detay · K karşılaştır · W dünya basını · / ara · Y yayın · H son dakika · R manşetler · A dünya · P basın · X takip · V duvar · I iddia · S sorular · O sabah · ⌫ geri · T temiz çekim · N kapat · Esc çık' : mod === 'uzay' ? (sahne === 'ekstra' ? '1-5 numara · G sahne · T temiz çekim · L arayüz · B arka plan · U büyü · Esc çık' : sahne === 'lab' ? 'G gösteri · Z yakınlaş · Y yaşanabilir bölge · Boşluk durdur · T temiz çekim · L arayüz · B arka plan · U büyü · Esc çık' : 'G laboratuvar · U büyü modu · B arka plan · T temiz çekim · L arayüz · D iskelet · M ses · Esc çık') : 'U uzay · N haber · L arayüz · E efektler · F yüz kilidi · K kitaplık · D iskelet · M ses · Esc çık'}</span>
-          </div>}
+
+          {tanimsizVar && !yuzPanelOpen && !ayarOpen && !editing && (
+            <div className="el-unknown-bar" onPointerDown={e => e.stopPropagation()}>
+              <span>⚠ {yuzler.length ? 'Tanımsız yüz algılandı' : 'Henüz kayıtlı yüz yok'}</span>
+              <button className="el-btn on" onClick={() => { setAyarOpen(false); setYuzPanelOpen(true); }}>+ Yüzü Kaydet</button>
+            </div>
+          )}
+
+          {mod !== 'buyu' && !st.mode.includes('taraması') && (
+            <div className="el-legend">
+              {(mod === 'haber' ? LEGEND_HABER : sahne === 'lab' ? LEGEND_LAB : sahne === 'ekstra' ? LEGEND_EKSTRA : LEGEND_UZAY).map(([g, t]) => <span key={g + t}><b>{g}</b> {t}</span>)}
+            </div>
+          )}
+
           {p.demo && stats.step && !st.mode.includes('taraması') && <div className="el-step">{stats.step}</div>}
           {mod !== 'haber' && mod !== 'uzay' && st.mode.startsWith('kitap · sayfa') && (
             <div className="el-komutlar" aria-label="Açık kitapta sesli komutlar">
@@ -1019,25 +1197,53 @@ export default function HandControl(p: HandControlProps) {
         </>
       )}
 
-      {mod === 'buyu' && !kitapAcik && !editing && (
-        <div className="el-stil-bar" onPointerDown={e => e.stopPropagation()} role="toolbar" aria-label="El efekti stilleri">
-          {EFEKT_STILLERI.map(s => (
+      {mod === 'buyu' && !kitapAcik && !editing && hud && (
+        <div className="el-dock" onPointerDown={e => e.stopPropagation()}>
+          <div className="el-hint-strip">
+            {(st.mode.startsWith('kitap') ? LEGEND_KITAP : [
+              ['✋', 'Efekt'],
+              ['✋✋', 'Mühür'],
+              ['🤏', 'Gezegen'],
+              ['✊→✋', 'Patlat'],
+              ['☝️☝️', 'Şimşek'],
+              ['👍', 'Brifing'],
+              ['✌️', 'Hava & Piyasa'],
+            ] as [string, string][]).map(([g, t]) => <span key={g + t}><b>{g}</b>{t}</span>)}
+          </div>
+          <div className="el-stil-bar" role="toolbar" aria-label="El efekti stilleri">
+            {EFEKT_STILLERI.map(s => (
+              <button
+                key={s.id}
+                className={`el-stil-btn${ayar.efektStil === s.id ? ' on' : ''}`}
+                onClick={() => setAyar({ efektStil: s.id, ates: true })}
+              >
+                <span>{s.ikon}</span> {s.ad}
+              </button>
+            ))}
             <button
-              key={s.id}
-              className={`el-stil-btn${ayar.efektStil === s.id ? ' on' : ''}`}
-              onClick={() => setAyar({ efektStil: s.id, ates: true })}
+              className="el-stil-btn planet"
+              onClick={() => {
+                const tur = ctlRef.current?.spawnOrCyclePlanet(performance.now());
+                if (tur) {
+                  const ad = GEZEGENLER.find(g => g.tur === tur)?.ad ?? tur;
+                  setToast(`🪐 ${ad} · 🤏 ile tut, ✊→✋ patlat`);
+                  setTimeout(() => setToast(null), 2000);
+                }
+              }}
+              title="Gezegen oluştur veya değiştir"
             >
-              <span>{s.ikon}</span> {s.ad}
+              <span>🪐</span> Gezegen
             </button>
-          ))}
-          <button
-            className={`el-stil-btn game${ayar.hedefAvi ? ' on' : ''}`}
-            onClick={() => setAyar({ hedefAvi: !ayar.hedefAvi })}
-          >
-            <span>🎯</span> {ayar.hedefAvi ? 'Hedef Avı · AÇIK' : 'Hedef Avı'}
-          </button>
+            <button
+              className={`el-stil-btn game${ayar.hedefAvi ? ' on' : ''}`}
+              onClick={() => setAyar({ hedefAvi: !ayar.hedefAvi })}
+            >
+              <span>🎯</span> {ayar.hedefAvi ? 'Hedef Avı · AÇIK' : 'Hedef Avı'}
+            </button>
+          </div>
         </div>
       )}
+
       {mod === 'buyu' && kitapAcik && (
         <div className="el-kitap-dokun" role="toolbar" aria-label="Açık kitap">
           <button className="el-btn" onClick={() => libRef.current?.dokunSayfa(-1)}>‹ önceki</button>
@@ -1046,6 +1252,7 @@ export default function HandControl(p: HandControlProps) {
           <button className="el-btn" onClick={() => libRef.current?.close()}>↩ rafa koy</button>
         </div>
       )}
+
       {(p.caption || p.core === 'thinking') && (
         <div className={'el-caption ' + p.core}>
           <span className="el-dot" />
@@ -1056,9 +1263,117 @@ export default function HandControl(p: HandControlProps) {
       {!p.demo && rafKamera && aktifKamera?.id && rafKamera !== aktifKamera.id && libBooks.some(b => b.kutu) && (
         <button className="el-kamera-uyari" onClick={() => void runScan()} disabled={scanning}>Bu raf haritası başka kamerayla tarandı · <b>{scanning ? 'TARANIYOR…' : 'KİTAPLIĞI YENİDEN TARA'}</b></button>
       )}
+
+      {yuzPanelOpen && (
+        <aside className="el-yuz-panel" onPointerDown={e => e.stopPropagation()}>
+          <header>
+            <b>👤 YÜZ TANIMA KAYITLARI</b>
+            <button className="el-btn" onClick={() => setYuzPanelOpen(false)}>✕</button>
+          </header>
+
+          <div className="el-yuz-form">
+            <input
+              type="text"
+              placeholder="Ad Soyad (ör. Görkem Yorulmaz, Anne, Ahmet…)"
+              value={yuzAd}
+              onChange={e => setYuzAd(e.target.value)}
+              disabled={yuzTaraniyor}
+            />
+            <div className="el-yuz-roller">
+              {(['Sahip', 'Aile', 'Arkadaş', 'Misafir'] as const).map(rol => (
+                <button
+                  key={rol}
+                  type="button"
+                  className={`el-rol-btn${yuzRol === rol ? ' on' : ''}`}
+                  style={{ color: ROL_RENK[rol] }}
+                  onClick={() => setYuzRol(rol)}
+                >
+                  {rol}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              placeholder="İsteğe bağlı karşılama sözü (ör. Hoş geldin efendim)"
+              value={yuzSelam}
+              onChange={e => setYuzSelam(e.target.value)}
+              disabled={yuzTaraniyor}
+            />
+            <button
+              className="el-btn on"
+              onClick={() => void yuzuTaraVeKaydet()}
+              disabled={yuzTaraniyor}
+              style={{ width: '100%', padding: '10px 14px', fontSize: 13.5 }}
+            >
+              {yuzTaraniyor ? '⏳ Yüz taranıyor — kameraya bak…' : '📸 Kameradan Yüzü Tara & Kaydet (5 Kare)'}
+            </button>
+          </div>
+
+          <div className="el-yuz-list">
+            {yuzler.length === 0 ? (
+              <div className="el-yuz-bos">
+                Henüz kayıtlı kimse yok. Kameraya bakıp yukarıdan önce kendi yüzünü, sonra aile veya arkadaşlarını tek tek kaydet. Kayıtlı olmayan herkes <b>BİLİNMEYEN KİŞİ</b> olarak işaretlenir.
+              </div>
+            ) : (
+              yuzler.map(k => {
+                const canli = canliMap.get(k.id);
+                return (
+                  <div key={k.id} className={`el-yuz-kart${canli ? ' canli' : ''}`}>
+                    {k.onizleme ? (
+                      <img className="el-yuz-avatar" src={k.onizleme} alt={k.ad} style={{ borderColor: k.renk || '#38e8ff' }} />
+                    ) : (
+                      <div className="el-yuz-avatar" style={{ borderColor: k.renk || '#38e8ff', color: k.renk || '#38e8ff' }}>
+                        {k.ad.slice(0, 1).toLocaleUpperCase('tr')}
+                      </div>
+                    )}
+                    <div className="el-yuz-info">
+                      <b>{k.ad}</b>
+                      <span style={{ color: k.renk || '#38e8ff' }}>
+                        {k.rol} · {k.ornekler.length} tarama{canli ? ` · ● %${Math.round(canli.benzerlik * 100)}` : ''}
+                      </span>
+                    </div>
+                    <div className="el-yuz-aks">
+                      <button
+                        className="el-btn"
+                        title="Farklı ışık/açı ekleyerek tanımayı güçlendir"
+                        disabled={yuzTaraniyor}
+                        onClick={() => void yuzuTaraVeKaydet(k.id)}
+                      >
+                        + Açı
+                      </button>
+                      <button
+                        className="el-btn danger"
+                        title="Kişiyi sil"
+                        disabled={yuzTaraniyor}
+                        onClick={() => void yuzSil(k.id, k.ad)}
+                      >
+                        🗑
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+      )}
+
       {ayarOpen && (
         <aside className="el-ayar" onPointerDown={e => e.stopPropagation()}>
-          <header><b>EFEKTLER</b><button className="el-btn" onClick={() => setAyarOpen(false)}>✕</button></header>
+          <header><b>⚙ EL & KAMERA AYARLARI</b><button className="el-btn" onClick={() => setAyarOpen(false)}>✕</button></header>
+          <div className="el-ayar-aksiyonlar">
+            {cams.length > 1 && <button className="el-btn" onClick={nextCam}>⟳ Kamera Değiştir</button>}
+            <button className={'el-btn' + (aynaAcik ? ' on' : '')} onClick={aynaDegistir}>↔ Ayna {aynaAcik ? 'Açık' : 'Kapalı'}</button>
+            <button className="el-btn" onClick={() => setAyar({ ses: !ayar.ses })}>{muted ? '🔇 Ses Kapalı' : '🔊 Ses Açık'}</button>
+            <button
+              className="el-btn"
+              onClick={() => { if (ctlRef.current) ctlRef.current.debug = !ctlRef.current.debug; setToast('El iskeleti değiştirildi'); setTimeout(() => setToast(null), 1400); }}
+            >
+              🦴 İskelet
+            </button>
+            {mod === 'buyu' && <button className="el-btn" onClick={() => { setAyarOpen(false); void runScan(); }} disabled={scanning}>🔍 Kitaplık Tara</button>}
+            {mod === 'buyu' && <button className={'el-btn' + (editing ? ' on' : '')} onClick={() => { setAyarOpen(false); setEditing(v => !v); }}>📚 Kitaplık Düzenle</button>}
+          </div>
           {AYAR_LISTESI.map(({ k, ad, alt }) => (
             <label key={k} className={ayar[k] ? 'on' : ''}>
               <input type="checkbox" checked={ayar[k]} onChange={e => setAyar({ [k]: e.target.checked })} />
@@ -1066,17 +1381,6 @@ export default function HandControl(p: HandControlProps) {
               {alt && <em>{alt}</em>}
             </label>
           ))}
-          <label className={aynaAcik ? 'on' : ''}>
-            <input type="checkbox" checked={aynaAcik} onChange={aynaDegistir} />
-            <span>↔ Ayna (bu kamera)</span>
-            <em>A · {aktifKamera?.ad ? aktifKamera.ad.slice(0, 28) : p.demo ? 'demo' : 'kamera'}</em>
-          </label>
-          <div className="el-ayar-row">
-            <span>🤏 Kendine çekme eşiği</span>
-            <select value={String(ayar.cekmeEsigi)} onChange={e => setAyar({ cekmeEsigi: Number(e.target.value) })}>
-              {[0.12, 0.16, 0.22, 0.3, 0.4].map(v => <option key={v} value={v}>{`%${Math.round(v * 100)} yaklaşma${v === 0.22 ? ' (varsayılan)' : v < 0.22 ? ' · daha kolay' : ' · daha zor'}`}</option>)}
-            </select>
-          </div>
           <div className="el-ayar-row">
             <span>🪐 Gezegen</span>
             <select value={ayar.gezegenTur} onChange={e => setAyar({ gezegenTur: e.target.value as ElAyar['gezegenTur'] })}>
@@ -1084,7 +1388,7 @@ export default function HandControl(p: HandControlProps) {
               {GEZEGENLER.map(g => <option key={g.tur} value={g.tur}>{g.ad}</option>)}
             </select>
           </div>
-          <p>Bu cihazda saklanır. Kapalı efekt hiç tetiklenmez. Sesle: "Jarvis, Mars yap". Kısayol: <b>E</b></p>
+          <p>Yüz kayıtları bulut hesabında, efekt ayarları bu cihazda saklanır.</p>
         </aside>
       )}
       {moved && !editing && <button className="el-warn" onClick={() => void runScan()} disabled={scanning}>⚠ KAMERA KIPIRDAMIŞ · {scanning ? 'TARANIYOR…' : dokunmatik ? 'DOKUN: YENİDEN TARA' : 'YENİDEN TARA (tıkla ya da K)'}</button>}

@@ -17,9 +17,9 @@ export type Eylem =
 export interface Kontrol { jest: Gesture; ad: string; sure: number; eylem: Eylem }
 
 export const KONTROLLER: Kontrol[] = [
-  { jest: 'basparmak', ad: '☀ GÜNÜN BRİFİNGİ', sure: 950, eylem: { tip: 'komut', metin: 'Jarvis, aydınlat beni' } },
-  { jest: 'zafer', ad: '📈 HAVA & PİYASA', sure: 900, eylem: { tip: 'komut', metin: 'Jarvis, İzmir hava durumu ve dolar altın kaç?' } },
-  { jest: 'yumruk', ad: '■ SUSTUR', sure: 1600, eylem: { tip: 'sustur' } },
+  { jest: 'basparmak', ad: '☀ GÜNÜN BRİFİNGİ', sure: 750, eylem: { tip: 'komut', metin: 'Jarvis, aydınlat beni' } },
+  { jest: 'zafer', ad: '📈 HAVA & PİYASA', sure: 750, eylem: { tip: 'komut', metin: 'Jarvis, hava durumu ve dolar altın kaç?' } },
+  { jest: 'yumruk', ad: '■ SUSTUR', sure: 1150, eylem: { tip: 'sustur' } },
 ];
 
 // ------------------------------------------------------------------
@@ -79,6 +79,20 @@ export class Controller {
     return false;
   }
 
+  /** Tek dokunuşla gezegen oluştur / sıradaki gezegene dönüştür */
+  spawnOrCyclePlanet(now: number): GezegenTur {
+    const tur = GEZEGENLER[this.planetCycle++ % GEZEGENLER.length].tur;
+    if (this.fx.planet) {
+      this.fx.planet.setTur(tur, now);
+    } else {
+      const r = Math.max(54, Math.min(this.fx.W, this.fx.H) * 0.14);
+      this.fx.planet = new Planet(this.fx.W / 2, this.fx.H * 0.44, r, now, tur);
+      this.fx.planet.held = false;
+    }
+    this.sfx.form();
+    return tur;
+  }
+
   fx: Fx;
   sfx: Sfx;
   constructor(fx: Fx, sfx: Sfx) { this.fx = fx; this.sfx = sfx; }
@@ -91,6 +105,11 @@ export class Controller {
 
   update(raw: RawHand[], now: number, dt: number): Status {
     const fx = this.fx;
+    const A = this.ayar;
+    // Efekt stili ve hedef avı bayrağı çizimlerden ÖNCE güncellenmeli
+    fx.stil = A.efektStil;
+    fx.hedefAvi = A.hedefAvi;
+
     // 1) Elleri güncelle, kaybolanları düşür
     const seen = new Set<string>();
     for (const r of raw) {
@@ -101,9 +120,9 @@ export class Controller {
       if (changed) this.onGestureChange(h, now);
     }
     for (const [id, h] of this.hands) {
-      if (!seen.has(id) && now - h.lastSeen > 220) { h.reset(); this.hands.delete(id); }
+      if (!seen.has(id) && now - h.lastSeen > 260) { h.reset(); this.hands.delete(id); }
     }
-    const live = [...this.hands.values()].filter(h => seen.has(h.id) || now - h.lastSeen < 220);
+    const live = [...this.hands.values()].filter(h => seen.has(h.id) || now - h.lastSeen < 260);
     // Uzay ve haber modu: eller doğrudan sahneye gider (büyü efektleri ve kitaplık çalışmaz)
     if (this.mode !== 'buyu' && this.space) {
       const r = this.space.update(live, now, dt);
@@ -112,7 +131,6 @@ export class Controller {
     }
     // Kitaplık önceliklidir: kitap dışarıdayken ateş/mühür/gezegen/şimşek ve basılı tutma kontrolleri kapalı;
     // kitaplık bölgesindeki el çimdikle gezegen OLUŞTURMAZ, kitap seçer.
-    const A = this.ayar;
     const lib = A.kitaplik ? this.library?.update(live, now, dt) ?? null : null;
     const cap = this.captured = !!lib?.capture;
     // Raf bölgesindeki el (kitaba uzanıyor): ateş, iz ve şimşek çıkmasın (ayar)
@@ -131,12 +149,12 @@ export class Controller {
       const wantFire = A.ates && !!h && h.gesture === 'acik' && !twoOpen && !cap && !quiet(h);
       const wantSigil = !!h && twoOpen;
       const before = f.fire;
-      f.fire = Math.max(0, Math.min(1, f.fire + (wantFire ? dt * 3.5 : -dt * 6)));
+      f.fire = Math.max(0, Math.min(1, f.fire + (wantFire ? dt * 4.2 : -dt * 6)));
       if (before === 0 && f.fire > 0) this.sfx.ignite();
       if (h && f.fire > 0) fx.fireHand(h.pts, h.shape.size, f.fire, dt, h.vel);
       roar = Math.max(roar, f.fire);
       const sb = f.sigil;
-      f.sigil = Math.max(0, Math.min(1, f.sigil + (wantSigil ? dt * 2.2 : -dt * 3)));
+      f.sigil = Math.max(0, Math.min(1, f.sigil + (wantSigil ? dt * 2.5 : -dt * 3)));
       if (sb === 0 && f.sigil > 0) this.sfx.sigil();
       if (h && wantSigil) {
         const s = h.shape;
@@ -165,8 +183,8 @@ export class Controller {
       pl.roll = -0.25 + Math.atan2(r.shape.pinchPt.y - l.shape.pinchPt.y, r.shape.pinchPt.x - l.shape.pinchPt.x) * 0.8;
     } else if (pinching.length >= 1) {
       const h = pinching.find(x => x.id === this.heldBy) ?? pinching[0];
-      if (!pl && now - this.lastBoom > 700) {
-        pl = fx.planet = new Planet(h.shape.pinchPt.x, h.shape.pinchPt.y - h.shape.size * 0.15, h.shape.size * 0.7, now, this.nextTur());
+      if (!pl && now - this.lastBoom > 600) {
+        pl = fx.planet = new Planet(h.shape.pinchPt.x, h.shape.pinchPt.y - h.shape.size * 0.15, Math.max(46, h.shape.size * 0.72), now, this.nextTur());
         this.sfx.form();
       }
       if (pl) {
@@ -182,7 +200,7 @@ export class Controller {
       pl.held = false;
       this.heldBy = null;
       // Fırlat: el hızlı hareket ederken bırakıldıysa gezegen o yöne uçar
-      if (Math.hypot(this.planetVel.x, this.planetVel.y) < 900) this.planetVel = { x: 0, y: 0 };
+      if (Math.hypot(this.planetVel.x, this.planetVel.y) < 850) this.planetVel = { x: 0, y: 0 };
     }
     if (pl && !pl.held && (this.planetVel.x || this.planetVel.y)) {
       pl.tx += this.planetVel.x * dt; pl.ty += this.planetVel.y * dt;
@@ -193,8 +211,6 @@ export class Controller {
     fx.dust(dt);
 
     // 4) Şimşek, ışık izi ve Hedef Avı mini-oyunu
-    fx.stil = A.efektStil;
-    fx.hedefAvi = A.hedefAvi;
     if (twoPoint) {
       fx.lightning(both![0].pts[8], both![1].pts[8], 1);
       this.sfx.setCrackle(1);
@@ -203,18 +219,18 @@ export class Controller {
     if (A.hedefAvi) {
       const vuruslar: (P & { r: number })[] = [];
       for (const h of live) {
-        vuruslar.push({ x: h.pts[8].x, y: h.pts[8].y, r: 28 });
+        vuruslar.push({ x: h.pts[8].x, y: h.pts[8].y, r: 32 });
         if (h.gesture === 'acik') {
-          vuruslar.push({ x: h.shape.palm.x, y: h.shape.palm.y, r: h.shape.size * 0.65 });
+          vuruslar.push({ x: h.shape.palm.x, y: h.shape.palm.y, r: h.shape.size * 0.72 });
           if (A.efektStil === 'plazma') {
             const dx = h.pts[12].x - h.pts[0].x, dy = h.pts[12].y - h.pts[0].y;
             const len = Math.hypot(dx, dy) || 1;
             const cx = h.pts[9].x * 0.6 + h.pts[0].x * 0.4, cy = h.pts[9].y * 0.6 + h.pts[0].y * 0.4;
-            for (const f of [1.2, 2.2, 3.1]) vuruslar.push({ x: cx + (dx / len) * h.shape.size * f, y: cy + (dy / len) * h.shape.size * f, r: 30 });
+            for (const f of [1.2, 2.2, 3.1]) vuruslar.push({ x: cx + (dx / len) * h.shape.size * f, y: cy + (dy / len) * h.shape.size * f, r: 34 });
           }
         }
       }
-      if (now - this.lastBoom < 240) {
+      if (now - this.lastBoom < 260) {
         for (const h of live) vuruslar.push({ x: h.shape.palm.x, y: h.shape.palm.y, r: h.shape.size * 3.8 });
       }
       if (fx.hedefGuncelle(dt, now, vuruslar)) this.sfx.confirm();
@@ -226,7 +242,7 @@ export class Controller {
       const f = this.fxOf(h.id);
       const k = KONTROLLER.find(c => c.jest === h.gesture);
       if (!k || (h.gesture === 'yumruk' && (fx.planet?.held))) { f.holdDone = 0; continue; }
-      const p = Math.max(0, (now - h.since - 350) / k.sure); // ilk 350 ms halka görünmez: geçiş jestleri tetiklemesin
+      const p = Math.max(0, (now - h.since - 220) / k.sure); // ilk 220 ms halka görünmez: geçiş jestleri tetiklemesin
       if (p <= 0) continue;
       const fired = f.holdFired === h.since;
       if (!fired && p >= 1) {

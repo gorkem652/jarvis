@@ -27,6 +27,7 @@ const ESITLENECEK: { key: string; dosya: string; maxBoyut: number }[] = [
   { key: 'finans_alarmlar', dosya: 'finans-alarmlar.json', maxBoyut: 65_536 },
   { key: 'ultron_kurallar', dosya: 'ultron-kurallar.json', maxBoyut: 65_536 },
   { key: 'sunumlar', dosya: 'sunumlar.json', maxBoyut: 240_000 },
+  { key: 'yuzler', dosya: 'yuzler.json', maxBoyut: 240_000 },
   { key: 'state', dosya: 'state.json', maxBoyut: 240_000 },
 ];
 

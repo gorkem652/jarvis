@@ -41,10 +41,10 @@ const mid = (a: P, b: P): P => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 /** Parmak açık mı: ucun bileğe uzaklığı orta ekleminkinden belirgin büyükse. Dönüşten bağımsız. */
 function extended(p: P[], mcp: number, pip: number, tip: number): boolean {
   const w = p[0];
-  return d(p[tip], w) > d(p[pip], w) * 1.12 && d(p[tip], w) > d(p[mcp], w) * 1.25;
+  return d(p[tip], w) > d(p[pip], w) * 1.07 && d(p[tip], w) > d(p[mcp], w) * 1.18;
 }
 
-export function analyze(p: P[]): HandShape {
+export function analyze(p: P[], wasPinching = false): HandShape {
   const size = Math.max(1, d(p[0], p[9]));
   const palm: P = {
     x: (p[0].x + p[5].x + p[9].x + p[13].x + p[17].x) / 5,
@@ -55,7 +55,7 @@ export function analyze(p: P[]): HandShape {
   const ring = extended(p, 13, 14, 16);
   const pinky = extended(p, 17, 18, 20);
   // Başparmak: ucu serçe kökünden ve işaret kökünden uzaksa açık
-  const thumb = d(p[4], p[17]) > d(p[3], p[17]) * 1.08 && d(p[4], p[5]) > size * 0.42;
+  const thumb = d(p[4], p[17]) > d(p[3], p[17]) * 1.05 && d(p[4], p[5]) > size * 0.36;
   const pinch = d(p[4], p[8]) / size;
   const roll = Math.atan2(p[9].x - p[0].x, -(p[9].y - p[0].y));
   const face = Math.min(1, d(p[5], p[17]) / (size * 0.78));
@@ -63,12 +63,15 @@ export function analyze(p: P[]): HandShape {
 
   let gesture: Gesture = 'diger';
   const folded4 = !idx && !midF && !ring && !pinky;
-  // 👍: dört parmak kapalı, başparmak açık ve elin en üst noktası, yukarı bakıyor
+  const folded3 = !midF && !ring && !pinky;
+  // 👍: parmaklar kapalı, başparmak açık ve yukarı bakıyor
   const tv = { x: p[4].x - p[2].x, y: p[4].y - p[2].y };
-  const thumbUp = folded4 && thumb && -tv.y / Math.max(1, Math.hypot(tv.x, tv.y)) > 0.6 &&
-    p[4].y < Math.min(p[5].y, p[9].y, p[13].y, p[17].y) - size * 0.2;
-  // 🤏: uçlar birleşik ve işaret ucu avuca kıvrılmamış (yumrukta başparmak işaretin üstüne yatar)
-  const pinching = pinch < 0.3 && d(p[8], p[0]) > size * 0.95;
+  const thumbUp = (folded4 || (folded3 && d(p[8], p[0]) < size * 1.25)) && thumb &&
+    -tv.y / Math.max(1, Math.hypot(tv.x, tv.y)) > 0.48 &&
+    p[4].y < Math.min(p[9].y, p[13].y, p[17].y) - size * 0.12;
+  // 🤏: başparmak ile işaret ucu yakın (histerezis ile gezegen bırakılmaz)
+  const pinchLimit = wasPinching ? 0.52 : 0.43;
+  const pinching = pinch < pinchLimit && d(p[8], p[0]) > size * 0.76 && (midF || ring || pinky || d(p[8], p[5]) > size * 0.32);
   if (thumbUp) gesture = 'basparmak';
   else if (pinching) gesture = 'cimdik';
   else if (idx && midF && ring && pinky) gesture = 'acik';
@@ -94,7 +97,7 @@ export class OneEuro {
   private minCutoff: number;
   private beta: number;
   private dCutoff: number;
-  constructor(minCutoff = 1.4, beta = 0.012, dCutoff = 1.0) { this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff; }
+  constructor(minCutoff = 1.6, beta = 0.015, dCutoff = 1.0) { this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff; }
   filter(v: number, dt: number) {
     if (dt <= 0) dt = 1 / 60;
     const prev = this.x.y;
@@ -134,19 +137,19 @@ export class TrackedHand {
   update(raw: P[], now: number, dt: number): { changed: boolean } {
     if (!this.filters.length) this.filters = Array.from({ length: raw.length * 2 }, () => new OneEuro());
     this.pts = raw.map((q, i) => ({ x: this.filters[i * 2].filter(q.x, dt), y: this.filters[i * 2 + 1].filter(q.y, dt), z: q.z }));
-    this.shape = analyze(this.pts);
+    this.shape = analyze(this.pts, this.gesture === 'cimdik');
     const pp = this.shape.palm;
     if (this.prevPalm && dt > 0) {
-      const k = 0.35;
+      const k = 0.38;
       this.vel = { x: this.vel.x * (1 - k) + ((pp.x - this.prevPalm.x) / dt) * k, y: this.vel.y * (1 - k) + ((pp.y - this.prevPalm.y) / dt) * k };
     }
     this.prevPalm = pp;
     this.lastSeen = now;
-    // Kararlılık: yeni jest 3 kare üst üste görülmeli (yaklaşık 100 ms)
+    // Kararlılık: 2 kare üst üste (~65 ms)
     const g = this.shape.gesture;
     if (g === this.cand) this.candN++;
     else { this.cand = g; this.candN = 1; }
-    const need = this.gesture === 'diger' ? 2 : 3;
+    const need = 2;
     if (this.cand !== this.gesture && this.candN >= need) {
       if (this.gesture === 'yumruk') this.lastFist = now;
       this.prevGesture = this.gesture;

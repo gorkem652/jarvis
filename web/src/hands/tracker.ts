@@ -24,7 +24,7 @@ export async function openCamera(video: HTMLVideoElement, deviceId?: string): Pr
     audio: false,
     video: {
       ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
-      width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60, max: 60 },
+      width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 },
     },
   });
   video.srcObject = stream;
@@ -61,9 +61,9 @@ export async function loadLandmarker(onStatus?: (s: string) => void): Promise<{ 
     baseOptions: { modelAssetPath: path, delegate },
     runningMode: 'VIDEO',
     numHands: 2,
-    minHandDetectionConfidence: 0.6,
-    minHandPresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
   });
   try {
     return { lm: await make('GPU'), delegate: 'GPU' };
