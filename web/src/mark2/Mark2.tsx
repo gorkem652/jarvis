@@ -12,7 +12,7 @@ import { HudCore } from './HudCore';
 import { Orbit } from './Orbit';
 import { Box, DateDial, DayRuler, RingGauge, RoundButton, Row, WeatherDial } from './parts';
 import { pad2, useClientStats, useNow } from './stats';
-import { progressOf, statusText, type HomeState } from '../components/HomePanel';
+import type { HomeState } from '../components/HomePanel';
 import type { PcSekme, PcState } from '../components/PcPanel';
 import { FinansSeridi, type FinansKalem } from '../components/JarvisEkstralar';
 import './mark2.css';
@@ -281,7 +281,7 @@ export default function Mark2(p: Mark2Props) {
           </Box>
         ) : (
           <Box title="GÜNDEM" meta={src ? `${src.total} haber` : ''} className="m2-list">
-            {(src?.headlines ?? []).slice(0, 7).map((h, i) => (
+            {(src?.headlines ?? []).slice(0, 11).map((h, i) => (
               <div key={i} className="m2-li">
                 <span className="n">{hhmm(h.published_at)}</span>
                 <span className="t">{h.title}<em>{h.source}</em></span>
@@ -290,16 +290,6 @@ export default function Mark2(p: Mark2Props) {
             {!src?.headlines.length && <div className="m2-li dim">haber alınamadı</div>}
           </Box>
         )}
-        {/* Akıllı ev: anlık durum (OTURUM ölçümlerinin yerini aldı; ev daha işe yarar) */}
-        <Box title="EV" meta={p.home ? (p.home.mode === 'simulasyon' ? 'simülasyon' : 'Home Assistant') : ''} className="m2-home">
-          <button className="m2-home-open" onClick={p.onHome} aria-label="Akıllı ev panelini aç" />
-          {(p.home?.devices ?? []).map(d => {
-            const active = d.tur === 'isik' ? d.acik : d.durum !== 'beklemede';
-            const frac = d.tur === 'isik' ? (d.acik ? d.parlaklik / 100 : 0) : progressOf(d);
-            return <Row key={d.id} k={d.tur === 'isik' ? d.oda : d.tur === 'turk_kahve' ? 'türk kahvesi' : 'filtre kahve'} v={statusText(d)} frac={frac} tone={active ? (d.tur === 'isik' ? 'warn' : 'ok') : 'dim'} />;
-          })}
-          {!p.home && <Row k="ev" v="bağlantı yok" tone="dim" />}
-        </Box>
       </aside>
 
       <footer className="m2-dock">
@@ -325,7 +315,6 @@ export default function Mark2(p: Mark2Props) {
           <RoundButton label="Bekçi" onClick={p.onBekci}><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg></RoundButton>
           <RoundButton label="Gökyüzü" onClick={p.onSky}><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z" /><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5 15.5l.6 1.4 1.4.6-1.4.6L5 19.5l-.6-1.4-1.4-.6 1.4-.6z" /></svg></RoundButton>
           <RoundButton label="Kitaplık" onClick={p.onLibrary}><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM9 4h3v16H9z" /><path d="M14.5 5.2l2.9-.8 3.6 15-2.9.8z" /></svg></RoundButton>
-          <RoundButton label="Ev" onClick={p.onHome}><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></svg></RoundButton>
           <RoundButton label="Ayarlar" onClick={() => p.onDrawer('ayarlar')}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></svg></RoundButton>
         </div>
       </footer>
