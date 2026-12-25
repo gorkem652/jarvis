@@ -16,11 +16,10 @@ export type Eylem =
 
 export interface Kontrol { jest: Gesture; ad: string; sure: number; eylem: Eylem }
 
-/** Jest → Jarvis eylemi. Değiştirmek için bu listeyi düzenleyin. `sure`: kaç ms basılı tutulmalı. */
 export const KONTROLLER: Kontrol[] = [
-  { jest: 'basparmak', ad: '☕ TÜRK KAHVESİ', sure: 1000, eylem: { tip: 'komut', metin: 'Jarvis, bana bol köpüklü bir Türk kahvesi yap' } },
-  { jest: 'zafer', ad: '💡 SALON IŞIĞI', sure: 900, eylem: { tip: 'isik', id: 'salon_isik' } },
-  { jest: 'yumruk', ad: '■ SUSTUR', sure: 1800, eylem: { tip: 'sustur' } },
+  { jest: 'basparmak', ad: '☀ GÜNÜN BRİFİNGİ', sure: 950, eylem: { tip: 'komut', metin: 'Jarvis, aydınlat beni' } },
+  { jest: 'zafer', ad: '📈 HAVA & PİYASA', sure: 900, eylem: { tip: 'komut', metin: 'Jarvis, İzmir hava durumu ve dolar altın kaç?' } },
+  { jest: 'yumruk', ad: '■ SUSTUR', sure: 1600, eylem: { tip: 'sustur' } },
 ];
 
 // ------------------------------------------------------------------
@@ -193,12 +192,33 @@ export class Controller {
     }
     fx.dust(dt);
 
-    // 4) Şimşek ve ışık izi
+    // 4) Şimşek, ışık izi ve Hedef Avı mini-oyunu
+    fx.stil = A.efektStil;
+    fx.hedefAvi = A.hedefAvi;
     if (twoPoint) {
       fx.lightning(both![0].pts[8], both![1].pts[8], 1);
       this.sfx.setCrackle(1);
     }
     for (const h of live) fx.trail(h.id, A.iz && h.gesture === 'isaret' && !twoPoint && !cap && !lib?.zone.has(h.id) ? h.pts[8] : null, now);
+    if (A.hedefAvi) {
+      const vuruslar: (P & { r: number })[] = [];
+      for (const h of live) {
+        vuruslar.push({ x: h.pts[8].x, y: h.pts[8].y, r: 28 });
+        if (h.gesture === 'acik') {
+          vuruslar.push({ x: h.shape.palm.x, y: h.shape.palm.y, r: h.shape.size * 0.65 });
+          if (A.efektStil === 'plazma') {
+            const dx = h.pts[12].x - h.pts[0].x, dy = h.pts[12].y - h.pts[0].y;
+            const len = Math.hypot(dx, dy) || 1;
+            const cx = h.pts[9].x * 0.6 + h.pts[0].x * 0.4, cy = h.pts[9].y * 0.6 + h.pts[0].y * 0.4;
+            for (const f of [1.2, 2.2, 3.1]) vuruslar.push({ x: cx + (dx / len) * h.shape.size * f, y: cy + (dy / len) * h.shape.size * f, r: 30 });
+          }
+        }
+      }
+      if (now - this.lastBoom < 240) {
+        for (const h of live) vuruslar.push({ x: h.shape.palm.x, y: h.shape.palm.y, r: h.shape.size * 3.8 });
+      }
+      if (fx.hedefGuncelle(dt, now, vuruslar)) this.sfx.confirm();
+    }
 
     // 5) Basılı tutma kontrolleri
     this.holds = lib?.holds ?? [];
@@ -225,7 +245,7 @@ export class Controller {
     fx.render(dt, now, sigils, this.holds);
     if (this.debug) for (const h of live) fx.skeleton(h.pts, `${h.id} · ${h.gesture}`);
 
-    const mode = lib?.mode ? lib.mode : fx.planet ? (fx.planet.held ? 'gezegen' : 'gezegen · serbest') : twoOpen ? 'mühür' : twoPoint ? 'şimşek' : live.some(h => h.gesture === 'acik') ? 'ateş' : live.length ? 'hazır' : 'el bekleniyor';
+    const mode = lib?.mode ? lib.mode : A.hedefAvi ? `hedef avı · ${fx.skor}` : fx.planet ? (fx.planet.held ? 'gezegen' : 'gezegen · serbest') : twoOpen ? 'mühür' : twoPoint ? 'şimşek' : live.some(h => h.gesture === 'acik') ? A.efektStil : live.length ? 'hazır' : 'el bekleniyor';
     return { hands: live.map(h => ({ id: h.id, gesture: h.gesture })), mode };
   }
 

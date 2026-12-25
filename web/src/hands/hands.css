@@ -321,3 +321,52 @@
   .el-kamera-uyari { top: calc(150px + env(safe-area-inset-top)); max-width: calc(100% - 24px); font-size: 12px; }
   .el-legend { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); padding: 6px 10px; gap: 4px 10px; }
 }
+
+/* Hızlı 6 Efekt Stili + Hedef Avı Alt Şeridi */
+.el-stil-bar {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  max-width: 96vw;
+  overflow-x: auto;
+  border-radius: 999px;
+  background: rgba(4, 14, 26, 0.78);
+  border: 1px solid rgba(56, 232, 255, 0.38);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+}
+.el-stil-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(56, 232, 255, 0.24);
+  color: #d6f4ff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: 'Rajdhani', 'Rubik', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+}
+.el-stil-btn.on {
+  background: rgba(56, 232, 255, 0.28);
+  border-color: #38e8ff;
+  color: #fff;
+  box-shadow: 0 0 14px rgba(56, 232, 255, 0.45);
+}
+.el-stil-btn.game.on {
+  background: rgba(255, 195, 45, 0.28);
+  border-color: #ffd54f;
+  color: #fff7d6;
+  box-shadow: 0 0 16px rgba(255, 200, 60, 0.5);
+}

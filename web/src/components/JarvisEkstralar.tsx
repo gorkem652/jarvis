@@ -47,13 +47,33 @@ export const finansAlarmSil = (id: string) =>
 export type EkstraKomut =
   | { tip: 'tahta' }
   | { tip: 'stand'; acik: boolean }
+  | { tip: 'sunum'; konu?: string; tarz?: 'stark' | 'kurumsal' | 'minimal' | 'cyberpunk' | 'akademik' | 'sinematik'; slaytSayisi?: number; otomatikBaslat?: boolean }
   | { tip: 'hatirlatici_panel'; sekme: 'hatirlatici' | 'finans' }
   | { tip: 'hatirlatici_ekle'; metin: string; dakika?: number; saniye?: number; saat?: string }
   | { tip: 'finans_alarm'; sembol: FinansSembol; yon: 'ust' | 'alt'; hedef: number };
 
-/** Doğal Türkçe sesli komutlar: "15 dakika sonra hatırlat", "dolar 45'i geçerse haber ver", "beyaz tahtayı aç", "stand modu" */
+/** Doğal Türkçe sesli komutlar: "15 dakika sonra hatırlat", "dolar 45'i geçerse haber ver", "sunum yap", "beyaz tahtayı aç", "stand modu" */
 export function ekstraKomutCoz(metin: string): EkstraKomut | null {
   const t = metin.trim().toLocaleLowerCase('tr');
+  if (/(sunum\s*(yap|haz[ıi]rla|olu[şs]tur|a[çc])|slayt\s*(yap|haz[ıi]rla|olu[şs]tur))/.test(t)) {
+    const tarz =
+      /cyberpunk|neon|siber/.test(t) ? 'cyberpunk'
+        : /kurumsal|[şs]irket|i[şs]\s*plan|profesyonel/.test(t) ? 'kurumsal'
+          : /minimal|sade|apple/.test(t) ? 'minimal'
+            : /akademik|bilimsel|tez|ders/.test(t) ? 'akademik'
+              : /sinematik|hikaye|dramatik/.test(t) ? 'sinematik'
+                : 'stark';
+    const sayiM = t.match(/\b(\d{1,2})\s*(slayt|sayfa)/);
+    const slaytSayisi = sayiM ? Math.max(4, Math.min(12, Number(sayiM[1]))) : 7;
+    const konu = metin
+      .replace(/\b(jarvis|bana|l[üu]tfen|hakk[ıi]nda|üzerine|[üu]zerine|ile\s*ilgili|tarz[ıi]nda|stilinde|bir|sunum\s*(yap|haz[ıi]rla|olu[şs]tur|a[çc])|slayt\s*(yap|haz[ıi]rla|olu[şs]tur))\b/gi, ' ')
+      .replace(/\b\d{1,2}\s*(slayt(l[ıi]k)?|sayfa(l[ıi]k)?)\b/gi, ' ')
+      .replace(/\b(stark|hud|iron\s*man|cyberpunk|neon|kurumsal|minimal(ist)?|akademik|bilimsel|sinematik)\b/gi, ' ')
+      .replace(/[.,!?]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return { tip: 'sunum', konu: konu || undefined, tarz, slaytSayisi, otomatikBaslat: konu.length >= 2 };
+  }
   if (/(beyaz\s*tahta|[çc]izim\s*tahta|s-?pen\s*tahta|tahtay[ıi]\s*a[çc])/.test(t)) return { tip: 'tahta' };
   if (/(stand\s*modu|ba[şs]ucu\s*modu|masa[üu]st[üu]\s*saat)/.test(t)) return { tip: 'stand', acik: !/kapat|[çc][ıi]k/.test(t) };
   if (/hat[ıi]rlat[ıi]c[ıi]lar[ıi]?\s*(a[çc]|g[öo]ster)|alarmlar[ıi]m/.test(t)) return { tip: 'hatirlatici_panel', sekme: 'hatirlatici' };

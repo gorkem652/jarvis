@@ -71,6 +71,7 @@ function highlightsFor(text: string): Highlight[] {
 }
 
 import { BeyazTahta, HatirlaticiFinansModal, StandModu, ekstraKomutCoz, finansAlarmEkle, finansGetir, hatirlaticiEkle, useHeyJarvis, type FinansKalem } from './components/JarvisEkstralar';
+import { SunumModu, type SunumBaslangic } from './components/SunumModu';
 
 const SUGGESTIONS = ['Jarvis, aydınlat beni', 'Devam et'];
 
@@ -227,6 +228,7 @@ export default function App() {
   const [tahtaAcik, setTahtaAcik] = useState(false);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
+  const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
   const [heyJarvis, setHeyJarvis] = useState(false);
   const [finans, setFinans] = useState<FinansKalem[]>([]);
   useEffect(() => {
@@ -1164,6 +1166,11 @@ export default function App() {
       voice.unlock(); setInput(''); setInterim(''); setCore('idle');
       if (ek.tip === 'tahta') { setTahtaAcik(true); void speakLine('Beyaz tahta açık efendim, S-Pen ile çizebilirsiniz.'); return; }
       if (ek.tip === 'stand') { setStandAcik(ek.acik); void speakLine(ek.acik ? 'Stand modu açıldı efendim.' : 'Stand modu kapatıldı.'); return; }
+      if (ek.tip === 'sunum') {
+        setSunumModal({ konu: ek.konu, tarz: ek.tarz, slaytSayisi: ek.slaytSayisi, otomatikBaslat: ek.otomatikBaslat });
+        void speakLine(ek.konu ? `${ek.konu} hakkında ${ek.tarz ?? 'stark'} tarzında sunumunuzu hazırlıyorum efendim.` : 'Sunum stüdyosu açık efendim, konuyu ve tarzı seçebilirsiniz.');
+        return;
+      }
       if (ek.tip === 'hatirlatici_panel') { setHatirModal(ek.sekme); return; }
       if (ek.tip === 'hatirlatici_ekle') {
         hatirlaticiEkle({ metin: ek.metin, dakika: ek.dakika, saniye: ek.saniye, saat: ek.saat })
@@ -1963,6 +1970,21 @@ export default function App() {
     return () => { clearTimeout(t); setHl(NO_HIGHLIGHT); };
   }, [scene, core]);
 
+  // Android Yüzen Jarvis Küresi'nden ?q=... ile gelen komutu otomatik çalıştır
+  const qTetiklendi = useRef(false);
+  useEffect(() => {
+    if (qTetiklendi.current) return;
+    const p = new URLSearchParams(location.search);
+    const q = p.get('q')?.trim();
+    if (!q) return;
+    qTetiklendi.current = true;
+    p.delete('q');
+    const yeni = p.toString();
+    history.replaceState(null, '', `${location.pathname}${yeni ? `?${yeni}` : ''}`);
+    const t = setTimeout(() => { voice.unlock(); void submit(q); }, 850);
+    return () => clearTimeout(t);
+  }, []);
+
   const dashLoading = !dash && !dashTried;
   // Uyurken ve açılış sekansının ilk 2,2 sn'sinde arayüz gizli (yer kaplamaya devam eder: çekirdek kıpırdamaz)
   const uiHidden = wstate === 'sleep' || wstate === 'attention' || (wstate === 'waking' && phase !== 'panels');
@@ -2018,6 +2040,7 @@ export default function App() {
             onTahta={() => { voice.unlock(); setTahtaAcik(true); }}
             onHatirlatici={s => { voice.unlock(); setHatirModal(s ?? 'hatirlatici'); }}
             onStand={() => { voice.unlock(); setStandAcik(true); }}
+            onSunum={() => { voice.unlock(); setSunumModal({}); }}
             heyJarvis={heyJarvis}
             onHeyJarvis={() => {
               voice.unlock();
@@ -2423,6 +2446,7 @@ export default function App() {
       )}
 
       {tahtaAcik && <BeyazTahta onGonder={(soru, img) => void submit(soru, img)} onKapat={() => setTahtaAcik(false)} />}
+      {sunumModal && <SunumModu baslangic={sunumModal} onKapat={() => setSunumModal(null)} />}
       {hatirModal && <HatirlaticiFinansModal baslangicSekme={hatirModal} onKapat={() => setHatirModal(null)} flash={flash} />}
       {standAcik && (
         <StandModu

@@ -157,12 +157,23 @@ function sigilLayers(): HTMLCanvasElement[] {
 const SPHERE_N = 900;
 const RING_N = 1500;
 
-// ------------------------------------------------------------------ Gezegen türleri
+// ------------------------------------------------------------------ Efekt stilleri & Gezegen türleri
 
-export type GezegenTur = 'saturn' | 'dunya' | 'mars' | 'jupiter' | 'ay' | 'gunes';
+export type EfektStil = 'repulsor' | 'ates' | 'buz' | 'kuantum' | 'plazma' | 'neon';
+export const EFEKT_STILLERI: { id: EfektStil; ad: string; ikon: string; renk: string }[] = [
+  { id: 'repulsor', ad: 'Repulsor', ikon: '⚡', renk: '80,235,255' },
+  { id: 'ates', ad: 'Ateş', ikon: '🔥', renk: '255,175,70' },
+  { id: 'buz', ad: 'Buz', ikon: '❄️', renk: '150,235,255' },
+  { id: 'kuantum', ad: 'Kuantum', ikon: '🌌', renk: '195,90,255' },
+  { id: 'plazma', ad: 'Plazma', ikon: '⚔️', renk: '70,255,180' },
+  { id: 'neon', ad: 'Siber Neon', ikon: '🌈', renk: '255,95,210' },
+];
+
+export type GezegenTur = 'saturn' | 'dunya' | 'mars' | 'jupiter' | 'ay' | 'gunes' | 'karadelik' | 'ark';
 export const GEZEGENLER: { tur: GezegenTur; ad: string }[] = [
   { tur: 'saturn', ad: 'Satürn' }, { tur: 'dunya', ad: 'Dünya' }, { tur: 'mars', ad: 'Mars' },
   { tur: 'jupiter', ad: 'Jüpiter' }, { tur: 'ay', ad: 'Ay' }, { tur: 'gunes', ad: 'Güneş' },
+  { tur: 'karadelik', ad: 'Kara Delik' }, { tur: 'ark', ad: 'Ark Reaktörü' },
 ];
 
 type RGB = [number, number, number];
@@ -198,6 +209,14 @@ const LOOK: Record<GezegenTur, { colors: RGB[]; glow: RGB; ring: boolean; paint(
       .some((c, i) => near(x, y, z, c, 0.16 + (i % 3) * 0.07)) || noise(x * 2, y * 2, z * 2) > 0.85 ? 1 : 0,
   },
   gunes: { colors: [[255, 245, 200], [255, 210, 90], [255, 150, 40], [240, 90, 20]], glow: [255, 170, 60], ring: false, paint: () => 0 },
+  karadelik: {
+    colors: [[18, 8, 30], [255, 150, 50], [170, 80, 255]], glow: [255, 135, 45], ring: true,
+    paint: (_x, y, z) => (Math.abs(z) < 0.32 ? 1 : Math.abs(y) > 0.78 ? 2 : 0),
+  },
+  ark: {
+    colors: [[60, 225, 255], [220, 252, 255], [25, 110, 240]], glow: [70, 235, 255], ring: true,
+    paint: (x, y, z) => (Math.abs(y) < 0.16 || Math.abs(x) < 0.16 ? 1 : noise(x * 4, y * 4, z * 4) > 0.25 ? 0 : 2),
+  },
 };
 
 export class Planet {
@@ -265,11 +284,20 @@ export class Fx {
   planet: Planet | null = null;
   flash = 0;
   shake = 0;
+  stil: EfektStil = 'repulsor';
+  hedefAvi = false;
+  skor = 0;
+  kombo = 0;
+  private sonVurus = 0;
+  private hedefler: { x: number; y: number; vx: number; vy: number; r: number; puan: number; bonus: boolean; faz: number }[] = [];
+  private popups: { x: number; y: number; text: string; color: string; life: number; max: number }[] = [];
+  private repulsors: { x: number; y: number; r: number; k: number }[] = [];
+  private blades: { a: P; b: P; color: string; k: number }[] = [];
   private fire: HTMLCanvasElement[];
   private pal: Record<Exclude<Pal, 'fire'>, HTMLCanvasElement>;
   private sigil: HTMLCanvasElement[];
   private soft: HTMLCanvasElement;
-  private halos: { x: number; y: number; r: number; a: number }[] = [];
+  private halos: { x: number; y: number; r: number; a: number; rgb?: RGB }[] = [];
   private trails = new Map<string, { pts: (P & { t: number })[] }>();
   readonly MAX = 7000;
   private sprCache = new Map<string, HTMLCanvasElement>();
@@ -311,47 +339,253 @@ export class Fx {
 
   private add(p: Particle) { if (this.parts.length < this.MAX) this.parts.push(p); }
 
+  private stilRgb(now = performance.now()): RGB {
+    switch (this.stil) {
+      case 'repulsor': return [70, 232, 255];
+      case 'buz': return [150, 238, 255];
+      case 'kuantum': return [190, 85, 255];
+      case 'plazma': return [65, 255, 175];
+      case 'neon': {
+        const h = ((now * 0.09) % 360) / 60;
+        const x = Math.round((1 - Math.abs((h % 2) - 1)) * 255);
+        if (h < 1) return [255, x, 90];
+        if (h < 2) return [x, 255, 120];
+        if (h < 3) return [70, 255, x];
+        if (h < 4) return [70, x, 255];
+        if (h < 5) return [x, 80, 255];
+        return [255, 80, x];
+      }
+      default: return [255, 170, 65];
+    }
+  }
+
   // ---------------------------------------------------------------- yayıcılar
 
-  /** Açık avuçta alev: parmak uçlarından ve avuç çevresinden */
+  /** Açık avuç efekti: seçili stile göre 6 farklı yüksek kaliteli görsel efekt (Repulsor, Ateş, Buz, Kuantum, Plazma, Siber Neon) */
   fireHand(pts: P[], size: number, k: number, dt: number, vel: P) {
     if (k <= 0) return;
     const s = size / 100;
+    const cx = pts[9].x * 0.6 + pts[0].x * 0.4;
+    const cy = pts[9].y * 0.6 + pts[0].y * 0.4;
     const sources = [4, 8, 12, 16, 20, 0, 5, 9, 13, 17, 2, 6, 10, 14, 18];
-    // Avucu saran sıcak hale
-    this.halos.push({ x: pts[9].x * 0.6 + pts[0].x * 0.4, y: pts[9].y * 0.6 + pts[0].y * 0.4, r: size * 1.9, a: 0.5 * k });
-    const rate = 2200 * k * dt; // saniyede ~2200 parçacık
+
+    if (this.stil === 'repulsor') {
+      // Iron Man Ark Reaktörü / Repulsor: dönen HUD halkaları + merkeze çekilen şarj kıvılcımları + mavi arklar
+      this.repulsors.push({ x: cx, y: cy, r: size * 0.72, k });
+      this.halos.push({ x: cx, y: cy, r: size * 1.85, a: 0.58 * k, rgb: [60, 225, 255] });
+      const rate = 1200 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = Math.random() * TAU;
+        const dist = rnd(size * 0.55, size * 1.45);
+        const px = cx + Math.cos(a) * dist, py = cy + Math.sin(a) * dist;
+        const pull = rnd(140, 320) * s;
+        this.add({
+          x: px, y: py,
+          vx: -Math.cos(a) * pull + vel.x * 0.25, vy: -Math.sin(a) * pull + vel.y * 0.25,
+          life: 0, max: rnd(0.18, 0.42), size: rnd(6, 14) * s,
+          pal: Math.random() < 0.35 ? 'white' : 'cyan', drag: 1.4, rise: 0, wobble: 0,
+        });
+      }
+      if (Math.random() < 18 * k * dt) {
+        const tip = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
+        this.bolts.push({ pts: this.jag({ x: cx, y: cy }, tip, 4, size * 0.16), life: 0, max: rnd(0.05, 0.1), color: '90,240,255', width: rnd(1.3, 2.3) });
+      }
+      return;
+    }
+
+    if (this.stil === 'buz') {
+      // Buz & Kristal: buz mavisi sis + süzülen kar/buz kristalleri
+      const iceSpr = this.sprite([165, 240, 255], 0.24);
+      const deepIce = this.sprite([75, 185, 255], 0.15);
+      this.halos.push({ x: cx, y: cy, r: size * 1.8, a: 0.48 * k, rgb: [130, 228, 255] });
+      const rate = 1500 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = pts[sources[Math.floor(Math.random() * sources.length)]];
+        const ang = Math.random() * TAU;
+        const sp = rnd(25, 110) * s;
+        this.add({
+          x: a.x + rnd(-10, 10) * s, y: a.y + rnd(-10, 10) * s,
+          vx: Math.cos(ang) * sp + vel.x * 0.2, vy: Math.sin(ang) * sp - 20 * s + vel.y * 0.2,
+          life: 0, max: rnd(0.45, 1.05), size: rnd(8, 20) * s,
+          pal: 'cyan', spr: Math.random() < 0.65 ? iceSpr : deepIce, drag: 1.4, rise: 55 * s, wobble: rnd(1.5, 4),
+        });
+      }
+      if (Math.random() < 12 * k * dt) {
+        const t1 = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
+        const t2 = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
+        if (t1 !== t2) this.bolts.push({ pts: this.jag(t1, t2, 3, 14 * s), life: 0, max: 0.09, color: '205,248,255', width: 1.5 });
+      }
+      return;
+    }
+
+    if (this.stil === 'kuantum') {
+      // Kuantum Kara Delik: mor-eflatun spiral girdap ve olay ufku
+      const purp = this.sprite([185, 70, 255], 0.18);
+      const pink = this.sprite([255, 80, 215], 0.16);
+      this.repulsors.push({ x: cx, y: cy, r: size * 0.62, k });
+      this.halos.push({ x: cx, y: cy, r: size * 2.0, a: 0.55 * k, rgb: [165, 65, 255] });
+      const rate = 1600 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = Math.random() * TAU;
+        const dist = rnd(size * 0.4, size * 1.7);
+        const px = cx + Math.cos(a) * dist, py = cy + Math.sin(a) * dist;
+        const tang = a + Math.PI * 0.68;
+        const sp = rnd(140, 320) * s;
+        this.add({
+          x: px, y: py,
+          vx: Math.cos(tang) * sp + vel.x * 0.2, vy: Math.sin(tang) * sp + vel.y * 0.2,
+          life: 0, max: rnd(0.28, 0.65), size: rnd(6, 15) * s,
+          pal: 'cyan', spr: Math.random() < 0.6 ? purp : pink, drag: 1.2, rise: 0, wobble: 0,
+        });
+      }
+      if (Math.random() < 16 * k * dt) {
+        const a = Math.random() * TAU;
+        const p1 = { x: cx + Math.cos(a) * size * 0.9, y: cy + Math.sin(a) * size * 0.9 };
+        this.bolts.push({ pts: this.jag({ x: cx, y: cy }, p1, 4, 24 * s), life: 0, max: 0.08, color: '210,120,255', width: 1.8 });
+      }
+      return;
+    }
+
+    if (this.stil === 'plazma') {
+      // Işın Kılıcı / Plazma Bıçağı: bilekten orta parmak eksenine uzanan parlak enerji bıçağı!
+      const dx = pts[12].x - pts[0].x, dy = pts[12].y - pts[0].y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = dx / len, ny = dy / len;
+      const a = { x: cx + nx * size * 0.15, y: cy + ny * size * 0.15 };
+      const b = { x: a.x + nx * size * 3.1, y: a.y + ny * size * 3.1 };
+      this.blades.push({ a, b, color: '60,255,180', k });
+      this.halos.push({ x: cx, y: cy, r: size * 1.4, a: 0.45 * k, rgb: [55, 255, 175] });
+      const plSpr = this.sprite([75, 255, 185], 0.22);
+      const rate = 900 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const t = Math.random();
+        const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
+        this.add({
+          x: px + rnd(-6, 6), y: py + rnd(-6, 6),
+          vx: rnd(-70, 70) * s + vel.x * 0.3, vy: rnd(-70, 70) * s + vel.y * 0.3,
+          life: 0, max: rnd(0.15, 0.38), size: rnd(6, 13) * s,
+          pal: 'cyan', spr: Math.random() < 0.25 ? this.pal.white : plSpr, drag: 2.2, rise: -40 * s, wobble: 0,
+        });
+      }
+      return;
+    }
+
+    if (this.stil === 'neon') {
+      // Siber Neon Gökkuşağı: spektrum parçacıkları + siber kıvılcımlar
+      const rgb = this.stilRgb();
+      const nSpr = this.sprite(rgb, 0.2);
+      this.halos.push({ x: cx, y: cy, r: size * 1.9, a: 0.52 * k, rgb });
+      const rate = 1900 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = pts[sources[Math.floor(Math.random() * sources.length)]];
+        const tip = Math.random() < 0.4;
+        this.add({
+          x: a.x + rnd(-8, 8) * s, y: a.y + rnd(-8, 8) * s,
+          vx: rnd(-80, 80) * s + vel.x * 0.3, vy: rnd(-240, -60) * s + vel.y * 0.3,
+          life: 0, max: rnd(0.32, 0.78), size: rnd(10, 22) * s * (tip ? 1.15 : 0.85),
+          pal: 'cyan', spr: nSpr, drag: 1.1, rise: -180 * s, wobble: rnd(2, 5),
+        });
+      }
+      if (Math.random() < 15 * k * dt) {
+        const ends = [4, 8, 12, 16, 20];
+        const p1 = pts[ends[Math.floor(Math.random() * ends.length)]];
+        const p2 = pts[ends[Math.floor(Math.random() * ends.length)]];
+        if (p1 !== p2) this.bolts.push({ pts: this.jag(p1, p2, 4, 20 * s), life: 0, max: 0.09, color: rgb.join(','), width: 1.8 });
+      }
+      return;
+    }
+
+    // Varsayılan Ateş eli (geliştirilmiş yoğun alev + kıvılcım arkları)
+    this.halos.push({ x: cx, y: cy, r: size * 1.95, a: 0.55 * k, rgb: [255, 140, 40] });
+    const rate = 2400 * k * dt;
     for (let n = 0; n < rate; n++) {
       const i = sources[Math.floor(Math.random() * sources.length)];
       const a = pts[i];
       const tip = i % 4 === 0 && i > 0;
       this.add({
         x: a.x + rnd(-8, 8) * s, y: a.y + rnd(-8, 8) * s,
-        vx: rnd(-40, 40) * s + vel.x * 0.25, vy: rnd(-260, -90) * s * (tip ? 1.25 : 0.8) + vel.y * 0.25,
-        life: 0, max: rnd(0.3, 0.75) * (tip ? 1.15 : 0.8), size: rnd(14, 28) * s * (0.6 + k * 0.4),
+        vx: rnd(-40, 40) * s + vel.x * 0.25, vy: rnd(-270, -90) * s * (tip ? 1.25 : 0.8) + vel.y * 0.25,
+        life: 0, max: rnd(0.3, 0.78) * (tip ? 1.15 : 0.8), size: rnd(14, 28) * s * (0.6 + k * 0.4),
         pal: 'fire', drag: 0.9, rise: -320 * s, wobble: rnd(2, 6),
       });
     }
-    // Kıvılcım arkları: parmak uçları ve avuç arasında kısa, titrek elektrik
-    if (Math.random() < 14 * k * dt) {
+    if (Math.random() < 15 * k * dt) {
       const ends = [4, 8, 12, 16, 20, 0];
       const a = pts[ends[Math.floor(Math.random() * ends.length)]];
       const b = pts[ends[Math.floor(Math.random() * ends.length)]];
       if (a !== b) this.bolts.push({ pts: this.jag(a, b, 4, Math.hypot(a.x - b.x, a.y - b.y) * 0.18), life: 0, max: rnd(0.06, 0.13), color: '255,214,140', width: rnd(1, 2) });
     }
-    if (Math.random() < 10 * k * dt) {
+    if (Math.random() < 11 * k * dt) {
       const a = pts[[8, 12, 16][Math.floor(Math.random() * 3)]];
       const end = { x: a.x + rnd(-40, 40) * s, y: a.y - rnd(60, 140) * s };
       this.bolts.push({ pts: this.jag(a, end, 4, 22 * s), life: 0, max: rnd(0.05, 0.1), color: '255,226,170', width: 1.2 });
     }
   }
 
+  /** 🎯 Hedef Avı mini-oyunu: parlayan holografik hedefleri elinle / patlatmayla vur! */
+  hedefGuncelle(dt: number, now: number, vuruslar: (P & { r: number })[]): boolean {
+    if (!this.hedefAvi || !this.W || !this.H) {
+      if (this.hedefler.length) this.hedefler.length = 0;
+      return false;
+    }
+    while (this.hedefler.length < 4) {
+      const bonus = Math.random() < 0.22;
+      const kenar = Math.max(90, Math.min(this.W, this.H) * 0.14);
+      this.hedefler.push({
+        x: rnd(kenar, this.W - kenar),
+        y: rnd(kenar + 40, this.H - kenar - 40),
+        vx: rnd(-95, 95) * (bonus ? 1.4 : 1),
+        vy: rnd(-70, 70) * (bonus ? 1.4 : 1),
+        r: bonus ? 32 : 42,
+        puan: bonus ? 250 : 100,
+        bonus,
+        faz: Math.random() * TAU,
+      });
+    }
+    if (now - this.sonVurus > 3200) this.kombo = 0;
+    let vuruldu = false;
+    for (let i = this.hedefler.length - 1; i >= 0; i--) {
+      const t = this.hedefler[i];
+      t.x += t.vx * dt;
+      t.y += t.vy * dt;
+      if (t.x < t.r + 30 || t.x > this.W - t.r - 30) t.vx *= -1;
+      if (t.y < t.r + 75 || t.y > this.H - t.r - 95) t.vy *= -1;
+      t.x = clamp(t.x, t.r + 30, this.W - t.r - 30);
+      t.y = clamp(t.y, t.r + 75, this.H - t.r - 95);
+
+      const hit = vuruslar.some(v => Math.hypot(v.x - t.x, v.y - t.y) < t.r + v.r);
+      if (hit) {
+        vuruldu = true;
+        this.kombo = now - this.sonVurus < 3000 ? this.kombo + 1 : 1;
+        this.sonVurus = now;
+        const kazanilan = t.puan * Math.min(5, this.kombo);
+        this.skor += kazanilan;
+        const renk = t.bonus ? '255,210,70' : '70,240,255';
+        const spr = this.sprite(t.bonus ? [255, 205, 65] : [70, 238, 255], 0.22);
+        this.rings.push({ x: t.x, y: t.y, r0: t.r * 0.4, r1: t.r * 3.4, life: 0, max: 0.48, color: renk, width: 6 });
+        for (let n = 0; n < 70; n++) {
+          const a = Math.random() * TAU, sp = rnd(140, 520);
+          this.add({ x: t.x, y: t.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rnd(0.3, 0.75), size: rnd(6, 13), pal: 'cyan', spr, drag: 2.2, rise: 0, wobble: 0 });
+        }
+        this.popups.push({
+          x: t.x, y: t.y - 10,
+          text: this.kombo >= 2 ? `+${kazanilan}  x${this.kombo}!` : `+${kazanilan}`,
+          color: t.bonus ? '#ffd54f' : '#5ef2ff',
+          life: 0, max: 0.95,
+        });
+        this.hedefler.splice(i, 1);
+      }
+    }
+    return vuruldu;
+  }
+
   /** Ateş sönünce kor ve duman kıvılcımları */
   douse(pts: P[], size: number) {
     const s = size / 100;
+    const spr = this.stil === 'ates' ? undefined : this.sprite(this.stilRgb(), 0.14);
     for (let n = 0; n < 160; n++) {
       const a = pts[Math.floor(Math.random() * 21)];
-      this.add({ x: a.x, y: a.y, vx: rnd(-90, 90) * s, vy: rnd(-200, -40) * s, life: 0, max: rnd(0.4, 1.1), size: rnd(4, 9) * s, pal: 'ember', drag: 1.5, rise: -60 * s, wobble: rnd(3, 8) });
+      this.add({ x: a.x, y: a.y, vx: rnd(-90, 90) * s, vy: rnd(-200, -40) * s, life: 0, max: rnd(0.4, 1.1), size: rnd(4, 9) * s, pal: 'ember', spr, drag: 1.5, rise: -60 * s, wobble: rnd(3, 8) });
     }
   }
 
@@ -381,16 +615,16 @@ export class Fx {
   /** İki nokta arasında şimşek (her kare yeniden) */
   lightning(a: P, b: P, k: number) {
     const L = Math.hypot(a.x - b.x, a.y - b.y);
+    const col = this.stil === 'kuantum' ? '205,120,255' : this.stil === 'plazma' ? '80,255,190' : this.stil === 'neon' ? this.stilRgb().join(',') : '170,225,255';
     const main = this.jag(a, b, 7, L * 0.12);
-    this.bolts.push({ pts: main, life: 0, max: 0.05, color: '170,225,255', width: 2.4 * k });
-    if (Math.random() < 0.9) this.bolts.push({ pts: this.jag(a, b, 6, L * 0.16), life: 0, max: 0.04, color: '120,190,255', width: 1.2 });
-    // Dallar
+    this.bolts.push({ pts: main, life: 0, max: 0.05, color: col, width: 2.6 * k });
+    if (Math.random() < 0.9) this.bolts.push({ pts: this.jag(a, b, 6, L * 0.16), life: 0, max: 0.04, color: col, width: 1.3 });
     for (let i = 0; i < 2; i++) {
       if (Math.random() > 0.55) continue;
       const s = main[Math.floor(rnd(0.2, 0.8) * main.length)];
       const ang = Math.atan2(b.y - a.y, b.x - a.x) + rnd(-1.2, 1.2);
       const len = L * rnd(0.08, 0.22);
-      this.bolts.push({ pts: this.jag(s, { x: s.x + Math.cos(ang) * len, y: s.y + Math.sin(ang) * len }, 4, len * 0.25), life: 0, max: 0.05, color: '150,210,255', width: 1 });
+      this.bolts.push({ pts: this.jag(s, { x: s.x + Math.cos(ang) * len, y: s.y + Math.sin(ang) * len }, 4, len * 0.25), life: 0, max: 0.05, color: col, width: 1 });
     }
     for (const e of [a, b]) for (let n = 0; n < 3; n++) this.add({ x: e.x, y: e.y, vx: rnd(-160, 160), vy: rnd(-160, 160), life: 0, max: rnd(0.15, 0.35), size: rnd(5, 10), pal: 'cyan', drag: 3, rise: 0, wobble: 0 });
   }
@@ -414,13 +648,23 @@ export class Fx {
     void now;
   }
 
-  /** Patlama dalgası ve parlama (gezegen yokken de yumruk → açık) */
-  shockwave(x: number, y: number, r: number, color = '255,200,110') {
-    this.rings.push({ x, y, r0: r * 0.3, r1: r * 5.5, life: 0, max: 0.75, color, width: 10 });
-    this.rings.push({ x, y, r0: r * 0.2, r1: r * 3.2, life: 0, max: 0.5, color: '255,255,255', width: 4 });
-    for (let n = 0; n < 260; n++) {
-      const a = Math.random() * TAU, sp = rnd(300, 1100) * (r / 100);
-      this.add({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rnd(0.4, 1.1), size: rnd(6, 14) * Math.max(0.7, r / 100), pal: Math.random() < 0.5 ? 'fire' : 'white', drag: 2.4, rise: 0, wobble: 0 });
+  /** Patlama dalgası ve parlama (seçili efekt stiline uygun renklerde 3 katmanlı Stark şok dalgası!) */
+  shockwave(x: number, y: number, r: number, color?: string) {
+    const rgb = this.stilRgb();
+    const col = color ?? rgb.join(',');
+    const spr = this.stil === 'ates' ? undefined : this.sprite(rgb, 0.2);
+    this.rings.push({ x, y, r0: r * 0.25, r1: r * 6.0, life: 0, max: 0.78, color: col, width: 11 });
+    this.rings.push({ x, y, r0: r * 0.18, r1: r * 3.8, life: 0, max: 0.55, color: '255,255,255', width: 4.5 });
+    this.rings.push({ x, y, r0: r * 0.4, r1: r * 2.2, life: 0, max: 0.4, color: col, width: 2.5 });
+    for (let n = 0; n < 300; n++) {
+      const a = Math.random() * TAU, sp = rnd(320, 1150) * (r / 100);
+      this.add({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0, max: rnd(0.4, 1.15), size: rnd(6, 15) * Math.max(0.7, r / 100),
+        pal: Math.random() < 0.45 ? 'white' : (this.stil === 'ates' ? 'fire' : 'cyan'),
+        spr: Math.random() < 0.45 ? undefined : spr,
+        drag: 2.4, rise: 0, wobble: 0,
+      });
     }
     this.flash = 1;
     this.shake = 1;
@@ -508,12 +752,52 @@ export class Fx {
     // Gezegen
     if (this.planet) this.drawPlanet(g, this.planet, dt, now);
 
-    // Ateşli avuçların hâlesi
+    // Avuç hâleleri (stilin renginde)
     for (const h of this.halos) {
       g.globalAlpha = h.a * (0.85 + Math.random() * 0.15);
-      g.drawImage(this.soft, h.x - h.r, h.y - h.r, h.r * 2, h.r * 2);
+      const spr = h.rgb ? this.sprite(h.rgb, 0.04) : this.soft;
+      g.drawImage(spr, h.x - h.r, h.y - h.r, h.r * 2, h.r * 2);
     }
     this.halos.length = 0;
+
+    // Iron Man Repulsor / Kuantum avuç halkaları
+    const rt = now * 0.0028;
+    for (const rp of this.repulsors) {
+      const col = this.stil === 'kuantum' ? '195,95,255' : '70,238,255';
+      g.save();
+      g.translate(rp.x, rp.y);
+      g.globalAlpha = 0.92 * rp.k;
+      g.strokeStyle = `rgba(${col},0.95)`;
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(0, 0, rp.r * 0.52, rt, rt + Math.PI * 1.45); g.stroke();
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(0, 0, rp.r * 0.84, -rt * 1.3, -rt * 1.3 + Math.PI * 1.2); g.stroke();
+      g.beginPath(); g.arc(0, 0, rp.r * 0.84, -rt * 1.3 + Math.PI * 1.45, -rt * 1.3 + Math.PI * 1.85); g.stroke();
+      g.lineWidth = 1.4;
+      for (let i = 0; i < 12; i++) {
+        const a = rt * 0.7 + (i / 12) * TAU;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * rp.r * 0.62, Math.sin(a) * rp.r * 0.62);
+        g.lineTo(Math.cos(a) * rp.r * 0.76, Math.sin(a) * rp.r * 0.76);
+        g.stroke();
+      }
+      const core = rp.r * (0.45 + Math.sin(now * 0.015) * 0.06);
+      g.drawImage(this.pal.white, -core, -core, core * 2, core * 2);
+      g.restore();
+    }
+    this.repulsors.length = 0;
+
+    // Plazma Işın Kılıcı bıçakları
+    g.lineCap = 'round';
+    for (const bl of this.blades) {
+      for (const [wd, al, clr] of [[28, 0.22, `rgba(${bl.color},1)`], [13, 0.62, `rgba(${bl.color},1)`], [5.5, 1, 'rgba(255,255,255,1)']] as const) {
+        g.globalAlpha = al * bl.k;
+        g.strokeStyle = clr;
+        g.lineWidth = wd;
+        g.beginPath(); g.moveTo(bl.a.x, bl.a.y); g.lineTo(bl.b.x, bl.b.y); g.stroke();
+      }
+    }
+    this.blades.length = 0;
 
     // Parçacıklar
     const parts = this.parts;
@@ -553,20 +837,23 @@ export class Fx {
     }
     parts.length = w;
 
-    // Işık izleri
+    // Işık izleri (seçili stil renginde)
+    const trailRgb = this.stilRgb(now);
+    const trailStr = `rgba(${trailRgb.join(',')},1)`;
+    const trailSpr = this.sprite(trailRgb, 0.22);
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const [, t] of this.trails) {
       if (t.pts.length < 2) continue;
       for (let i = 1; i < t.pts.length; i++) {
         const a = t.pts[i - 1], b = t.pts[i];
         const k = 1 - (now - b.t) / 450;
-        g.globalAlpha = clamp(k, 0, 1) * 0.9;
-        g.strokeStyle = 'rgba(120,230,255,1)';
-        g.lineWidth = 2 + k * 7;
+        g.globalAlpha = clamp(k, 0, 1) * 0.92;
+        g.strokeStyle = trailStr;
+        g.lineWidth = 2.5 + k * 8;
         g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
       }
       const h = t.pts[t.pts.length - 1];
-      if (now - h.t < 120) { g.globalAlpha = 1; g.drawImage(this.pal.cyan, h.x - 22, h.y - 22, 44, 44); }
+      if (now - h.t < 120) { g.globalAlpha = 1; g.drawImage(trailSpr, h.x - 24, h.y - 24, 48, 48); }
     }
 
     // Şimşekler
@@ -602,6 +889,59 @@ export class Fx {
     }
     this.rings.length = rw;
 
+    // 🎯 Hedef Avı holografik dronları ve skor HUD'u
+    if (this.hedefAvi) {
+      g.globalCompositeOperation = 'source-over';
+      for (const t of this.hedefler) {
+        const ang = now * 0.003 + t.faz;
+        const col = t.bonus ? '#ffd54f' : '#38e8ff';
+        g.save();
+        g.translate(t.x, t.y);
+        g.strokeStyle = col;
+        g.shadowColor = col;
+        g.shadowBlur = 14;
+        g.lineWidth = 2.6;
+        g.beginPath(); g.arc(0, 0, t.r, ang, ang + Math.PI * 1.45); g.stroke();
+        g.lineWidth = 1.6;
+        g.beginPath(); g.arc(0, 0, t.r * 0.62, -ang * 1.4, -ang * 1.4 + Math.PI * 1.3); g.stroke();
+        g.fillStyle = t.bonus ? 'rgba(255,213,79,0.22)' : 'rgba(56,232,255,0.16)';
+        g.beginPath(); g.arc(0, 0, t.r * 0.45, 0, TAU); g.fill();
+        g.fillStyle = '#fff';
+        g.font = '700 13px Rajdhani, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(t.bonus ? '★250' : '100', 0, 1);
+        g.restore();
+      }
+      // Skor tabelası (üst orta)
+      g.save();
+      g.font = '700 18px Rajdhani, sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#5ef2ff';
+      g.shadowColor = 'rgba(0,0,0,0.85)';
+      g.shadowBlur = 8;
+      g.fillText(`🎯 SKOR: ${this.skor}${this.kombo >= 2 ? `  ·  ⚡ x${this.kombo} KOMBO` : ''}`, W / 2, 74);
+      g.restore();
+    }
+    let pw = 0;
+    for (const po of this.popups) {
+      po.life += dt;
+      if (po.life >= po.max) continue;
+      const u = po.life / po.max;
+      g.save();
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1 - u;
+      g.font = '800 22px Rajdhani, sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = po.color;
+      g.shadowColor = 'rgba(0,0,0,0.9)';
+      g.shadowBlur = 8;
+      g.fillText(po.text, po.x, po.y - u * 44);
+      g.restore();
+      this.popups[pw++] = po;
+    }
+    this.popups.length = pw;
+
     // Basılı tutma halkaları (HUD rengi)
     g.globalCompositeOperation = 'source-over';
     for (const h of holds) this.drawHold(g, h);
@@ -611,7 +951,7 @@ export class Fx {
       g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = this.flash * 0.28;
-      g.fillStyle = 'rgb(255,214,150)';
+      g.fillStyle = `rgb(${this.stilRgb(now).join(',')})`;
       g.fillRect(0, 0, W, H);
       this.flash = Math.max(0, this.flash - dt * 4.5);
     }

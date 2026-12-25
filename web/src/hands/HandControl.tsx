@@ -18,7 +18,7 @@ import LibraryEditor from './LibraryEditor';
 import { DEMO_TARGET, buildDemoShelf, demoBolumAlanlari, demoStream, demoTahmin, demoTarama } from './shelfDemo';
 import { AYAR_LISTESI, loadAyar, saveAyar, type ElAyar } from './settings';
 import { ayna, aynaAdres, aynaOku, aynaYaz } from './ayna';
-import { GEZEGENLER, type GezegenTur } from './fx';
+import { EFEKT_STILLERI, GEZEGENLER, type GezegenTur } from './fx';
 import { completeSection, fillBook, getLibrary, placeEstimated, saveLibrary, scanLibrary, shelfRegion, tileFrame, type Bolum, type Kitap, type Kitaplik, type Kutu } from '../lib/library';
 import { SpaceBrain } from './space/brain';
 import type { SpaceCmd } from './space/commands';
@@ -1019,6 +1019,25 @@ export default function HandControl(p: HandControlProps) {
         </>
       )}
 
+      {mod === 'buyu' && !kitapAcik && !editing && (
+        <div className="el-stil-bar" onPointerDown={e => e.stopPropagation()} role="toolbar" aria-label="El efekti stilleri">
+          {EFEKT_STILLERI.map(s => (
+            <button
+              key={s.id}
+              className={`el-stil-btn${ayar.efektStil === s.id ? ' on' : ''}`}
+              onClick={() => setAyar({ efektStil: s.id, ates: true })}
+            >
+              <span>{s.ikon}</span> {s.ad}
+            </button>
+          ))}
+          <button
+            className={`el-stil-btn game${ayar.hedefAvi ? ' on' : ''}`}
+            onClick={() => setAyar({ hedefAvi: !ayar.hedefAvi })}
+          >
+            <span>🎯</span> {ayar.hedefAvi ? 'Hedef Avı · AÇIK' : 'Hedef Avı'}
+          </button>
+        </div>
+      )}
       {mod === 'buyu' && kitapAcik && (
         <div className="el-kitap-dokun" role="toolbar" aria-label="Açık kitap">
           <button className="el-btn" onClick={() => libRef.current?.dokunSayfa(-1)}>‹ önceki</button>

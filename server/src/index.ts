@@ -40,6 +40,7 @@ import { ekranAnahtariGecerli, ekraniDogrula } from './ekranDogrula.js';
 import { gundemCalisiyor, gundemDedektifi, gundemDurdur, viralAvi } from './gundem/akis.js';
 import { atolyeRouter, initAtolye } from './atolye/index.js';
 import { ekstralarRouter } from './ekstralar.js';
+import { sunumRouter } from './sunum.js';
 import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutOturumKapat, bulutOturumKur, bulutYetkiKontrol } from './bulut.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -542,6 +543,7 @@ app.post('/api/gundem/durdur', (_req, res) => { gundemDurdur(); res.json({ ok: t
 app.use(atolyeRouter(asDevice));
 // ---------- Hatırlatıcılar & Canlı Finans/Altın/Kripto Alarmları ----------
 app.use(ekstralarRouter(broadcast));
+app.use(sunumRouter());
 
 // Masaüstü sayfası uyanış olayını görünürken aldı: kanıt
 app.post('/api/guc/onay', (req, res) => {

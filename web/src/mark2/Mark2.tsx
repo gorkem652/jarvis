@@ -69,6 +69,8 @@ export interface Mark2Props {
   onHatirlatici?: (sekme?: 'hatirlatici' | 'finans') => void;
   /** Başucu / Masaüstü Stand Modu */
   onStand?: () => void;
+  /** Sunum Stüdyosu */
+  onSunum?: () => void;
   /** Eller serbest "Hey Jarvis" dinleme */
   heyJarvis?: boolean;
   onHeyJarvis?: () => void;
@@ -312,6 +314,7 @@ export default function Mark2(p: Mark2Props) {
           {p.onTahta && <RoundButton label="Tahta" onClick={p.onTahta}><svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4zM13 7l4 4" /></svg></RoundButton>}
           {p.onHatirlatici && <RoundButton label="Alarm" onClick={() => p.onHatirlatici?.('hatirlatici')}><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7" /><path d="M12 9v4l2.5 2M5 3L2 6M19 3l3 3" /></svg></RoundButton>}
           {p.onStand && <RoundButton label="Stand" onClick={p.onStand}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M9 11h6M8 20h8" /></svg></RoundButton>}
+          {p.onSunum && <RoundButton label="Sunum" onClick={p.onSunum}><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20l4-4 4 4M7 10h4M7 13h7" /></svg></RoundButton>}
           <RoundButton label="Bekçi" onClick={p.onBekci}><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg></RoundButton>
           <RoundButton label="Gökyüzü" onClick={p.onSky}><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z" /><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5 15.5l.6 1.4 1.4.6-1.4.6L5 19.5l-.6-1.4-1.4-.6 1.4-.6z" /></svg></RoundButton>
           <RoundButton label="Kitaplık" onClick={p.onLibrary}><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM9 4h3v16H9z" /><path d="M14.5 5.2l2.9-.8 3.6 15-2.9.8z" /></svg></RoundButton>
