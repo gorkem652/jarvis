@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gorkemyorulmaz.jarvis"
     android:versionCode="6"
-    android:versionName="4.0.0">
+    android:versionName="4.0.0 Mark IV">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -36,7 +36,7 @@
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Jarvis"
+        android:label="Jarvis Mark IV"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -81,7 +81,7 @@
         <service
             android:name=".JarvisAsistanServisi"
             android:exported="true"
-            android:label="Jarvis Asistan"
+            android:label="Jarvis Mark IV"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data
                 android:name="android.voice_interaction"

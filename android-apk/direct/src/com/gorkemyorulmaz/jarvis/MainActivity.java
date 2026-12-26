@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         kart.addView(kure, kLp);
 
         TextView t1 = new TextView(this);
-        t1.setText("JARVİS · MARK II");
+        t1.setText("JARVİS · MARK IV");
         t1.setTextColor(Color.rgb(56, 232, 255));
         t1.setTextSize(23f);
         t1.setLetterSpacing(0.18f);
@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
         kart.addView(t1);
 
         TextView t2 = new TextView(this);
-        t2.setText("Görkem Yorulmaz · Tam Ekran Android Uygulaması (v3.0)");
+        t2.setText("Görkem Yorulmaz · Tam Ekran Android Uygulaması (Mark IV)");
         t2.setTextColor(Color.argb(200, 210, 245, 255));
         t2.setTextSize(13f);
         t2.setGravity(Gravity.CENTER);

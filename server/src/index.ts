@@ -800,14 +800,16 @@ app.get('/api/img', async (req, res) => {
 // Üretim: derlenmiş arayüzü aynı porttan sun (tek tünel yeterli)
 const dist = path.join(__dirname, '..', '..', 'web', 'dist');
 if (fs.existsSync(dist)) {
-  app.get('/Jarvis.apk', (_req, res) => {
+  const apkGonder = (_req: express.Request, res: express.Response) => {
     const apk = path.join(dist, 'Jarvis.apk');
-    if (!fs.existsSync(apk)) return res.status(404).send('Jarvis.apk bulunamadı');
+    if (!fs.existsSync(apk)) return res.status(404).send('Jarvis-Mark-IV.apk bulunamadı');
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="Jarvis.apk"');
+    res.setHeader('Content-Disposition', 'attachment; filename="Jarvis-Mark-IV.apk"');
     res.setHeader('Cache-Control', 'no-store');
     return res.sendFile(apk);
-  });
+  };
+  app.get('/Jarvis-Mark-IV.apk', apkGonder);
+  app.get('/Jarvis.apk', apkGonder);
   app.use(express.static(dist));
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }

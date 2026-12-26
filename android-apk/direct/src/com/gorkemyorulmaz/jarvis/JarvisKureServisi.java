@@ -160,7 +160,7 @@ public class JarvisKureServisi extends Service {
                 PendingIntent.FLAG_IMMUTABLE
         );
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Aktif")
+                .setContentTitle("Jarvis Mark IV Aktif")
                 .setContentText("Yüzen küre ve ekran görüşü diğer uygulamaların üstünde hazır.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(acIntent)
@@ -285,7 +285,7 @@ public class JarvisKureServisi extends Service {
         ust.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView baslik = new TextView(this);
-        baslik.setText("⚡ JARVİS · EKRAN & SES ASİSTANI");
+        baslik.setText("⚡ JARVİS MARK IV · EKRAN & SES ASİSTANI");
         baslik.setTextColor(Color.rgb(56, 232, 255));
         baslik.setTextSize(12f);
         baslik.setLetterSpacing(0.12f);
