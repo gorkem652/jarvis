@@ -110,19 +110,25 @@ async function modelPath(): Promise<string> {
   return REMOTE_MODEL;
 }
 
-export async function loadFaceDetector(): Promise<FaceLandmarker> {
+export async function loadFaceDetector(forceCpu = false): Promise<FaceLandmarker> {
   const { FilesetResolver, FaceLandmarker } = await import('@mediapipe/tasks-vision');
   const files = await FilesetResolver.forVisionTasks(WASM);
   const path = await modelPath();
+  const androidMi = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
   const make = (delegate: 'GPU' | 'CPU') =>
     FaceLandmarker.createFromOptions(files, {
       baseOptions: { modelAssetPath: path, delegate },
       runningMode: 'VIDEO',
       numFaces: 4,
-      minFaceDetectionConfidence: 0.55,
-      minFacePresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
+      minFaceDetectionConfidence: 0.25,
+      minFacePresenceConfidence: 0.25,
+      minTrackingConfidence: 0.25,
     });
+  // Android WebView'de HandLandmarker GPU'yu kullanırken ikinci WebGL bağlamı yüz algılamayı düşürebiliyor:
+  // Android'de doğrudan hızlı CPU + küçültülmüş 480px tuval çok daha kararlı ve kesintisiz algılar.
+  if (forceCpu || androidMi) {
+    return make('CPU');
+  }
   try {
     return await make('GPU');
   } catch {
@@ -279,14 +285,44 @@ export function yuzAvatarYakala(
   return c.toDataURL('image/jpeg', 0.72);
 }
 
-// ------------------------------------------------------------------ Yüz Algılama (478 nokta)
+// ------------------------------------------------------------------ Yüz Algılama (478 nokta, hızlı 480px tuval + monoton zaman)
+
+let scanCanvas: HTMLCanvasElement | null = null;
+let scanCtx: CanvasRenderingContext2D | null = null;
+let lastFaceTs = 0;
 
 export function detectFaces(det: FaceLandmarker, video: HTMLVideoElement, ts: number, W: number, H: number): FaceBox[] {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return [];
   const aspect = vw / vh;
   const map = makeMapper(vw, vh, W, H);
-  const res = det.detectForVideo(video, ts);
+
+  // MediaPipe detectForVideo kesinlikle artan tam sayı zaman damgası ister
+  const monoTs = Math.max(lastFaceTs + 1, Math.round(ts));
+  lastFaceTs = monoTs;
+
+  // 480px genişliğe küçültülmüş tuval: Android WebView'de GPU/video doku kopyalama hatalarını ve yavaşlamayı sıfırlar
+  const targetW = Math.min(480, vw);
+  const targetH = Math.max(120, Math.round((targetW / vw) * vh));
+  if (!scanCanvas) {
+    scanCanvas = document.createElement('canvas');
+    scanCtx = scanCanvas.getContext('2d', { willReadFrequently: false });
+  }
+  let input: HTMLVideoElement | HTMLCanvasElement = video;
+  if (scanCanvas && scanCtx) {
+    if (scanCanvas.width !== targetW || scanCanvas.height !== targetH) {
+      scanCanvas.width = targetW;
+      scanCanvas.height = targetH;
+    }
+    try {
+      scanCtx.drawImage(video, 0, 0, targetW, targetH);
+      input = scanCanvas;
+    } catch {
+      input = video;
+    }
+  }
+
+  const res = det.detectForVideo(input, monoTs);
   const simdi = new Date().toISOString();
 
   return res.faceLandmarks
@@ -331,17 +367,24 @@ export function demoFace(t: number, W: number, H: number): FaceBox[] {
 
 // ------------------------------------------------------------------ Biyometrik Eşleştirme
 
+// Göz kırpma (3,4), kaş kaldırma (8,9), ağız açma/konuşma (14,15,16,18,30,31,32,33) indeksleri düşük ağırlıklı:
+// Konuşurken, gülümserken veya göz kırparken tanıma kopmaz; sabit kemik yapısı yüksek ağırlık taşır.
+const ESNEK_INDEKS = new Set([3, 4, 8, 9, 14, 15, 16, 18, 30, 31, 32, 33, 42, 43]);
+
 function geoBenzerlik(a: number[], b: number[]): number {
   const n = Math.min(a.length, b.length);
   if (n < 12) return 0;
   let sq = 0;
+  let wSum = 0;
   for (let i = 0; i < n; i++) {
+    const w = ESNEK_INDEKS.has(i) ? 0.25 : 1.35;
     const diff = a[i] - b[i];
-    sq += diff * diff;
+    sq += w * diff * diff;
+    wSum += w;
   }
-  const rms = Math.sqrt(sq / n);
-  // Aynı kişi tipik RMS 0.018–0.055; farklı kişi 0.085–0.18+
-  return Math.max(0, Math.min(1, 1 - rms / 0.19));
+  const rms = Math.sqrt(sq / Math.max(1, wSum));
+  // Aynı kişi (hafif açı/mimik dahil) tipik RMS 0.018–0.062; farklı kişi 0.095–0.19+
+  return Math.max(0, Math.min(1, 1 - rms / 0.22));
 }
 
 function gorunumBenzerlik(a?: number[], b?: number[]): number | null {
@@ -354,11 +397,15 @@ function gorunumBenzerlik(a?: number[], b?: number[]): number | null {
 function ornekKarsilastir(canli: YuzOrnek, kayitli: YuzOrnek): number {
   const g = geoBenzerlik(canli.geo, kayitli.geo);
   const v = gorunumBenzerlik(canli.gorunum, kayitli.gorunum);
-  return v === null ? g : g * 0.66 + v * 0.34;
+  return v === null ? g : g * 0.78 + v * 0.22;
 }
 
 /** Canlı bir yüzü kayıtlı herkesle karşılaştırır; eşiği geçmezse null (BİLİNMEYEN KİŞİ) döner. */
-export function yuzEslestir(canli: YuzOrnek | undefined, kayitlar: YuzKaydi[]): { kayit: YuzKaydi | null; benzerlik: number } {
+export function yuzEslestir(
+  canli: YuzOrnek | undefined,
+  kayitlar: YuzKaydi[],
+  mevcutKilitId?: string | null,
+): { kayit: YuzKaydi | null; benzerlik: number } {
   if (!canli || !kayitlar.length) return { kayit: null, benzerlik: 0 };
 
   let enIyi: YuzKaydi | null = null;
@@ -368,7 +415,6 @@ export function yuzEslestir(canli: YuzOrnek | undefined, kayitlar: YuzKaydi[]): 
   for (const k of kayitlar) {
     if (!k.ornekler?.length) continue;
     const skorlar = k.ornekler.map(o => ornekKarsilastir(canli, o)).sort((a, b) => b - a);
-    // En iyi 2 örneğin ortalaması (tek kare gürültüsünü önler)
     const skor = skorlar.length >= 2 ? skorlar[0] * 0.65 + skorlar[1] * 0.35 : skorlar[0];
     if (skor > enIyiSkor) {
       ikinciSkor = enIyiSkor;
@@ -379,9 +425,10 @@ export function yuzEslestir(canli: YuzOrnek | undefined, kayitlar: YuzKaydi[]): 
     }
   }
 
-  // Sıkı güvenlik eşiği: başkası geçtiğinde asla yanlış kişiye kilitlenme!
-  const esik = 0.77;
-  const farkYeterli = kayitlar.length === 1 || enIyiSkor - ikinciSkor >= 0.035 || enIyiSkor >= 0.89;
+  // Yeni kilitte sıkı eşik (0.72), zaten kilitli kişide hafif baş dönüşü/ışık değişimi için histerezis (0.65)
+  const kilitliAyni = !!enIyi && !!mevcutKilitId && enIyi.id === mevcutKilitId;
+  const esik = kilitliAyni ? 0.65 : 0.72;
+  const farkYeterli = kayitlar.length === 1 || enIyiSkor - ikinciSkor >= 0.032 || enIyiSkor >= 0.86;
   if (enIyi && enIyiSkor >= esik && farkYeterli) {
     return { kayit: enIyi, benzerlik: enIyiSkor };
   }
@@ -479,21 +526,21 @@ export class FaceHud {
       let best: TrackSlot | null = null;
       let bestDist = Infinity;
       for (const s of this.slots) {
-        if (used.has(s.id) || now - s.seen > 800) continue;
+        if (used.has(s.id) || now - s.seen > 1200) continue;
         const scx = s.x + s.w / 2;
         const scy = s.y + s.h / 2;
         const dist = Math.hypot(scx - fcx, scy - fcy);
-        if (dist < Math.max(s.w, f.w) * 0.85 && dist < bestDist) {
+        if (dist < Math.max(s.w, f.w) * 0.95 && dist < bestDist) {
           best = s;
           bestDist = dist;
         }
       }
 
-      const eslesme = yuzEslestir(f.ornek, this.kayitlar);
+      const eslesme = yuzEslestir(f.ornek, this.kayitlar, best?.kayit?.id ?? null);
 
       if (best) {
         used.add(best.id);
-        const k = 0.42;
+        const k = 0.48;
         best.x = lerp(best.x, f.x, k);
         best.y = lerp(best.y, f.y, k);
         best.w = lerp(best.w, f.w, k);
@@ -510,8 +557,9 @@ export class FaceHud {
           best.adayId = yeniId;
           best.adaySayac = 1;
         }
-        // 2 ardışık taramada kararlı geçiş (titreme yok, hızlı tepki)
-        if (best.adaySayac >= 2 && best.kayit?.id !== yeniId) {
+        // Tanınmış kişiye hızlı kilit (2 kare), bilinmeyene düşmek için 4 kare (titremeyi sıfırlar)
+        const gerekli = yeniId ? 2 : 4;
+        if (best.adaySayac >= gerekli && best.kayit?.id !== yeniId) {
           best.kayit = eslesme.kayit;
           if (eslesme.kayit) {
             const sonSelam = this.greeted.get(eslesme.kayit.id) ?? -1e9;
@@ -545,7 +593,7 @@ export class FaceHud {
       }
     }
 
-    this.slots = this.slots.filter(s => now - s.seen <= 850);
+    this.slots = this.slots.filter(s => now - s.seen <= 1400);
     return results;
   }
 
@@ -553,7 +601,7 @@ export class FaceHud {
     const g = this.g, { W, H } = this;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    this.slots = this.slots.filter(s => now - s.seen <= 850);
+    this.slots = this.slots.filter(s => now - s.seen <= 1400);
     for (const s of this.slots) this.drawSlot(s, now);
   }
 

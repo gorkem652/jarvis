@@ -217,8 +217,10 @@ export default function HandControl(p: HandControlProps) {
   const [yuzRol, setYuzRol] = useState<'Sahip' | 'Aile' | 'Arkadaş' | 'Misafir'>('Sahip');
   const [yuzSelam, setYuzSelam] = useState('');
   const [yuzTaraniyor, setYuzTaraniyor] = useState(false);
+  const [yuzMotorDurum, setYuzMotorDurum] = useState<'yukleniyor' | 'hazir' | 'hata'>('yukleniyor');
   const [canliYuzler, setCanliYuzler] = useState<TaninanYuz[]>([]);
   const hudFaceRef = useRef<FaceHud | null>(null);
+  const fdRef = useRef<FaceEngine | null>(null);
   const sonYuzlerRef = useRef<FaceBox[]>([]);
   const yuzlerRef = useRef<YuzKaydi[]>([]);
   useEffect(() => {
@@ -263,14 +265,23 @@ export default function HandControl(p: HandControlProps) {
     const ornekler: YuzOrnek[] = [];
     let avatar: string | undefined;
 
-    for (let deneme = 0; deneme < 30 && ornekler.length < toplam; deneme++) {
-      const f = sonYuzlerRef.current[0];
+    for (let deneme = 0; deneme < 36 && ornekler.length < toplam; deneme++) {
+      let f = sonYuzlerRef.current[0];
+      if (!f?.ornek && fdRef.current && video.readyState >= 2) {
+        try {
+          const anlik = detectFaces(fdRef.current, video, performance.now(), window.innerWidth, window.innerHeight);
+          if (anlik[0]?.ornek) {
+            f = anlik[0];
+            sonYuzlerRef.current = anlik;
+          }
+        } catch { /* devam */ }
+      }
       if (f?.ornek) {
         ornekler.push(f.ornek);
         if (!avatar && f.rawBox) avatar = yuzAvatarYakala(video, f.rawBox, ayna.acik);
         hudF.scanProgress = ornekler.length / toplam;
       }
-      await new Promise(r => setTimeout(r, 240));
+      await new Promise(r => setTimeout(r, 220));
     }
 
     hudF.scanProgress = null;
@@ -278,8 +289,8 @@ export default function HandControl(p: HandControlProps) {
 
     if (ornekler.length < 2) {
       setYuzTaraniyor(false);
-      setToast('Yüz algılanamadı — kameraya dönüp tekrar dene.');
-      setTimeout(() => setToast(null), 2600);
+      setToast(fdRef.current ? 'Yüz algılanamadı — ışığa dönüp kameraya bak ve tekrar dene.' : 'Yüz modeli hâlâ yükleniyor, 2 saniye sonra tekrar dene.');
+      setTimeout(() => setToast(null), 2800);
       return;
     }
 
@@ -518,11 +529,28 @@ export default function HandControl(p: HandControlProps) {
     let sonTaninan: TaninanYuz[] = [];
     // Yüz algılayıcı kurulumu ana iş parçacığını ~1 sn dondurur: haber açılışı sürerken ertelenir
     let fdBasladi = false;
-    const yuzBaslat = () => {
-      if (fdBasladi || !lm) return;
+    let fdCpuYedek = false;
+    const yuzBaslat = (forceCpu = false) => {
+      if (fdBasladi && !forceCpu) return;
       fdBasladi = true;
-      // Yüklenemezse el kontrolü yine çalışır (yalnızca yüz HUD'u olmaz)
-      loadFaceDetector().then(d => { if (alive) fd = d; else d.close(); }).catch(e => console.warn('[el] yüz algılayıcı yüklenemedi', e));
+      setYuzMotorDurum('yukleniyor');
+      loadFaceDetector(forceCpu)
+        .then(d => {
+          if (!alive) { d.close(); return; }
+          fd?.close();
+          fd = d;
+          fdRef.current = d;
+          setYuzMotorDurum('hazir');
+        })
+        .catch(e => {
+          console.warn('[el] yüz algılayıcı yüklenemedi', e);
+          if (!forceCpu && !fdCpuYedek) {
+            fdCpuYedek = true;
+            yuzBaslat(true);
+          } else {
+            setYuzMotorDurum('hata');
+          }
+        });
     };
     let last = performance.now(), lastVideoT = -1, frames = 0, fpsAt = last, hands: RawHand[] = [], delegate = '';
     const demoStart = performance.now() - (Number(new URLSearchParams(location.search).get('elt')) || 0) * 1000;
@@ -704,18 +732,24 @@ export default function HandControl(p: HandControlProps) {
         }
         news.listening = !!propsRef.current.listening;
       }
-      // Yüz: demoda sahte yüz; kamerada her 3. karede 3B biyometrik algılama + çoklu yüz tanıma
+      // Yüz: demoda sahte yüz; kamerada her 2. karede hızlı 480px tuvalle 3B biyometrik algılama
       if (faceOn.current && !uz && !hb) {
         if (p.demo) {
           const df = demoFace((now - demoStart) / 1000, fx.W, fx.H);
           sonYuzlerRef.current = df;
           sonTaninan = hudFace.update(df, now);
-        } else if (fd && video.readyState >= 2 && ++faceTick % 3 === 0) {
+        } else if (fd && video.readyState >= 2 && ++faceTick % 2 === 0) {
           try {
             const bulunan = detectFaces(fd, video, now, fx.W, fx.H);
             sonYuzlerRef.current = bulunan;
             sonTaninan = hudFace.update(bulunan, now);
-          } catch (e) { console.warn('[el] yüz', e); }
+          } catch (e) {
+            console.warn('[el] yüz', e);
+            if (!fdCpuYedek) {
+              fdCpuYedek = true;
+              yuzBaslat(true);
+            }
+          }
         }
         hudFace.render(now);
       } else {
@@ -759,13 +793,12 @@ export default function HandControl(p: HandControlProps) {
         setErr(e?.name === 'NotAllowedError' ? 'Kamera izni verilmedi. Adres çubuğundaki kamera simgesinden izin verin.' : `Kamera açılamadı: ${e?.message || e}`);
         return;
       }
+      if (modRef.current !== 'haber') yuzBaslat();
       try {
         const r = await loadLandmarker(setStatus);
         if (!alive) { r.lm.close(); return; }
         lm = r.lm; delegate = r.delegate;
         setStatus('');
-        // Haber modunda açılış bitince (döngü başlatır), diğer modlarda hemen
-        if (modRef.current !== 'haber') yuzBaslat();
       } catch (e: any) {
         setErr(`El takip modeli yüklenemedi: ${e?.message || e}. İnternet bağlantısını kontrol edin ya da "npm run el-modeli" ile modeli indirin.`);
         return;
@@ -780,6 +813,7 @@ export default function HandControl(p: HandControlProps) {
       stream?.getTracks().forEach(t => t.stop());
       lm?.close();
       fd?.close();
+      fdRef.current = null;
       sfx.setRoar(0);
       demoCam?.stop();
       lib.dispose();
@@ -1325,6 +1359,16 @@ export default function HandControl(p: HandControlProps) {
             <b>👤 YÜZ TANIMA KAYITLARI</b>
             <button className="el-btn" onClick={() => setYuzPanelOpen(false)}>✕</button>
           </header>
+
+          <div style={{ fontSize: 12, padding: '6px 10px', borderRadius: 8, background: 'rgba(56,232,255,0.08)', border: '1px solid rgba(56,232,255,0.22)', color: canliYuzler.length ? '#7dffb0' : yuzMotorDurum === 'hata' ? '#ff8a80' : '#a8e6ff' }}>
+            {yuzMotorDurum === 'yukleniyor'
+              ? '⏳ Yüz tanıma motoru hazırlanıyor…'
+              : yuzMotorDurum === 'hata'
+                ? '⚠ Yüz modeli yüklenemedi — sayfayı yenile.'
+                : canliYuzler.length > 0
+                  ? `🟢 ${canliYuzler.length} yüz canlı algılandı — kaydetmeye hazır`
+                  : '📷 Yüz aranıyor — kameraya doğru bak'}
+          </div>
 
           <div className="el-yuz-form">
             <input
