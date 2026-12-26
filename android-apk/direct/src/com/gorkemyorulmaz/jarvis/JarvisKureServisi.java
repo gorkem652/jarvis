@@ -30,6 +30,8 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -48,9 +50,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Küresi & Ekran Görüşlü Asistan servisi (v4.0).
- * - Tarayıcıyı açmadan doğrudan uygulama üzerinde sesli dinler, yanıtı ekranda gösterir ve erkek sesiyle okur.
- * - "👁 Ekranı Çöz" veya Ana Ekran tuşu (Varsayılan Dijital Asistan) ile ekrandaki soruyu/uygulamayı görür ve çözer!
+ * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Mark IV Küresi,
+ * S-Pen Canlı Yazım & Akıllı Tahta Çözücü servisi (v5.0).
+ * - "👁 Ekranı Çöz" ile soruyu doğrudan PDF üzerinde S-Pen ile yazıyormuş gibi veya Kara/Beyaz Tahtada adım adım çözer!
+ * - Doğru şıkkı kırmızı S-Pen dairesiyle işaretler ve erkek Jarvis sesiyle anlatır.
  */
 public class JarvisKureServisi extends Service {
     public static final String KANAL_ID = "jarvis_kure_kanal";
@@ -63,6 +66,7 @@ public class JarvisKureServisi extends Service {
     private WindowManager wm;
     private KureGorunumu kureView;
     private LinearLayout panelView;
+    private WindowManager.LayoutParams panelParams;
     private TextView ekranDurumTxt;
     private TextView cevapTxt;
     private EditText girisTxt;
@@ -71,6 +75,13 @@ public class JarvisKureServisi extends Service {
     private Button susturBtn;
     private boolean ekranIleSor = false;
     private long sonTiklama = 0L;
+
+    // S-Pen & Akıllı Tahta Tam Ekran Katmanı
+    private FrameLayout tahtaKapsayici;
+    private CozumTahtaGorunumu tahtaGorunumu;
+    private CozumTahtaGorunumu.CozumVeri sonTahtaVeri;
+    private String sonTahtaKonusma = "";
+    private TextView durumHapiView;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ag = Executors.newSingleThreadExecutor();
@@ -102,22 +113,25 @@ public class JarvisKureServisi extends Service {
                 if (cevapTxt != null && !eslesmeAnahtari().isEmpty()) {
                     cevapTxt.setText(ekranIleSor
                             ? "📸 Ekranını gördüm Görkem! Konuş, yaz ya da '👁 Ekranı Çöz'e dokun."
-                            : "⚡ Dinliyorum Görkem. Konuş ya da '👁 Ekranı Çöz' ile ekranındaki soruyu göster.");
+                            : "⚡ Dinliyorum Görkem. Konuş ya da '👁 Ekranı Çöz' ile soruyu S-Pen ile çözeyim.");
                 }
             } else if (ACTION_EKRAN_HAZIR.equals(act)) {
                 ekranIleSor = true;
                 if (kureView != null) kureView.setVisibility(View.VISIBLE);
-                if (panelView == null) paneliAc();
-                ekranRozetGuncelle();
                 boolean oto = intent.getBooleanExtra(EkranIzinActivity.EXTRA_OTOMATIK, false);
                 String soru = intent.getStringExtra(EkranIzinActivity.EXTRA_SORU);
                 if (oto) {
                     String gonderilecek = (soru != null && !soru.trim().isEmpty()) ? soru.trim() : "";
                     jarviseSor(gonderilecek, true);
-                } else if (cevapTxt != null) {
-                    cevapTxt.setText("📸 Ekran yakalandı! Şimdi soruyu sor veya '👁 Ekranı Çöz'e bas.");
+                } else {
+                    if (panelView == null) paneliAc();
+                    ekranRozetGuncelle();
+                    if (cevapTxt != null) {
+                        cevapTxt.setText("📸 Ekran yakalandı! Şimdi soruyu sor veya '👁 Ekranı Çöz'e bas.");
+                    }
                 }
             } else if (ACTION_EKRAN_IPTAL.equals(act)) {
+                durumHapiGizle();
                 if (kureView != null) kureView.setVisibility(View.VISIBLE);
                 if (panelView == null) paneliAc();
                 if (cevapTxt != null) cevapTxt.setText("Ekran yakalama iptal edildi. Normal soru sorabilir veya tekrar deneyebilirsin.");
@@ -136,6 +150,8 @@ public class JarvisKureServisi extends Service {
         }
         sesiDurdur();
         dinlemeyiDurdur();
+        durumHapiGizle();
+        tahtaKapat();
         paneliKapat();
         if (kureView != null) {
             try { wm.removeView(kureView); } catch (Exception ignored) {}
@@ -165,8 +181,8 @@ public class JarvisKureServisi extends Service {
                 PendingIntent.FLAG_IMMUTABLE
         );
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Mark IV Aktif")
-                .setContentText("Yüzen küre ve ekran görüşü diğer uygulamaların üstünde hazır.")
+                .setContentTitle("Jarvis Mark IV · S-Pen Asistanı Aktif")
+                .setContentText("Yüzen küre, S-Pen canlı çözüm ve tahta modu hazır.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(acIntent)
                 .setOngoing(true)
@@ -221,6 +237,7 @@ public class JarvisKureServisi extends Service {
                         long simdi = System.currentTimeMillis();
                         if (simdi - sonTiklama < 320L) {
                             sonTiklama = 0L;
+                            tahtaKapat();
                             paneliKapat();
                             jarvisTamEkranAc();
                         } else {
@@ -244,23 +261,210 @@ public class JarvisKureServisi extends Service {
         b.setText(etiket);
         b.setTextSize(12f);
         b.setAllCaps(false);
-        b.setTextColor(tehlike ? Color.rgb(255, 175, 180) : Color.WHITE);
-        b.setPadding(dp(9), dp(7), dp(9), dp(7));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(tehlike ? Color.argb(95, 255, 65, 80) : (vurgu ? Color.argb(175, 14, 165, 233) : Color.argb(60, 56, 232, 255)));
-        bg.setCornerRadius(dp(8));
-        bg.setStroke(dp(1), tehlike ? Color.argb(175, 255, 95, 100) : Color.argb(165, 56, 232, 255));
-        b.setBackground(bg);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setTextColor(tehlike ? Color.rgb(255, 185, 190) : Color.WHITE);
+        b.setPadding(dp(10), dp(7), dp(10), dp(7));
+        butonStilUygula(b, vurgu, tehlike);
         b.setOnClickListener(v -> onTikla.run());
         return b;
     }
+
+    private void butonStilUygula(Button b, boolean vurgu, boolean tehlike) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(tehlike ? Color.argb(120, 220, 38, 38) : (vurgu ? Color.argb(215, 14, 165, 233) : Color.argb(165, 12, 34, 58)));
+        bg.setCornerRadius(dp(9));
+        bg.setStroke(dp(1), tehlike ? Color.argb(200, 255, 100, 105) : Color.argb(185, 56, 232, 255));
+        b.setBackground(bg);
+    }
+
+    // ==================== Üst Mini Durum Hapı (Soruyu kapatmadan ilerleme gösterir) ====================
+
+    private void durumHapiGoster(String mesaj) {
+        durumHapiGizle();
+        TextView tv = new TextView(this);
+        tv.setText(mesaj);
+        tv.setTextColor(Color.rgb(225, 248, 255));
+        tv.setTextSize(13f);
+        tv.setPadding(dp(16), dp(9), dp(16), dp(9));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(238, 6, 20, 38));
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), Color.argb(215, 56, 232, 255));
+        tv.setBackground(bg);
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+        );
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.y = dp(38);
+        durumHapiView = tv;
+        try { wm.addView(tv, lp); } catch (Exception ignored) { durumHapiView = null; }
+    }
+
+    private void durumHapiGizle() {
+        if (durumHapiView != null) {
+            try { wm.removeView(durumHapiView); } catch (Exception ignored) {}
+            durumHapiView = null;
+        }
+    }
+
+    // ==================== S-Pen Canlı Yazım & Akıllı Tahta Tam Ekran Katmanı ====================
+
+    private void tahtaAc(CozumTahtaGorunumu.CozumVeri veri, String konusmaMetni, String key) {
+        tahtaKapat();
+        paneliKapat();
+        durumHapiGizle();
+        sonTahtaVeri = veri;
+        sonTahtaKonusma = konusmaMetni != null ? konusmaMetni : "";
+
+        FrameLayout kapsayici = new FrameLayout(this);
+
+        CozumTahtaGorunumu tahta = new CozumTahtaGorunumu(this);
+        tahta.veriAyarla(veri);
+        kapsayici.addView(tahta, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        // Üst yüzen araç çubuğu: kaydırılabilir mod/kontrol düğmeleri + sağda her zaman sabit Kapat (✕)
+        LinearLayout ustBarDis = new LinearLayout(this);
+        ustBarDis.setOrientation(LinearLayout.HORIZONTAL);
+        ustBarDis.setGravity(Gravity.CENTER_VERTICAL);
+        ustBarDis.setPadding(dp(8), dp(6), dp(8), dp(6));
+        GradientDrawable barBg = new GradientDrawable();
+        barBg.setColor(Color.argb(238, 6, 18, 34));
+        barBg.setCornerRadius(dp(14));
+        barBg.setStroke(dp(1), Color.argb(205, 56, 232, 255));
+        ustBarDis.setBackground(barBg);
+
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+
+        final Button[] modBtnler = new Button[3];
+        final Button[] safBtnRef = new Button[1];
+        final Button[] cizBtnRef = new Button[1];
+        final Button[] silBtnRef = new Button[1];
+
+        Runnable barGuncelle = () -> {
+            int m = tahta.modAl();
+            butonStilUygula(modBtnler[0], m == CozumTahtaGorunumu.MOD_SPEN, false);
+            butonStilUygula(modBtnler[1], m == CozumTahtaGorunumu.MOD_KARA, false);
+            butonStilUygula(modBtnler[2], m == CozumTahtaGorunumu.MOD_BEYAZ, false);
+            safBtnRef[0].setVisibility(m == CozumTahtaGorunumu.MOD_SPEN ? View.VISIBLE : View.GONE);
+            butonStilUygula(safBtnRef[0], tahta.safMurekkepMi(), false);
+            safBtnRef[0].setText(tahta.safMurekkepMi() ? "🪟 Saf: AÇIK" : "🪟 Saf Mürekkep");
+            butonStilUygula(cizBtnRef[0], tahta.kullaniciCizimAcikMi(), false);
+            cizBtnRef[0].setText(tahta.kullaniciCizimAcikMi() ? "🖊 Çizim: AÇIK" : "🖊 S-Pen Çiz");
+            silBtnRef[0].setVisibility(tahta.kullaniciCizimAcikMi() ? View.VISIBLE : View.GONE);
+        };
+
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnLp.rightMargin = dp(6);
+
+        modBtnler[0] = stilButon("✍️ PDF Üstü", true, false, () -> { tahta.modAyarla(CozumTahtaGorunumu.MOD_SPEN); barGuncelle.run(); });
+        modBtnler[1] = stilButon("🧑‍🏫 Kara Tahta", false, false, () -> { tahta.modAyarla(CozumTahtaGorunumu.MOD_KARA); barGuncelle.run(); });
+        modBtnler[2] = stilButon("📄 Beyaz Tahta", false, false, () -> { tahta.modAyarla(CozumTahtaGorunumu.MOD_BEYAZ); barGuncelle.run(); });
+        bar.addView(modBtnler[0], btnLp);
+        bar.addView(modBtnler[1], btnLp);
+        bar.addView(modBtnler[2], btnLp);
+
+        safBtnRef[0] = stilButon("🪟 Saf Mürekkep", false, false, () -> { tahta.safMurekkepDegistir(); barGuncelle.run(); });
+        bar.addView(safBtnRef[0], btnLp);
+
+        bar.addView(stilButon("↺ Tekrar Yaz", false, false, tahta::tekrarYaz), btnLp);
+        bar.addView(stilButon("⏩ Bitir", false, false, tahta::hemenBitir), btnLp);
+
+        cizBtnRef[0] = stilButon("🖊 S-Pen Çiz", false, false, () -> {
+            tahta.kullaniciCizimAyarla(!tahta.kullaniciCizimAcikMi());
+            barGuncelle.run();
+        });
+        bar.addView(cizBtnRef[0], btnLp);
+
+        silBtnRef[0] = stilButon("🧹 Sil", false, false, tahta::kullaniciCizimTemizle);
+        silBtnRef[0].setVisibility(View.GONE);
+        bar.addView(silBtnRef[0], btnLp);
+
+        bar.addView(stilButon("📷 Yeni Soru", true, false, () -> {
+            tahtaKapat();
+            ekraniGorVeSor("", true);
+        }), btnLp);
+
+        bar.addView(stilButon("🔊 Oku", false, false, () -> {
+            if (!sonTahtaKonusma.isEmpty() && !key.isEmpty()) sesliOku(sonTahtaKonusma, key);
+        }), btnLp);
+
+        bar.addView(stilButon("⏹ Sustur", false, false, this::sesiDurdur), btnLp);
+
+        barGuncelle.run();
+        hsv.addView(bar);
+
+        ustBarDis.addView(hsv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button kapatBtn = stilButon("✕ Kapat", false, true, () -> {
+            sesiDurdur();
+            tahtaKapat();
+        });
+        LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        kLp.leftMargin = dp(6);
+        ustBarDis.addView(kapatBtn, kLp);
+
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL
+        );
+        barLp.topMargin = dp(10);
+        barLp.leftMargin = dp(10);
+        barLp.rightMargin = dp(10);
+        kapsayici.addView(ustBarDis, barLp);
+
+        WindowManager.LayoutParams wp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+        );
+        wp.gravity = Gravity.TOP | Gravity.START;
+
+        tahtaKapsayici = kapsayici;
+        tahtaGorunumu = tahta;
+        if (kureView != null) kureView.setVisibility(View.VISIBLE);
+        try {
+            wm.addView(kapsayici, wp);
+        } catch (Exception ignored) {
+            tahtaKapsayici = null;
+            tahtaGorunumu = null;
+        }
+    }
+
+    private void tahtaKapat() {
+        if (tahtaKapsayici != null) {
+            try { wm.removeView(tahtaKapsayici); } catch (Exception ignored) {}
+            tahtaKapsayici = null;
+            tahtaGorunumu = null;
+        }
+    }
+
+    // ==================== Kompakt Yüzen Asistan Paneli ====================
 
     private void ekranRozetGuncelle() {
         boolean taze = EkranYakalaYoneticisi.tazeGoruntuAl(45_000) != null;
         if (ekranDurumTxt != null) {
             if (taze) {
                 ekranDurumTxt.setVisibility(View.VISIBLE);
-                ekranDurumTxt.setText("📸 Ekran görüntüsü bağlı · soruna dahil edilecek");
+                ekranDurumTxt.setText("📸 Ekran görüntüsü bağlı · S-Pen tahtada çözülecek");
             } else {
                 ekranDurumTxt.setVisibility(View.GONE);
             }
@@ -284,26 +488,37 @@ public class JarvisKureServisi extends Service {
         root.setBackground(bg);
         root.setPadding(dp(14), dp(12), dp(14), dp(12));
 
-        // Üst satır: başlık + kapat
+        // Üst satır: sürüklenebilir başlık + kapat
         LinearLayout ust = new LinearLayout(this);
         ust.setOrientation(LinearLayout.HORIZONTAL);
         ust.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView baslik = new TextView(this);
-        baslik.setText("⚡ JARVİS MARK IV · EKRAN & SES ASİSTANI");
+        baslik.setText("⋮⋮ ⚡ JARVİS MARK IV · S-PEN & SES");
         baslik.setTextColor(Color.rgb(56, 232, 255));
         baslik.setTextSize(12f);
-        baslik.setLetterSpacing(0.12f);
+        baslik.setLetterSpacing(0.10f);
         ust.addView(baslik, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        if (sonTahtaVeri != null) {
+            Button tahtaAcBtn = stilButon("🧑‍🏫 Son Tahta", false, false, () -> {
+                String k = eslesmeAnahtari();
+                tahtaAc(sonTahtaVeri, sonTahtaKonusma, k);
+            });
+            tahtaAcBtn.setPadding(dp(8), dp(3), dp(8), dp(3));
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tLp.rightMargin = dp(6);
+            ust.addView(tahtaAcBtn, tLp);
+        }
+
         Button gizleBtn = stilButon("—", false, false, this::paneliKapat);
-        gizleBtn.setPadding(dp(8), dp(2), dp(8), dp(2));
+        gizleBtn.setPadding(dp(8), dp(3), dp(8), dp(3));
         LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         gLp.rightMargin = dp(6);
         ust.addView(gizleBtn, gLp);
 
         Button cikBtn = stilButon("✕", false, true, this::stopSelf);
-        cikBtn.setPadding(dp(8), dp(2), dp(8), dp(2));
+        cikBtn.setPadding(dp(8), dp(3), dp(8), dp(3));
         ust.addView(cikBtn);
         root.addView(ust);
 
@@ -331,10 +546,10 @@ public class JarvisKureServisi extends Service {
         cevapTxt.setLineSpacing(dp(3), 1f);
         cevapTxt.setText(anahtar.isEmpty()
                 ? "Doğrudan cevap için önce Jarvis uygulamasını açıp 1 kez Google hesabını bağla."
-                : "Dinlemeye hazırım Görkem. Konuş, yaz veya '👁 Ekranı Çöz' ile ekrandaki soruyu/uygulamayı göster.");
+                : "Hazırım Görkem. '👁 Ekranı Çöz'e bas: soruyu doğrudan S-Pen ile adım adım çözeyim!");
         scroll.addView(cevapTxt);
 
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(142));
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(130));
         scLp.topMargin = dp(8);
         scLp.bottomMargin = dp(8);
         root.addView(scroll, scLp);
@@ -347,7 +562,7 @@ public class JarvisKureServisi extends Service {
             root.addView(bagla, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         } else {
             girisTxt = new EditText(this);
-            girisTxt.setHint("Sorunu yaz (veya '👁 Ekranı Çöz'e dokun)…");
+            girisTxt.setHint("Sorunu yaz veya '👁 Ekranı Çöz'e dokun…");
             girisTxt.setHintTextColor(Color.argb(145, 180, 235, 255));
             girisTxt.setTextColor(Color.WHITE);
             girisTxt.setTextSize(14f);
@@ -378,7 +593,7 @@ public class JarvisKureServisi extends Service {
                 return false;
             });
 
-            // 1. Satır: Konuş · Sor · Ekranı Çöz (Ana aksiyonlar)
+            // 1. Satır: Konuş · Sor · Ekranı Çöz (S-Pen Tahta)
             LinearLayout satir1 = new LinearLayout(this);
             satir1.setOrientation(LinearLayout.HORIZONTAL);
             satir1.setGravity(Gravity.CENTER_VERTICAL);
@@ -391,7 +606,7 @@ public class JarvisKureServisi extends Service {
 
             satir1.addView(stilButon("➤ Sor", false, false, gonder), bLp);
 
-            satir1.addView(stilButon("👁 Ekranı Çöz", true, false, () -> {
+            satir1.addView(stilButon("✍️ Ekranı Çöz", true, false, () -> {
                 String yazilan = girisTxt != null ? girisTxt.getText().toString().trim() : "";
                 if (girisTxt != null) girisTxt.setText("");
                 ekraniGorVeSor(yazilan, true);
@@ -421,6 +636,7 @@ public class JarvisKureServisi extends Service {
             satir2.addView(susturBtn, bLp);
 
             satir2.addView(stilButon("⚡ HUD", false, false, () -> {
+                tahtaKapat();
                 paneliKapat();
                 jarvisTamEkranAc();
             }), bSonLp);
@@ -428,15 +644,38 @@ public class JarvisKureServisi extends Service {
             root.addView(satir2);
         }
 
-        int panelW = Math.max(dp(330), Math.min(dp(520), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f)));
-        WindowManager.LayoutParams pParams = new WindowManager.LayoutParams(
+        int ekranW = getResources().getDisplayMetrics().widthPixels;
+        int panelW = Math.max(dp(340), Math.min(dp(500), (int) (ekranW * 0.78f)));
+        panelParams = new WindowManager.LayoutParams(
                 panelW, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                 PixelFormat.TRANSLUCENT
         );
-        pParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        pParams.y = dp(68);
+        panelParams.gravity = Gravity.TOP | Gravity.START;
+        panelParams.x = (ekranW - panelW) / 2;
+        panelParams.y = dp(48);
+
+        // Başlık çubuğundan sürükleyerek paneli istediğin yere taşı
+        final int[] pIlk = new int[2];
+        final float[] pDok = new float[2];
+        baslik.setOnTouchListener((v, ev) -> {
+            switch (ev.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    pIlk[0] = panelParams.x;
+                    pIlk[1] = panelParams.y;
+                    pDok[0] = ev.getRawX();
+                    pDok[1] = ev.getRawY();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    panelParams.x = pIlk[0] + (int) (ev.getRawX() - pDok[0]);
+                    panelParams.y = Math.max(dp(12), pIlk[1] + (int) (ev.getRawY() - pDok[1]));
+                    try { wm.updateViewLayout(root, panelParams); } catch (Exception ignored) {}
+                    return true;
+                default:
+                    return false;
+            }
+        });
 
         root.setOnTouchListener((v, ev) -> {
             if (ev.getAction() == MotionEvent.ACTION_OUTSIDE) {
@@ -447,19 +686,20 @@ public class JarvisKureServisi extends Service {
         });
 
         panelView = root;
-        wm.addView(root, pParams);
+        wm.addView(root, panelParams);
         ekranRozetGuncelle();
     }
 
     /**
-     * Ekranı temizce yakalar:
-     * 1) Ana Ekran tuşuyla son 12 sn içinde yakalanmış kare varsa hemen kullanır.
-     * 2) EkranYakalaServisi zaten açıksa izin sormadan anında taze kare çeker!
-     * 3) İlk kez isteniyorsa mevcut uygulamanın üstünde şeffaf izin ister (Jarvis HUD'u öne çekmez!).
+     * Ekranı temizce yakalar (mevcut PDF/uygulamadan ayrılmadan):
+     * 1) EkranYakalaServisi zaten açıksa izin sormadan anında taze kare çeker!
+     * 2) Ana Ekran tuşuyla son 12 sn içinde yakalanmış kare varsa hemen kullanır.
+     * 3) İlk kez isteniyorsa şeffaf izin ister (Jarvis HUD'u öne çekmez!).
      */
     private void ekraniGorVeSor(String soru, boolean otomatikSor) {
-        // Önce yüzen kartı ve küreyi gizle ki ekrandaki soruyu kapatmasın
+        tahtaKapat();
         paneliKapat();
+        durumHapiGizle();
         if (kureView != null) kureView.setVisibility(View.INVISIBLE);
 
         if (EkranYakalaServisi.hazir) {
@@ -475,10 +715,13 @@ public class JarvisKureServisi extends Service {
 
         if (EkranYakalaYoneticisi.tazeGoruntuAl(12_000) != null) {
             if (kureView != null) kureView.setVisibility(View.VISIBLE);
-            paneliAc();
             ekranIleSor = true;
-            ekranRozetGuncelle();
-            if (otomatikSor) jarviseSor(soru, true);
+            if (otomatikSor) {
+                jarviseSor(soru, true);
+            } else {
+                paneliAc();
+                ekranRozetGuncelle();
+            }
             return;
         }
 
@@ -489,7 +732,6 @@ public class JarvisKureServisi extends Service {
         startActivity(i);
     }
 
-    /** "Bu soruyu çöz / ekranda ne var" gibi sorularda ekran otomatik bağlanır. */
     private void soruYollaAkilli(String metin) {
         String low = metin.toLowerCase();
         boolean ekranIstiyor = ekranIleSor
@@ -513,6 +755,7 @@ public class JarvisKureServisi extends Service {
         if (panelView != null) {
             try { wm.removeView(panelView); } catch (Exception ignored) {}
             panelView = null;
+            panelParams = null;
             ekranDurumTxt = null;
             cevapTxt = null;
             girisTxt = null;
@@ -596,7 +839,13 @@ public class JarvisKureServisi extends Service {
 
     private void jarviseSor(final String soru, final boolean ekranDahil) {
         final String key = eslesmeAnahtari();
-        if (key.isEmpty()) return;
+        if (key.isEmpty()) {
+            mainHandler.post(() -> {
+                paneliAc();
+                if (cevapTxt != null) cevapTxt.setText("Önce Jarvis uygulamasını açıp 1 kez Google hesabını bağla.");
+            });
+            return;
+        }
         final String image = ekranDahil ? EkranYakalaYoneticisi.tazeGoruntuAl(60_000) : null;
         final String screenText = ekranDahil ? EkranYakalaYoneticisi.tazeMetinAl(60_000) : "";
         ekranIleSor = false;
@@ -604,11 +853,19 @@ public class JarvisKureServisi extends Service {
 
         final String gorunenSoru = soru.isEmpty() ? "📸 Ekranı incele ve çöz" : (image != null ? "📸 " + soru : soru);
         mainHandler.post(() -> {
-            ekranRozetGuncelle();
-            if (cevapTxt != null) {
-                cevapTxt.setText("Sen: " + gorunenSoru + "\n\n⚡ Jarvis " + (image != null ? "ekranını inceliyor…" : "düşünüyor…"));
+            if (kureView != null) {
+                kureView.setVisibility(View.VISIBLE);
+                kureView.setAktif(true);
             }
-            if (kureView != null) kureView.setAktif(true);
+            if (image != null && panelView == null) {
+                // Soruyu kapatmadan sadece üstte ince bir durum hapı göster!
+                durumHapiGoster("✍️ Jarvis Mark IV soruyu okuyor ve S-Pen ile hazırlıyor…");
+            } else {
+                ekranRozetGuncelle();
+                if (cevapTxt != null) {
+                    cevapTxt.setText("Sen: " + gorunenSoru + "\n\n⚡ Jarvis " + (image != null ? "ekranını inceliyor…" : "düşünüyor…"));
+                }
+            }
         });
 
         ag.execute(() -> {
@@ -625,7 +882,10 @@ public class JarvisKureServisi extends Service {
 
                 JSONObject body = new JSONObject();
                 body.put("text", soru);
-                if (image != null) body.put("image", image);
+                if (image != null) {
+                    body.put("image", image);
+                    body.put("tahta", true);
+                }
                 if (screenText != null && !screenText.isEmpty()) body.put("screenText", screenText);
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(body.toString().getBytes(StandardCharsets.UTF_8));
@@ -643,18 +903,31 @@ public class JarvisKureServisi extends Service {
                 JSONObject resp = new JSONObject(sb.toString());
                 if (code >= 200 && code < 300 && resp.optBoolean("ok", false)) {
                     final String yanit = resp.optString("yanit", "Anlaşıldı efendim.");
+                    final JSONObject tahtaJson = resp.optJSONObject("tahta");
                     mainHandler.post(() -> {
-                        if (cevapTxt != null) cevapTxt.setText("Sen: " + gorunenSoru + "\n\nJARVİS: " + yanit);
-                        sesliOku(yanit, key);
+                        durumHapiGizle();
+                        if (tahtaJson != null) {
+                            CozumTahtaGorunumu.CozumVeri veri = CozumTahtaGorunumu.CozumVeri.fromJson(tahtaJson);
+                            tahtaAc(veri, yanit, key);
+                            sesliOku(yanit, key);
+                        } else {
+                            if (panelView == null) paneliAc();
+                            if (cevapTxt != null) cevapTxt.setText("Sen: " + gorunenSoru + "\n\nJARVİS: " + yanit);
+                            sesliOku(yanit, key);
+                        }
                     });
                 } else {
                     final String err = resp.optString("error", "Sunucu hatası (" + code + ")");
                     mainHandler.post(() -> {
+                        durumHapiGizle();
+                        if (panelView == null) paneliAc();
                         if (cevapTxt != null) cevapTxt.setText("Hata: " + err);
                     });
                 }
             } catch (Exception e) {
                 mainHandler.post(() -> {
+                    durumHapiGizle();
+                    if (panelView == null) paneliAc();
                     if (cevapTxt != null) cevapTxt.setText("Bağlantı hatası: " + e.getMessage());
                 });
             } finally {

@@ -200,6 +200,8 @@
 .m2-caption { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); width: min(92%, 900px); text-align: center; pointer-events: none; }
 .m2-caption p { margin: 0; display: inline-block; padding: 6px 16px; border-left: 2px solid var(--m2); border-right: 2px solid var(--m2); background: rgba(2, 12, 24, 0.72); font-size: clamp(17px, 1.9vw, 24px); font-weight: 600; line-height: 1.3; color: #f0fbff; text-shadow: 0 0 12px rgba(63, 184, 255, 0.5); }
 .m2-caption .who { font-size: 0.7em; letter-spacing: 0.2em; color: var(--m2); }
+.m2-cap-close { pointer-events: auto; margin-left: 10px; border: 1px solid var(--m2-dim); background: rgba(56, 232, 255, 0.12); color: var(--m2); font-size: 12px; line-height: 1; padding: 3px 7px; border-radius: 4px; cursor: pointer; vertical-align: middle; }
+.m2-cap-close:hover { background: rgba(56, 232, 255, 0.28); color: #fff; }
 .m2-dots { display: flex; justify-content: center; gap: 5px; margin-top: 6px; }
 .m2-dots i { width: 18px; height: 3px; background: var(--m2-faint); }
 .m2-dots i.past { background: var(--m2-dim); }

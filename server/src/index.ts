@@ -42,6 +42,7 @@ import { atolyeRouter, initAtolye } from './atolye/index.js';
 import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
+import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
 import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutUygulamaKontrol, bulutUygulamaOturum, bulutYetkiKontrol } from './bulut.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -551,19 +552,44 @@ app.use(sunumRouter());
 app.use(yuzlerRouter());
 app.get('/api/bulut/eslestir', bulutEslestirmeYaniti);
 
-// Android Yüzen Küre & Varsayılan Asistan: tarayıcı açmadan doğrudan metin + ekran görüntüsü (Vision) + sesli cevap
+// Android Yüzen Küre & Varsayılan Asistan: tarayıcı açmadan doğrudan metin + ekran görüntüsü (Vision) + S-Pen tahta çözümü + sesli cevap
 app.post('/api/asistan/sor', async (req, res) => {
   const hamText = hitapDuzelt(String(req.body?.text || '').trim().slice(0, 1200));
   const rawImage = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') && req.body.image.length < 8_000_000
     ? req.body.image
     : undefined;
   const screenText = typeof req.body?.screenText === 'string' ? req.body.screenText.trim().slice(0, 2500) : '';
+  const tahtaIstendi = req.body?.tahta === true || tahtaSorusuMu(hamText, !!rawImage);
 
   if (!hamText && !rawImage && !screenText) {
     return res.status(400).json({ ok: false, error: 'Soru veya ekran görüntüsü gerekli' });
   }
 
-  const soru = hamText || 'Tabletimin ekranındaki görüntüyü dikkatlice incele. Ekranda bir soru, test, problem veya metin varsa doğru cevabı ve kısa, net açıklamasını ver; bir uygulama ya da sayfa açıksa ne gördüğünü kısaca özetle ve yardımcı ol.';
+  const userMsg: StoredMessage = {
+    role: 'user',
+    text: rawImage ? `📸 [Ekran] ${hamText || 'Ekranı incele ve çöz'}` : hamText,
+    device: 'tablet',
+    at: new Date().toISOString(),
+  };
+
+  if (tahtaIstendi) {
+    try {
+      const tahta = await tahtaCoz({ soru: hamText, image: rawImage, screenText });
+      state.messages.push(userMsg);
+      state.messages.push({
+        role: 'assistant',
+        text: `${tahta.baslik}: ${tahta.sonuc} — ${tahta.konusma}`,
+        device: 'tablet',
+        at: new Date().toISOString(),
+      });
+      saveState();
+      return res.json({ ok: true, yanit: tahta.konusma, tahta });
+    } catch (e: any) {
+      console.warn('[asistan/tahta] hata, normal yanıta düşülüyor:', String(e?.message || e).slice(0, 140));
+    }
+  }
+
+  const soru = hamText || 'Tabletimin ekranındaki görüntüyü dikkatlice incele ve net, kısa açıkla.';
   const tamSoru = screenText
     ? `${soru}\n\n[Tablet ekranındaki uygulama / metin bilgisi]\n${screenText}`
     : rawImage
@@ -571,12 +597,6 @@ app.post('/api/asistan/sor', async (req, res) => {
       : soru;
 
   const history = state.messages.slice(-14);
-  const userMsg: StoredMessage = {
-    role: 'user',
-    text: rawImage ? `📸 [Ekran] ${hamText || 'Ekranı incele'}` : soru,
-    device: 'tablet',
-    at: new Date().toISOString(),
-  };
   state.messages.push(userMsg);
   try {
     const reply = await runJarvis({

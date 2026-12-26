@@ -38,6 +38,7 @@ export interface Mark2Props {
   speakingReply: boolean;
   agenda: AgendaItem[];
   caption: string;
+  onClearCaption?: () => void;
   telemetry: string[];
   hl: string[];
   checks: ReactNode;
@@ -279,6 +280,9 @@ export default function Mark2(p: Mark2Props) {
             {p.caption && (
               <motion.p key={p.caption} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }}>
                 <span className="who">{p.core === 'listening' ? 'SİZ' : 'JARVIS'} ▸</span> {p.caption}
+                {p.core === 'idle' && p.onClearCaption && (
+                  <button className="m2-cap-close" onClick={p.onClearCaption} title="Altyazıyı kapat" aria-label="Altyazıyı kapat">✕</button>
+                )}
               </motion.p>
             )}
           </AnimatePresence>

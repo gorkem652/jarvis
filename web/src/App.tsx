@@ -827,7 +827,7 @@ export default function App() {
         setCameraEnabled(!!s.camera?.enabled);
         setUserName(s.userName || '');
         const last = [...s.messages].reverse().find(m => m.reply);
-        if (last?.reply) { setReply(last.reply); setModel(brainLabel(last.reply)); setSceneIdx(last.reply.sahneler.length); }
+        if (last?.reply) setModel(brainLabel(last.reply));
       })
       .catch(e => setError(e.message));
   }, []);
@@ -1084,8 +1084,18 @@ export default function App() {
   // durduruyor: giriş animasyonları %60 opaklıkta donup kalıyordu ("detaylı özeti aç" ve çipler soluk görünüyordu).
   // Sayfa görünür olunca yarıda kalan sonlu animasyonları bitir ve kaçırılmış olabilecek pano güncellemesini al.
   useEffect(() => {
+    let gizlendiAt = 0;
     const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') {
+        gizlendiAt = Date.now();
+        return;
+      }
+      if (gizlendiAt && Date.now() - gizlendiAt > 8_000 && coreRef.current === 'idle') {
+        setReply(null);
+        setSceneIdx(-1);
+        setPreCaption('');
+      }
+      gizlendiAt = 0;
       for (const a of document.getAnimations()) {
         const end = a.effect?.getComputedTiming().endTime;
         if (a.playState === 'running' && typeof end === 'number' && Number.isFinite(end)) a.finish();
@@ -1970,6 +1980,13 @@ export default function App() {
     return () => { clearTimeout(t); setHl(NO_HIGHLIGHT); };
   }, [scene, core]);
 
+  // Bitmiş cevabın altyazısı okunabilmesi için 35 sn kalır, sonra ekran temizlenir (takılı kalmaz)
+  useEffect(() => {
+    if (core !== 'idle' || !done || !reply) return;
+    const t = setTimeout(() => { setReply(null); setSceneIdx(-1); }, 35_000);
+    return () => clearTimeout(t);
+  }, [core, done, reply]);
+
   // Android Yüzen Jarvis Küresi: ?eslestir=1 ile 1 dokunuşta otomatik eşleştirme; ?q=... ile doğrudan komut
   const qTetiklendi = useRef(false);
   useEffect(() => {
@@ -2032,6 +2049,7 @@ export default function App() {
             speakingReply={speakingReply}
             agenda={agenda}
             caption={caption || (done && reply ? reply.sahneler.map(s => s.ses).join(' ') : '')}
+            onClearCaption={() => { setReply(null); setSceneIdx(-1); setPreCaption(''); }}
             telemetry={telemetry}
             hl={hl}
             checks={checks && <WakeChecks health={checks.health} failed={checks.failed} />}
