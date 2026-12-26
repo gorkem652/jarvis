@@ -75,7 +75,7 @@ public class EkranYakalaServisi extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.createNotificationChannel(kanal);
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Mark IV · Ekran Görüşü Aktif")
+                .setContentTitle("Jarvis Mark V · Ekran Görüşü Aktif")
                 .setContentText("Artık her soruda izin sormadan ekranını görebilir.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setOngoing(true)

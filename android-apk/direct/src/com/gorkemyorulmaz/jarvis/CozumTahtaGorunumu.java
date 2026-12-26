@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Jarvis Mark IV · S-Pen Canlı Yazım & Akıllı Tahta Görünümü (v5.0).
+ * Jarvis Mark V · S-Pen Canlı Yazım & Akıllı Tahta Görünümü (v5.0).
  *
  * Üç anında geçişli mod:
  *   1) MOD_SPEN  : Şeffaf PDF/uygulama üstü — S-Pen sorunun yanındaki boşluğa canlı yazar ve doğru şıkkı daire içine alır!

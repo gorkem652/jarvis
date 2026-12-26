@@ -50,7 +50,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Mark IV Küresi,
+ * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Mark V Küresi,
  * S-Pen Canlı Yazım & Akıllı Tahta Çözücü servisi (v5.0).
  * - "👁 Ekranı Çöz" ile soruyu doğrudan PDF üzerinde S-Pen ile yazıyormuş gibi veya Kara/Beyaz Tahtada adım adım çözer!
  * - Doğru şıkkı kırmızı S-Pen dairesiyle işaretler ve erkek Jarvis sesiyle anlatır.
@@ -181,7 +181,7 @@ public class JarvisKureServisi extends Service {
                 PendingIntent.FLAG_IMMUTABLE
         );
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Mark IV · S-Pen Asistanı Aktif")
+                .setContentTitle("Jarvis Mark V · S-Pen Asistanı Aktif")
                 .setContentText("Yüzen küre, S-Pen canlı çözüm ve tahta modu hazır.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(acIntent)
@@ -494,7 +494,7 @@ public class JarvisKureServisi extends Service {
         ust.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView baslik = new TextView(this);
-        baslik.setText("⋮⋮ ⚡ JARVİS MARK IV · S-PEN & SES");
+        baslik.setText("⋮⋮ ⚡ JARVİS MARK V · S-PEN & SES");
         baslik.setTextColor(Color.rgb(56, 232, 255));
         baslik.setTextSize(12f);
         baslik.setLetterSpacing(0.10f);
@@ -859,7 +859,7 @@ public class JarvisKureServisi extends Service {
             }
             if (image != null && panelView == null) {
                 // Soruyu kapatmadan sadece üstte ince bir durum hapı göster!
-                durumHapiGoster("✍️ Jarvis Mark IV soruyu okuyor ve S-Pen ile hazırlıyor…");
+                durumHapiGoster("✍️ Jarvis Mark V soruyu okuyor ve S-Pen ile hazırlıyor…");
             } else {
                 ekranRozetGuncelle();
                 if (cevapTxt != null) {

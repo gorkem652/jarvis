@@ -817,17 +817,24 @@ app.get('/api/img', async (req, res) => {
   }
 });
 
+const JARVIS_SURUM = '5.0.0';
+const ROMA = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
+const MAJOR = Math.max(1, Number(JARVIS_SURUM.split('.')[0]) || 1);
+const JARVIS_MARK = `Mark-${ROMA[MAJOR] || MAJOR}`;
+const JARVIS_APK_AD = `Jarvis-${JARVIS_MARK}.apk`;
+
 // Üretim: derlenmiş arayüzü aynı porttan sun (tek tünel yeterli)
 const dist = path.join(__dirname, '..', '..', 'web', 'dist');
 if (fs.existsSync(dist)) {
   const apkGonder = (_req: express.Request, res: express.Response) => {
     const apk = path.join(dist, 'Jarvis.apk');
-    if (!fs.existsSync(apk)) return res.status(404).send('Jarvis-Mark-IV.apk bulunamadı');
+    if (!fs.existsSync(apk)) return res.status(404).send(`${JARVIS_APK_AD} bulunamadı`);
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="Jarvis-Mark-IV.apk"');
+    res.setHeader('Content-Disposition', `attachment; filename="${JARVIS_APK_AD}"`);
     res.setHeader('Cache-Control', 'no-store');
     return res.sendFile(apk);
   };
+  app.get(`/${JARVIS_APK_AD}`, apkGonder);
   app.get('/Jarvis-Mark-IV.apk', apkGonder);
   app.get('/Jarvis.apk', apkGonder);
   app.use(express.static(dist));

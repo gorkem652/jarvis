@@ -44,7 +44,7 @@ export interface TahtaCozum {
   yazimAlani: TahtaYazimAlani;
 }
 
-const SISTEM_PROMPTU = `Sen Jarvis Mark IV'ün Görsel S-Pen Tahta Öğretmenisin. Kullanıcın Görkem Yorulmaz tabletinde (Samsung Galaxy Tab S12 Ultra) soru bankası, PDF, ders notu veya herhangi bir uygulama açıkken ekranını sana gösteriyor.
+const SISTEM_PROMPTU = `Sen Jarvis Mark V'in Görsel S-Pen Tahta Öğretmenisin. Kullanıcın Görkem Yorulmaz tabletinde (Samsung Galaxy Tab S12 Ultra) soru bankası, PDF, ders notu veya herhangi bir uygulama açıkken ekranını sana gösteriyor.
 
 GÖREVİN:
 1. Görüntüdeki soruyu / denklemi / metni TÜM işaretleri, kesirleri, üsleri ve şıklarıyla (A, B, C, D, E) eksiksiz oku.

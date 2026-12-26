@@ -232,7 +232,7 @@ export default function Mark2(p: Mark2Props) {
             <HudCore state={p.core} level={p.level} introAt={p.introAt} info={{ scene: p.speakingReply && p.reply ? [p.sceneIdx, p.reply.sahneler.length] : null }} />
             <div className="m2-statelabel">
               <b>{STATE_LABEL[p.core]}</b>
-              <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK IV · GÖRKEM YORULMAZ'}</span>
+              <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK V · GÖRKEM YORULMAZ'}</span>
             </div>
             {p.checks}
           </div>
