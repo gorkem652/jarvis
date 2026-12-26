@@ -76,9 +76,11 @@ public class JarvisKureServisi extends Service {
     private boolean ekranIleSor = false;
     private long sonTiklama = 0L;
 
-    // S-Pen & Akıllı Tahta Tam Ekran Katmanı
-    private FrameLayout tahtaKapsayici;
+    // S-Pen & Akıllı Tahta Yüzen Penceresi (ekranın geri kalanına dokunmayı ASLA engellemez!)
+    private LinearLayout tahtaPencere;
+    private WindowManager.LayoutParams tahtaParams;
     private CozumTahtaGorunumu tahtaGorunumu;
+    private IsaretDaireGorunumu isaretView;
     private CozumTahtaGorunumu.CozumVeri sonTahtaVeri;
     private String sonTahtaKonusma = "";
     private TextView durumHapiView;
@@ -299,11 +301,11 @@ public class JarvisKureServisi extends Service {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = dp(38);
+        lp.y = dp(52);
         durumHapiView = tv;
         try { wm.addView(tv, lp); } catch (Exception ignored) { durumHapiView = null; }
     }
@@ -315,7 +317,46 @@ public class JarvisKureServisi extends Service {
         }
     }
 
-    // ==================== S-Pen Canlı Yazım & Akıllı Tahta Tam Ekran Katmanı ====================
+    // ==================== S-Pen Canlı Yazım & Akıllı Tahta (Ekranı KİLİTLEMEYEN Yüzen Pencere!) ====================
+
+    private void tahtaBoyutVeKonumUygula(int mod, CozumTahtaGorunumu.CozumVeri veri, boolean ilkAcilis) {
+        if (tahtaPencere == null || tahtaParams == null) return;
+        int w = getResources().getDisplayMetrics().widthPixels;
+        int h = getResources().getDisplayMetrics().heightPixels;
+        int minUst = dp(48); // Android durum çubuğunun (saat/bildirim) ALTINDA kalması garanti!
+        boolean genis = w >= dp(680);
+
+        if (mod == CozumTahtaGorunumu.MOD_SPEN) {
+            int kartW = genis
+                    ? Math.min(dp(500), Math.max(dp(370), (int) (w * 0.43f)))
+                    : Math.max(dp(320), w - dp(24));
+            int kartH = Math.min(h - minUst - dp(24), genis ? (int) (h * 0.78f) : (int) (h * 0.58f));
+            tahtaParams.width = kartW;
+            tahtaParams.height = kartH;
+            if (ilkAcilis || tahtaParams.x < 0) {
+                if (genis) {
+                    // Doğru şık soldaysa kartı sağa, sağdaysa sola yasla — soruyu kapatma!
+                    boolean solaYasla = veri != null && veri.isaretVar && veri.isaretX > 0.58f;
+                    tahtaParams.x = solaYasla ? dp(14) : (w - kartW - dp(14));
+                    tahtaParams.y = Math.max(minUst, (h - kartH) / 2);
+                } else {
+                    tahtaParams.x = (w - kartW) / 2;
+                    tahtaParams.y = Math.max(minUst, h - kartH - dp(18));
+                }
+            }
+            if (isaretView != null) isaretView.setVisibility(View.VISIBLE);
+        } else {
+            // Kara Tahta / Beyaz Tahta: geniş ortalı tahta ama hâlâ kenarlarda boşluk + her an tıklanabilir Kapat!
+            int kartW = Math.min(dp(860), w - dp(36));
+            int kartH = Math.min(dp(640), h - minUst - dp(32));
+            tahtaParams.width = kartW;
+            tahtaParams.height = kartH;
+            tahtaParams.x = (w - kartW) / 2;
+            tahtaParams.y = Math.max(minUst, (h - kartH) / 2);
+            if (isaretView != null) isaretView.setVisibility(View.GONE);
+        }
+        try { wm.updateViewLayout(tahtaPencere, tahtaParams); } catch (Exception ignored) {}
+    }
 
     private void tahtaAc(CozumTahtaGorunumu.CozumVeri veri, String konusmaMetni, String key) {
         tahtaKapat();
@@ -324,35 +365,70 @@ public class JarvisKureServisi extends Service {
         sonTahtaVeri = veri;
         sonTahtaKonusma = konusmaMetni != null ? konusmaMetni : "";
 
-        FrameLayout kapsayici = new FrameLayout(this);
+        // 1) Doğru şık işareti: TAMAMEN DOKUNULMAZ (FLAG_NOT_TOUCHABLE) şeffaf katman — PDF'e dokunmayı ASLA engellemez!
+        if (veri.isaretVar) {
+            IsaretDaireGorunumu iv = new IsaretDaireGorunumu(this);
+            iv.ayarla(veri.isaretX, veri.isaretY, veri.isaretEtiket);
+            WindowManager.LayoutParams ip = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+            );
+            ip.gravity = Gravity.TOP | Gravity.START;
+            isaretView = iv;
+            try { wm.addView(iv, ip); } catch (Exception ignored) { isaretView = null; }
+        }
 
-        CozumTahtaGorunumu tahta = new CozumTahtaGorunumu(this);
-        tahta.veriAyarla(veri);
-        kapsayici.addView(tahta, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-        ));
+        // 2) Yüzen Çözüm Kartı / Tahta Penceresi (YALNIZCA kendi boyutu kadar alan kaplar — dışı %100 PDF'e gider!)
+        LinearLayout disKart = new LinearLayout(this);
+        disKart.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable kartBg = new GradientDrawable();
+        kartBg.setColor(Color.argb(248, 7, 19, 35));
+        kartBg.setCornerRadius(dp(16));
+        kartBg.setStroke(dp(2), Color.argb(220, 56, 232, 255));
+        disKart.setBackground(kartBg);
+        disKart.setClipToOutline(true);
 
-        // Üst yüzen araç çubuğu: kaydırılabilir mod/kontrol düğmeleri + sağda her zaman sabit Kapat (✕)
-        LinearLayout ustBarDis = new LinearLayout(this);
-        ustBarDis.setOrientation(LinearLayout.HORIZONTAL);
-        ustBarDis.setGravity(Gravity.CENTER_VERTICAL);
-        ustBarDis.setPadding(dp(8), dp(6), dp(8), dp(6));
-        GradientDrawable barBg = new GradientDrawable();
-        barBg.setColor(Color.argb(238, 6, 18, 34));
-        barBg.setCornerRadius(dp(14));
-        barBg.setStroke(dp(1), Color.argb(205, 56, 232, 255));
-        ustBarDis.setBackground(barBg);
+        // Üst Satır 1: Sürüklenebilir başlık + her zaman görünür büyük Kapat (✕) düğmesi
+        LinearLayout baslikSatir = new LinearLayout(this);
+        baslikSatir.setOrientation(LinearLayout.HORIZONTAL);
+        baslikSatir.setGravity(Gravity.CENTER_VERTICAL);
+        baslikSatir.setPadding(dp(12), dp(8), dp(8), dp(6));
+        baslikSatir.setBackgroundColor(Color.argb(245, 9, 25, 46));
 
+        TextView baslikTv = new TextView(this);
+        baslikTv.setText("⋮⋮ ✍️ " + veri.baslik);
+        baslikTv.setTextColor(Color.rgb(102, 232, 255));
+        baslikTv.setTextSize(13.5f);
+        baslikTv.setSingleLine(true);
+        baslikSatir.addView(baslikTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button kapatBtn = stilButon("✕ Kapat", false, true, () -> {
+            sesiDurdur();
+            tahtaKapat();
+        });
+        kapatBtn.setPadding(dp(11), dp(6), dp(11), dp(6));
+        baslikSatir.addView(kapatBtn);
+        disKart.addView(baslikSatir);
+
+        // Üst Satır 2: Tamamen tıklanabilir (durum çubuğundan uzak!) Mod & Kontrol Çubuğu
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setBackgroundColor(Color.argb(235, 6, 18, 34));
+        hsv.setPadding(dp(8), dp(4), dp(8), dp(6));
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
 
+        final CozumTahtaGorunumu tahta = new CozumTahtaGorunumu(this);
+        tahta.veriAyarla(veri);
+
         final Button[] modBtnler = new Button[3];
-        final Button[] safBtnRef = new Button[1];
         final Button[] cizBtnRef = new Button[1];
         final Button[] silBtnRef = new Button[1];
 
@@ -361,11 +437,8 @@ public class JarvisKureServisi extends Service {
             butonStilUygula(modBtnler[0], m == CozumTahtaGorunumu.MOD_SPEN, false);
             butonStilUygula(modBtnler[1], m == CozumTahtaGorunumu.MOD_KARA, false);
             butonStilUygula(modBtnler[2], m == CozumTahtaGorunumu.MOD_BEYAZ, false);
-            safBtnRef[0].setVisibility(m == CozumTahtaGorunumu.MOD_SPEN ? View.VISIBLE : View.GONE);
-            butonStilUygula(safBtnRef[0], tahta.safMurekkepMi(), false);
-            safBtnRef[0].setText(tahta.safMurekkepMi() ? "🪟 Saf: AÇIK" : "🪟 Saf Mürekkep");
             butonStilUygula(cizBtnRef[0], tahta.kullaniciCizimAcikMi(), false);
-            cizBtnRef[0].setText(tahta.kullaniciCizimAcikMi() ? "🖊 Çizim: AÇIK" : "🖊 S-Pen Çiz");
+            cizBtnRef[0].setText(tahta.kullaniciCizimAcikMi() ? "🖊 Çizim: AÇIK" : "🖊 Çiz");
             silBtnRef[0].setVisibility(tahta.kullaniciCizimAcikMi() ? View.VISIBLE : View.GONE);
         };
 
@@ -373,20 +446,36 @@ public class JarvisKureServisi extends Service {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         btnLp.rightMargin = dp(6);
 
-        modBtnler[0] = stilButon("✍️ PDF Üstü", true, false, () -> { tahta.modAyarla(CozumTahtaGorunumu.MOD_SPEN); barGuncelle.run(); });
-        modBtnler[1] = stilButon("🧑‍🏫 Kara Tahta", false, false, () -> { tahta.modAyarla(CozumTahtaGorunumu.MOD_KARA); barGuncelle.run(); });
-        modBtnler[2] = stilButon("📄 Beyaz Tahta", false, false, () -> { tahta.modAyarla(CozumTahtaGorunumu.MOD_BEYAZ); barGuncelle.run(); });
+        modBtnler[0] = stilButon("✍️ PDF Yanı", true, false, () -> {
+            tahta.modAyarla(CozumTahtaGorunumu.MOD_SPEN);
+            tahtaBoyutVeKonumUygula(CozumTahtaGorunumu.MOD_SPEN, veri, true);
+            barGuncelle.run();
+        });
+        modBtnler[1] = stilButon("🧑‍🏫 Kara Tahta", false, false, () -> {
+            tahta.modAyarla(CozumTahtaGorunumu.MOD_KARA);
+            tahtaBoyutVeKonumUygula(CozumTahtaGorunumu.MOD_KARA, veri, false);
+            barGuncelle.run();
+        });
+        modBtnler[2] = stilButon("📄 Beyaz Tahta", false, false, () -> {
+            tahta.modAyarla(CozumTahtaGorunumu.MOD_BEYAZ);
+            tahtaBoyutVeKonumUygula(CozumTahtaGorunumu.MOD_BEYAZ, veri, false);
+            barGuncelle.run();
+        });
         bar.addView(modBtnler[0], btnLp);
         bar.addView(modBtnler[1], btnLp);
         bar.addView(modBtnler[2], btnLp);
 
-        safBtnRef[0] = stilButon("🪟 Saf Mürekkep", false, false, () -> { tahta.safMurekkepDegistir(); barGuncelle.run(); });
-        bar.addView(safBtnRef[0], btnLp);
+        bar.addView(stilButon("↺ Tekrar Yaz", false, false, () -> {
+            tahta.tekrarYaz();
+            if (isaretView != null) isaretView.tekrarCiz();
+        }), btnLp);
 
-        bar.addView(stilButon("↺ Tekrar Yaz", false, false, tahta::tekrarYaz), btnLp);
-        bar.addView(stilButon("⏩ Bitir", false, false, tahta::hemenBitir), btnLp);
+        bar.addView(stilButon("⏩ Bitir", false, false, () -> {
+            tahta.hemenBitir();
+            if (isaretView != null) isaretView.hemenBitir();
+        }), btnLp);
 
-        cizBtnRef[0] = stilButon("🖊 S-Pen Çiz", false, false, () -> {
+        cizBtnRef[0] = stilButon("🖊 Çiz", false, false, () -> {
             tahta.kullaniciCizimAyarla(!tahta.kullaniciCizimAcikMi());
             barGuncelle.run();
         });
@@ -405,55 +494,81 @@ public class JarvisKureServisi extends Service {
             if (!sonTahtaKonusma.isEmpty() && !key.isEmpty()) sesliOku(sonTahtaKonusma, key);
         }), btnLp);
 
-        bar.addView(stilButon("⏹ Sustur", false, false, this::sesiDurdur), btnLp);
+        bar.addView(stilButon("⏹ Sustur", false, false, this::sesiDurdur));
 
         barGuncelle.run();
         hsv.addView(bar);
+        disKart.addView(hsv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        ustBarDis.addView(hsv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button kapatBtn = stilButon("✕ Kapat", false, true, () -> {
-            sesiDurdur();
-            tahtaKapat();
-        });
-        LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        kLp.leftMargin = dp(6);
-        ustBarDis.addView(kapatBtn, kLp);
+        // İçerik alanı (S-Pen canlı yazım + kaydırma + çizim)
+        disKart.addView(tahta, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL
-        );
-        barLp.topMargin = dp(10);
-        barLp.leftMargin = dp(10);
-        barLp.rightMargin = dp(10);
-        kapsayici.addView(ustBarDis, barLp);
+        int w = getResources().getDisplayMetrics().widthPixels;
+        int h = getResources().getDisplayMetrics().heightPixels;
+        int minUst = dp(48);
+        boolean genis = w >= dp(680);
+        int kartW = genis ? Math.min(dp(500), Math.max(dp(370), (int) (w * 0.43f))) : Math.max(dp(320), w - dp(24));
+        int kartH = Math.min(h - minUst - dp(24), genis ? (int) (h * 0.78f) : (int) (h * 0.58f));
 
         WindowManager.LayoutParams wp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                kartW, kartH,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
         );
         wp.gravity = Gravity.TOP | Gravity.START;
+        boolean solaYasla = genis && veri.isaretVar && veri.isaretX > 0.58f;
+        wp.x = genis ? (solaYasla ? dp(14) : (w - kartW - dp(14))) : ((w - kartW) / 2);
+        wp.y = Math.max(minUst, genis ? (h - kartH) / 2 : (h - kartH - dp(18)));
 
-        tahtaKapsayici = kapsayici;
+        // Başlıktan sürükleyerek pencereyi ekranın herhangi bir yerine taşı (durum çubuğuna ASLA sıkışmaz!)
+        final int[] tIlk = new int[2];
+        final float[] tDok = new float[2];
+        baslikTv.setOnTouchListener((v, ev) -> {
+            switch (ev.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    tIlk[0] = wp.x;
+                    tIlk[1] = wp.y;
+                    tDok[0] = ev.getRawX();
+                    tDok[1] = ev.getRawY();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int sw = getResources().getDisplayMetrics().widthPixels;
+                    int sh = getResources().getDisplayMetrics().heightPixels;
+                    wp.x = Math.max(dp(4), Math.min(sw - wp.width - dp(4), tIlk[0] + (int) (ev.getRawX() - tDok[0])));
+                    wp.y = Math.max(dp(44), Math.min(sh - dp(90), tIlk[1] + (int) (ev.getRawY() - tDok[1])));
+                    try { wm.updateViewLayout(disKart, wp); } catch (Exception ignored) {}
+                    return true;
+                default:
+                    return false;
+            }
+        });
+
+        tahtaPencere = disKart;
+        tahtaParams = wp;
         tahtaGorunumu = tahta;
         if (kureView != null) kureView.setVisibility(View.VISIBLE);
         try {
-            wm.addView(kapsayici, wp);
+            wm.addView(disKart, wp);
         } catch (Exception ignored) {
-            tahtaKapsayici = null;
+            tahtaPencere = null;
+            tahtaParams = null;
             tahtaGorunumu = null;
         }
     }
 
     private void tahtaKapat() {
-        if (tahtaKapsayici != null) {
-            try { wm.removeView(tahtaKapsayici); } catch (Exception ignored) {}
-            tahtaKapsayici = null;
+        if (tahtaPencere != null) {
+            try { wm.removeView(tahtaPencere); } catch (Exception ignored) {}
+            tahtaPencere = null;
+            tahtaParams = null;
             tahtaGorunumu = null;
+        }
+        if (isaretView != null) {
+            try { wm.removeView(isaretView); } catch (Exception ignored) {}
+            isaretView = null;
         }
     }
 
