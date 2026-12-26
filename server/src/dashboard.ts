@@ -270,7 +270,7 @@ async function fetchWeatherCoords(city: string, lat: number, lon: number): Promi
   }
 }
 
-export const getWeather = cached<Weather>(TEN_MIN, 30_000, 'hava', async () => {
+export const getWeather = cached<Weather>(TEN_MIN, 8_000, 'hava', async () => {
   const city = process.env.WEATHER_CITY || 'İzmir';
   const lat = Number(process.env.WEATHER_LAT || 38.42);
   const lon = Number(process.env.WEATHER_LON || 27.14);
@@ -466,9 +466,9 @@ async function fetchMarketsErApi(): Promise<Markets> {
   return { items, date, source: 'ECB' };
 }
 
-export const getMarkets = cached<Markets>(TEN_MIN, 30_000, 'döviz kurları', async () => {
+export const getMarkets = cached<Markets>(TEN_MIN, 8_000, 'döviz kurları', async () => {
   try {
-    const today = await fetchTcmb('https://www.tcmb.gov.tr/kurlar/today.xml', 4500);
+    const today = await fetchTcmb('https://www.tcmb.gov.tr/kurlar/today.xml', 3200);
     if (today !== 'yok') {
       const days = Array.from({ length: 8 }, (_, i) => shiftDay(today.date, -(i + 1)));
       const past = await Promise.all(days.map(async date => ({ date, rates: await archiveDay(date) })));

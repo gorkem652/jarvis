@@ -288,7 +288,7 @@ setInterval(() => {
     .then(data => broadcast({ type: 'dashboard', data }))
     .catch(e => console.warn('Pano yayınlanamadı:', e));
 }, 5 * 60_000).unref();
-setTimeout(() => { void dashboard().catch(() => {}); }, 1500).unref();
+if (!BULUT_MODU) setTimeout(() => { void dashboard().catch(() => {}); }, 1500).unref();
 
 // ---------- Seslendiren ----------
 app.get('/api/voices', async (_req, res) => {

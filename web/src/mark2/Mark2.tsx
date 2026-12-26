@@ -26,6 +26,7 @@ export interface Mark2Props {
   onDemo?: () => void;
   model: string | null;
   dash: Dashboard | null;
+  dashLoading?: boolean;
   core: CoreState;
   level: () => number;
   introAt: number | null;
@@ -293,7 +294,7 @@ export default function Mark2(p: Mark2Props) {
       </main>
 
       <aside className="m2-right" key={'r' + p.panelKey}>
-        <WeatherDial w={d?.weather ?? null} highlight={p.hl.includes('weather')} />
+        <WeatherDial w={d?.weather ?? null} highlight={p.hl.includes('weather')} loading={p.dashLoading} />
         {p.speakingReply && p.agenda.length > 0 ? (
           <Box title="AKIŞ" meta={`${Math.max(0, curAgenda) + 1}/${p.agenda.length}`} className="m2-list">
             {p.agenda.map((a, i) => (
@@ -304,14 +305,14 @@ export default function Mark2(p: Mark2Props) {
             ))}
           </Box>
         ) : (
-          <Box title="GÜNDEM" meta={src ? `${src.total} haber` : ''} className="m2-list">
+          <Box title="GÜNDEM" meta={src ? `${src.total} haber` : p.dashLoading ? 'yükleniyor…' : ''} className="m2-list">
             {(src?.headlines ?? []).slice(0, 11).map((h, i) => (
               <div key={i} className="m2-li">
                 <span className="n">{hhmm(h.published_at)}</span>
                 <span className="t">{h.title}<em>{h.source}</em></span>
               </div>
             ))}
-            {!src?.headlines.length && <div className="m2-li dim">haber alınamadı</div>}
+            {!src?.headlines.length && <div className="m2-li dim">{p.dashLoading ? 'haberler yükleniyor…' : 'haber alınamadı'}</div>}
           </Box>
         )}
       </aside>

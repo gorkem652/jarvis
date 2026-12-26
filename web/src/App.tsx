@@ -204,8 +204,15 @@ export default function App() {
   // Brifing komutunda açılış, cevap yazılmadan önce çalınır; brifing gelince o sahne atlanır.
   const openingRef = useRef<{ text: string; done: Promise<void> } | null>(null);
   const [preCaption, setPreCaption] = useState('');
-  // Sabah panosu: ilk yüklemede çekilir, sonra sunucu 5 dakikada bir SSE ile yeniler.
-  const [dash, setDash] = useState<Dashboard | null>(null);
+  // Sabah panosu: son başarılı önbellekten 0 ms'de başlar, ardından sunucudan tazelenir.
+  const [dash, setDash] = useState<Dashboard | null>(() => {
+    try {
+      const raw = localStorage.getItem('jarvis.dash.v1');
+      return raw ? (JSON.parse(raw) as Dashboard) : null;
+    } catch {
+      return null;
+    }
+  });
   const [dashTried, setDashTried] = useState(false);
   const [hl, setHl] = useState<Highlight[]>(NO_HIGHLIGHT);
   // Jarvis içinde açılan YouTube videosu
@@ -1061,7 +1068,16 @@ export default function App() {
           // Yeni ses bir SONRAKİ cevaptan geçerli (oynatıcı her cevabın başında sabitler).
           voice.serverTts = e.voice.model !== 'browser' && !mock;
           break;
-        case 'dashboard': setDash(e.data); setDashTried(true); break;
+        case 'dashboard': setDash(prev => {
+          const merged: Dashboard = {
+            ...e.data,
+            weather: e.data.weather ?? prev?.weather ?? null,
+            markets: e.data.markets ?? prev?.markets ?? null,
+            news: e.data.news?.total ? e.data.news : (prev?.news?.total ? prev.news : e.data.news),
+          };
+          try { if (merged.weather || merged.markets || merged.news?.total) localStorage.setItem('jarvis.dash.v1', JSON.stringify(merged)); } catch { /* yok say */ }
+          return merged;
+        }); setDashTried(true); break;
         case 'cleared': setMessages([]); setReply(null); setSceneIdx(-1); break;
         // Jarvis'in yasam_izi_tara aracı: taramayı ekranda başlat (adımları cevabın sahneleri ilerletir)
         case 'lab_cmd': if (mine && handsRef.current) setSpaceCmd(c => ({ cmd: e.cmd as SpaceCmd, n: (c?.n ?? 0) + 1 })); break;
@@ -1072,12 +1088,40 @@ export default function App() {
   }, [device, play, playOpening, runPlayer, mock]);
 
   // ---- Pano ----
+  const dashRetryRef = useRef(0);
+  const applyDash = useCallback((d: Dashboard) => {
+    setDash(prev => {
+      const merged: Dashboard = {
+        ...d,
+        weather: d.weather ?? prev?.weather ?? null,
+        markets: d.markets ?? prev?.markets ?? null,
+        news: d.news?.total ? d.news : (prev?.news?.total ? prev.news : d.news),
+      };
+      try {
+        if (merged.weather || merged.markets || merged.news?.total) {
+          localStorage.setItem('jarvis.dash.v1', JSON.stringify(merged));
+        }
+      } catch { /* yok say */ }
+      return merged;
+    });
+  }, []);
   const loadDashboard = useCallback(() => {
     getDashboard()
-      .then(setDash)
-      .catch(() => { /* paneller "veri alınamadı" der */ })
+      .then(d => {
+        applyDash(d);
+        if ((!d.weather || !d.markets || !d.news?.total) && dashRetryRef.current < 2) {
+          dashRetryRef.current++;
+          setTimeout(() => { getDashboard().then(applyDash).catch(() => {}); }, 3500);
+        }
+      })
+      .catch(() => {
+        if (dashRetryRef.current < 2) {
+          dashRetryRef.current++;
+          setTimeout(() => { getDashboard().then(applyDash).catch(() => {}); }, 3500);
+        }
+      })
       .finally(() => setDashTried(true));
-  }, []);
+  }, [applyDash]);
   useEffect(loadDashboard, [loadDashboard]);
 
   // Sekme arka plandayken (ya da pencere başka bir pencerenin altındayken) Chrome animasyon zaman çizelgesini
@@ -2037,6 +2081,7 @@ export default function App() {
             onDemo={() => setKurulum('ayar')}
             model={model}
             dash={dash}
+            dashLoading={dashLoading}
             core={core}
             level={coreLevel}
             introAt={(wstate === 'awake' || wstate === 'waking') ? introAt : null}

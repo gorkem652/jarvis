@@ -141,9 +141,9 @@ const minutes = (hhmm: string | null) => (hhmm ? Number(hhmm.slice(0, 2)) * 60 +
  * Sıcaklık + 24 saatlik gün halkası: gündüz yayı (gün doğumu–batımı), şimdiki saat imleci,
  * iç yay sıcaklığın bugünkü en düşük–en yüksek arasındaki yeri, dış noktalar 12 saatlik yağış olasılığı.
  */
-export function WeatherDial({ w, highlight }: { w: Weather | null; highlight: boolean }) {
+export function WeatherDial({ w, highlight, loading }: { w: Weather | null; highlight: boolean; loading?: boolean }) {
   const now = useNow(30_000);
-  if (!w) return <div className="m2-wx empty">hava verisi alınamadı</div>;
+  if (!w) return <div className="m2-wx empty">{loading ? 'hava yükleniyor…' : 'hava verisi alınamadı'}</div>;
   const rise = minutes(w.sunrise), set = minutes(w.sunset);
   const nowDeg = ((now.getHours() * 60 + now.getMinutes()) / 1440) * 360;
   const span = w.today.max - w.today.min || 1;
