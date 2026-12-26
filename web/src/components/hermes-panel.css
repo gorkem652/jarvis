@@ -1,0 +1,347 @@
+/* Hermes Komuta Merkezi — Iron Man Mark V HUD Stili */
+.hm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(3, 8, 15, 0.82);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.hm-modal {
+  width: min(980px, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(165deg, rgba(8, 22, 36, 0.97), rgba(4, 12, 22, 0.98));
+  border: 1px solid rgba(56, 232, 255, 0.34);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 30px rgba(56, 232, 255, 0.12);
+  color: #e6f4ff;
+  overflow: hidden;
+}
+
+.hm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(56, 232, 255, 0.2);
+  background: rgba(6, 18, 30, 0.85);
+}
+
+.hm-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hm-title h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  color: #38e8ff;
+  font-weight: 700;
+}
+
+.hm-title span {
+  font-size: 12px;
+  color: #8ab4cc;
+}
+
+.hm-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hm-pill {
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(56, 232, 255, 0.1);
+  border: 1px solid rgba(56, 232, 255, 0.28);
+  color: #bfefff;
+}
+
+.hm-pill.ok {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.4);
+  color: #86efac;
+}
+
+.hm-close {
+  background: rgba(255, 90, 95, 0.16);
+  border: 1px solid rgba(255, 90, 95, 0.45);
+  color: #ffb4b7;
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hm-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(56, 232, 255, 0.14);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.hm-tab {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(56, 232, 255, 0.18);
+  color: #9dc3d8;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.hm-tab.on {
+  background: rgba(56, 232, 255, 0.18);
+  border-color: #38e8ff;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 232, 255, 0.22);
+}
+
+.hm-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.hm-card {
+  background: rgba(11, 27, 43, 0.72);
+  border: 1px solid rgba(56, 232, 255, 0.2);
+  border-radius: 13px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hm-card h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #7ee8fa;
+  text-transform: uppercase;
+}
+
+.hm-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.hm-input,
+.hm-textarea {
+  flex: 1;
+  min-width: 180px;
+  background: rgba(4, 12, 22, 0.85);
+  border: 1px solid rgba(56, 232, 255, 0.28);
+  border-radius: 10px;
+  color: #eef7ff;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.hm-input:focus,
+.hm-textarea:focus {
+  border-color: #38e8ff;
+  box-shadow: 0 0 0 2px rgba(56, 232, 255, 0.16);
+}
+
+.hm-textarea {
+  width: 100%;
+  min-height: 62px;
+  resize: vertical;
+}
+
+.hm-btn {
+  background: linear-gradient(135deg, rgba(56, 232, 255, 0.25), rgba(14, 165, 233, 0.3));
+  border: 1px solid rgba(56, 232, 255, 0.55);
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 9px 15px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hm-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.hm-btn.ghost {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(148, 197, 222, 0.3);
+  color: #b8d8ea;
+}
+
+.hm-btn.danger {
+  background: rgba(255, 90, 95, 0.14);
+  border-color: rgba(255, 90, 95, 0.45);
+  color: #ffb4b7;
+}
+
+.hm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hm-item {
+  background: rgba(5, 16, 28, 0.72);
+  border: 1px solid rgba(56, 232, 255, 0.16);
+  border-radius: 11px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hm-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hm-item-title {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: #f0f9ff;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.hm-tag {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: rgba(56, 232, 255, 0.14);
+  color: #7ee8fa;
+  border: 1px solid rgba(56, 232, 255, 0.25);
+}
+
+.hm-tag.oto {
+  background: rgba(255, 209, 102, 0.16);
+  color: #ffd166;
+  border-color: rgba(255, 209, 102, 0.38);
+}
+
+.hm-tag.ok {
+  background: rgba(74, 222, 128, 0.15);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.hm-muted {
+  font-size: 12.5px;
+  color: #8eb2c9;
+  line-height: 1.45;
+}
+
+.hm-report {
+  background: rgba(3, 10, 18, 0.9);
+  border: 1px solid rgba(56, 232, 255, 0.22);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #e3f2fd;
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.hm-agents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.hm-agent-box {
+  background: rgba(5, 16, 28, 0.8);
+  border: 1px solid rgba(56, 232, 255, 0.22);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hm-agent-box.calisiyor {
+  border-color: #ffd166;
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.18);
+}
+
+.hm-agent-box.tamam {
+  border-color: rgba(74, 222, 128, 0.5);
+}
+
+.hm-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(4, 13, 24, 0.72);
+  border: 1px solid rgba(56, 232, 255, 0.16);
+}
+
+.hm-switch {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(148, 197, 222, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #9ec0d4;
+}
+
+.hm-switch.on {
+  background: rgba(74, 222, 128, 0.2);
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+
+.hm-msg {
+  font-size: 12.5px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: rgba(56, 232, 255, 0.12);
+  border: 1px solid rgba(56, 232, 255, 0.3);
+  color: #d6f6ff;
+}
+
+.hm-msg.err {
+  background: rgba(255, 90, 95, 0.15);
+  border-color: rgba(255, 90, 95, 0.45);
+  color: #ffc5c7;
+}

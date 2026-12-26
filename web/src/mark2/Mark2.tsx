@@ -73,6 +73,8 @@ export interface Mark2Props {
   onStand?: () => void;
   /** Sunum Stüdyosu */
   onSunum?: () => void;
+  /** Hermes Komuta Merkezi (Beceriler, Alt Ajanlar, Otomasyon, Telegram) */
+  onHermes?: () => void;
   /** Eller serbest "Hey Jarvis" dinleme */
   heyJarvis?: boolean;
   onHeyJarvis?: () => void;
@@ -153,6 +155,11 @@ export default function Mark2(p: Mark2Props) {
                 title="Ana ekran tuşuna basılı tutunca Jarvis açılsın (Varsayılan Dijital Asistan)"
               >
                 ⚡ ASİSTAN YAP
+              </button>
+            )}
+            {p.onHermes && (
+              <button className="jx-hey-btn" onClick={p.onHermes} title="Hermes Komuta Merkezi (Beceriler, Alt Ajanlar, Otomasyon, Telegram)">
+                ⚡ HERMES
               </button>
             )}
             {p.onHeyJarvis && (

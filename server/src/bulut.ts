@@ -28,6 +28,7 @@ const ESITLENECEK: { key: string; dosya: string; maxBoyut: number }[] = [
   { key: 'ultron_kurallar', dosya: 'ultron-kurallar.json', maxBoyut: 65_536 },
   { key: 'sunumlar', dosya: 'sunumlar.json', maxBoyut: 240_000 },
   { key: 'yuzler', dosya: 'yuzler.json', maxBoyut: 240_000 },
+  { key: 'hermes', dosya: 'hermes.json', maxBoyut: 180_000 },
   { key: 'state', dosya: 'state.json', maxBoyut: 240_000 },
 ];
 
@@ -215,6 +216,16 @@ export function bulutDurumYaniti() {
   };
 }
 
+export async function bulutSahipYukle() {
+  if (!BULUT_MODU) return;
+  await sahipUidYukle();
+}
+
+export function bulutHemenKaydet() {
+  if (!BULUT_MODU) return;
+  void firestoreKaydet();
+}
+
 export function bulutEslestirmeYaniti(_req: Request, res: Response) {
   const key = companionKeyOlustur();
   void firestoreKaydet();
@@ -308,7 +319,8 @@ export async function bulutYetkiKontrol(req: Request, res: Response, next: NextF
     req.path === '/bulut/oturum' ||
     req.path === '/bulut/cikis' ||
     req.path === '/bulut/uygulama-oturum' ||
-    req.path === '/bulut/uygulama-kontrol'
+    req.path === '/bulut/uygulama-kontrol' ||
+    req.path.startsWith('/telegram/webhook/')
   ) {
     return next();
   }

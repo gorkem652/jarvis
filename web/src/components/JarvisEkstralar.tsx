@@ -46,15 +46,17 @@ export const finansAlarmSil = (id: string) =>
 
 export type EkstraKomut =
   | { tip: 'tahta' }
+  | { tip: 'hermes' }
   | { tip: 'stand'; acik: boolean }
   | { tip: 'sunum'; konu?: string; tarz?: 'stark' | 'kurumsal' | 'minimal' | 'cyberpunk' | 'akademik' | 'sinematik'; slaytSayisi?: number; otomatikBaslat?: boolean }
   | { tip: 'hatirlatici_panel'; sekme: 'hatirlatici' | 'finans' }
   | { tip: 'hatirlatici_ekle'; metin: string; dakika?: number; saniye?: number; saat?: string }
   | { tip: 'finans_alarm'; sembol: FinansSembol; yon: 'ust' | 'alt'; hedef: number };
 
-/** Doğal Türkçe sesli komutlar: "15 dakika sonra hatırlat", "dolar 45'i geçerse haber ver", "sunum yap", "beyaz tahtayı aç", "stand modu" */
+/** Doğal Türkçe sesli komutlar: "15 dakika sonra hatırlat", "dolar 45'i geçerse haber ver", "sunum yap", "beyaz tahtayı aç", "stand modu", "hermes'i aç" */
 export function ekstraKomutCoz(metin: string): EkstraKomut | null {
   const t = metin.trim().toLocaleLowerCase('tr');
+  if (/(hermes(?:'?i|i)?\s*(a[çc]|g[öo]ster)|otomasyon\s*paneli|becerilerimi\s*g[öo]ster|telegram\s*ba[ğg]la)/.test(t)) return { tip: 'hermes' };
   if (/(sunum\s*(yap|haz[ıi]rla|olu[şs]tur|a[çc])|slayt\s*(yap|haz[ıi]rla|olu[şs]tur))/.test(t)) {
     const tarz =
       /cyberpunk|neon|siber/.test(t) ? 'cyberpunk'

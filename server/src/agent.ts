@@ -18,6 +18,7 @@ import { isEmbeddable, isShort } from './youtube.js';
 import { FAL_SON, findScripted, isFalTurn } from './scripted.js';
 import { cameraList } from './camera.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
+import { becerileriPromptIcin, gecmisBaglamNotu, injectionTemizle } from './hermes.js';
 import type { Device, Gorsel, GorselWithPhoto, JarvisReply, Photo, Sahne, StoredMessage } from './types.js';
 
 const MAX_ROUNDS = 5;
@@ -25,7 +26,7 @@ const MAX_ROUNDS = 5;
 const normalizeTr = (s: string) => s.toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const isOpening = (s: Sahne) => normalizeTr(s.ses).startsWith(normalizeTr(BRIEF_OPENING));
 
-function contextVars(device: Device, prevDevice: Device | null) {
+function contextVars(device: Device, prevDevice: Device | null, kullaniciMetni = '') {
   const now = new Date();
   const tz = 'Europe/Istanbul';
   return {
@@ -40,6 +41,7 @@ function contextVars(device: Device, prevDevice: Device | null) {
       : `${PROVIDER.ad} (${CHAT_MODEL}). Beyni Ayarlar'dan tek tıkla değiştirilebilen bir asistansın; Ollama (Yerel), Gemini, Groq, OpenAI, Claude ya da RouteLLM.`,
     profil: getProfile().text,
     hafiza: memoryForPrompt(),
+    beceriler: becerileriPromptIcin(kullaniciMetni),
     kitaplik: libraryForPrompt(),
     gorevler: promptIcinGorevler(),
   };
@@ -392,15 +394,17 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     toolText += '\n' + briefVeri;
   }
 
+  const temizText = injectionTemizle(text).temiz;
+  const gecmisNotu = gecmisBaglamNotu(temizText, history);
   const userContent: string | ContentPart[] = opts.image
-    ? [{ type: 'text', text: `${text || 'Bu ne?'}${fal ? `\n\n${FAL_NOTE}` : ''}` }, { type: 'image_url', image_url: { url: opts.image } }]
+    ? [{ type: 'text', text: `${temizText || 'Bu ne?'}${fal ? `\n\n${FAL_NOTE}` : ''}` }, { type: 'image_url', image_url: { url: opts.image } }]
     : fal
-      ? `${text}\n\n${FAL_NOTE}`
+      ? `${temizText}\n\n${FAL_NOTE}`
       : isBrief
-      ? `${text}\n\n[Sistem notu: Bu, gündem brifingi komutu. Gündem özeti protokolünü uygula. Güncel haber, hava ve piyasa verileri aşağıda hazır verildi; başka araç çağırmadan doğrudan şemaya uygun JSON sahnelerini üret.]\n\n${briefVeri}`
-      : text + LAB_NOTE + (opts.gok ?? '') + (opts.kitapNotu ?? '');
+      ? `${temizText}\n\n[Sistem notu: Bu, gündem brifingi komutu. Gündem özeti protokolünü uygula. Güncel haber, hava ve piyasa verileri aşağıda hazır verildi; başka araç çağırmadan doğrudan şemaya uygun JSON sahnelerini üret.]\n\n${briefVeri}`
+      : temizText + LAB_NOTE + (opts.gok ?? '') + (opts.kitapNotu ?? '') + gecmisNotu;
   const messages: ChatMessage[] = [
-    { role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice)) },
+    { role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice, temizText)) },
     ...history.slice(-12).map(m => ({ role: m.role, content: m.text }) as ChatMessage),
     { role: 'user', content: userContent },
   ];

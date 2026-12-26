@@ -43,6 +43,7 @@ import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
+import { altAjanCalistir, hermesRouter, konusmadanOgren } from './hermes.js';
 import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutUygulamaKontrol, bulutUygulamaOturum, bulutYetkiKontrol } from './bulut.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -550,6 +551,25 @@ app.use(atolyeRouter(asDevice));
 app.use(ekstralarRouter(broadcast));
 app.use(sunumRouter());
 app.use(yuzlerRouter());
+app.use(hermesRouter({
+  broadcast,
+  getMessages: () => state.messages,
+  pushMessage: m => {
+    state.messages.push(m);
+    saveState();
+  },
+  soruSor: async text => {
+    const reply = await runJarvis({
+      text,
+      device: 'telefon',
+      prevDevice: state.lastDevice,
+      history: state.messages.slice(-10),
+      photoMode: state.photoMode,
+      progress: () => {},
+    });
+    return reply.sahneler.map(s => s.ses).filter(Boolean).join(' ').trim() || 'Anlaşıldı efendim.';
+  },
+}));
 app.get('/api/bulut/eslestir', bulutEslestirmeYaniti);
 
 // Android Yüzen Küre & Varsayılan Asistan: tarayıcı açmadan doğrudan metin + ekran görüntüsü (Vision) + S-Pen tahta çözümü + sesli cevap
@@ -708,6 +728,41 @@ app.post('/api/chat', async (req, res) => {
   const ks = req.body.kitapSohbeti;
   const kitapNotu = ks && typeof ks.id === 'string' ? kitapSohbetiNotu(ks.id, ks.ilk === true) ?? undefined : undefined;
   try {
+    // "Derin araştır: ..." veya "Alt ajanlarla araştır ..." → 3 paralel Hermes alt ajanı!
+    const derinM = !image ? /^(?:jarvis[,\s]+)?(?:derin\s+ara[şs]t[ıi]r|alt\s*ajan(?:lar(?:la)?)?\s*(?:ara[şs]t[ıi]r|analiz\s*et)|hermes\s+ara[şs]t[ıi]r)[:\s,-]*(.+)$/i.exec(text) : null;
+    if (derinM && derinM[1].trim().length >= 3) {
+      const konu = derinM[1].trim();
+      broadcast({ type: 'progress', line: '🤖 Hermes 3 paralel alt ajanı başlattı…', origin: client });
+      const kayit = await altAjanCalistir(konu, adimlar => {
+        const biten = adimlar.filter(a => a.durum === 'tamam').length;
+        broadcast({ type: 'progress', line: `🤖 Alt ajanlar: ${biten}/4 tamamlandı`, origin: client });
+        broadcast({ type: 'hermes_alt_ajan', gorev: konu, adimlar });
+      });
+      const sahne = {
+        ses: kayit.kisaOzet || 'Paralel alt ajan raporu hazır efendim.',
+        gorsel: { tip: 'ikon' as const, ikon: 'sparkles' as const, baslik: 'Hermes Alt Ajan Raporu', alt: `${Math.round(kayit.sureMs / 1000)} sn · 3 paralel ajan` },
+      };
+      broadcast({ type: 'scene', replyId, index: 0, sahne, voice, origin: client });
+      broadcast({ type: 'scene_end', replyId, count: 1, origin: client });
+      const full = {
+        id: replyId,
+        sahneler: [sahne],
+        detay: kayit.rapor,
+        model: 'hermes-swarm (3× gemini-2.5-flash)',
+        router: 'hermes',
+        tool_log: kayit.adimlar.map(a => `${a.baslik}: ${a.ms} ms`),
+        device,
+        created_at: kayit.tarih,
+        voice,
+      };
+      const msg: StoredMessage = { role: 'assistant', text: sahne.ses, device, at: full.created_at, reply: full };
+      state.messages.push(msg);
+      saveState();
+      broadcast({ type: 'reply', message: msg, origin: client });
+      void konusmadanOgren(konu, kayit.kisaOzet, broadcast);
+      return res.json({ ok: true, scenes: 1, message: msg });
+    }
+
     const reply = await runJarvis({
       text,
       image,
@@ -739,6 +794,8 @@ app.post('/api/chat', async (req, res) => {
     state.messages.push(msg);
     saveState();
     broadcast({ type: 'reply', message: msg, origin: client });
+    // Hermes Kapalı Öğrenme Döngüsü: arka planda (0 ms gecikme) kalıcı hafıza ve beceri çıkarır
+    void konusmadanOgren(text, msg.text, broadcast);
     res.json({ ok: true, scenes: total, message: msg });
   } catch (e: any) {
     console.error(e);

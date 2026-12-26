@@ -71,6 +71,7 @@ function highlightsFor(text: string): Highlight[] {
 }
 
 import { BeyazTahta, HatirlaticiFinansModal, StandModu, ekstraKomutCoz, finansAlarmEkle, finansGetir, hatirlaticiEkle, useHeyJarvis, type FinansKalem } from './components/JarvisEkstralar';
+import { HermesPanel, type AltAjanAdim } from './components/HermesPanel';
 import { SunumModu, type SunumBaslangic } from './components/SunumModu';
 
 const SUGGESTIONS = ['Jarvis, aydınlat beni', 'Devam et'];
@@ -236,6 +237,8 @@ export default function App() {
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
+  const [hermesAcik, setHermesAcik] = useState(false);
+  const [hermesAdimlar, setHermesAdimlar] = useState<AltAjanAdim[] | null>(null);
   const [heyJarvis, setHeyJarvis] = useState(false);
   const [finans, setFinans] = useState<FinansKalem[]>([]);
   useEffect(() => {
@@ -855,6 +858,10 @@ export default function App() {
       }
       if (e.type === 'kitap_oner') { setOneriKey(k => k + 1); const id = e.id, ad = e.ad; if (id) setOneriCmd(c => ({ id, ad, n: (c?.n ?? 0) + 1 })); return; }
       if (e.type === 'kitap_tarzi') { setOneriKey(k => k + 1); return; }
+      const evAny = e as any;
+      if (evAny.type === 'hermes_ogrendi' && evAny.ozet) { flash(`🧠 ${evAny.ozet}`); return; }
+      if (evAny.type === 'hermes_otomasyon' && evAny.ad) { flash(`⏰ Otomasyon çalıştı: ${evAny.ad}`); return; }
+      if (evAny.type === 'hermes_alt_ajan' && Array.isArray(evAny.adimlar)) { setHermesAdimlar(evAny.adimlar); return; }
       // Bekçi: gelen mesaj analizi canlı; tehlikelide masaüstü uyarıyı seçili sesle söyler, çekirdek kırmızıya döner
       // Toplantı Odası: olaylar panele; panel yalnızca toplantıyı başlatan cihazda açılır
       // Sahne Modu: olaylar panele (panel yalnızca sahneyi başlatan cihazda açıktır)
@@ -1219,6 +1226,7 @@ export default function App() {
     if (ek) {
       voice.unlock(); setInput(''); setInterim(''); setCore('idle');
       if (ek.tip === 'tahta') { setTahtaAcik(true); void speakLine('Beyaz tahta açık efendim, S-Pen ile çizebilirsiniz.'); return; }
+      if (ek.tip === 'hermes') { setHermesAcik(true); void speakLine('Hermes komuta merkezi açık efendim.'); return; }
       if (ek.tip === 'stand') { setStandAcik(ek.acik); void speakLine(ek.acik ? 'Stand modu açıldı efendim.' : 'Stand modu kapatıldı.'); return; }
       if (ek.tip === 'sunum') {
         setSunumModal({ konu: ek.konu, tarz: ek.tarz, slaytSayisi: ek.slaytSayisi, otomatikBaslat: ek.otomatikBaslat });
@@ -2162,6 +2170,7 @@ export default function App() {
             onHatirlatici={s => { voice.unlock(); setHatirModal(s ?? 'hatirlatici'); }}
             onStand={() => { voice.unlock(); setStandAcik(true); }}
             onSunum={() => { voice.unlock(); setSunumModal({}); }}
+            onHermes={() => { voice.unlock(); setHermesAcik(true); }}
             heyJarvis={heyJarvis}
             onHeyJarvis={() => {
               voice.unlock();
@@ -2568,6 +2577,7 @@ export default function App() {
 
       {tahtaAcik && <BeyazTahta onGonder={(soru, img) => void submit(soru, img)} onKapat={() => setTahtaAcik(false)} />}
       {sunumModal && <SunumModu baslangic={sunumModal} onKapat={() => setSunumModal(null)} />}
+      {hermesAcik && <HermesPanel canliAdimlar={hermesAdimlar} onMesaj={flash} onKapat={() => setHermesAcik(false)} />}
       {hatirModal && <HatirlaticiFinansModal baslangicSekme={hatirModal} onKapat={() => setHatirModal(null)} flash={flash} />}
       {standAcik && (
         <StandModu
