@@ -2,13 +2,16 @@ package com.gorkemyorulmaz.jarvis;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.Toast;
 
 /**
- * Şeffaf ekran yakalama izin penceresi: Yüzen Küre'den "👁 Ekranı Çöz" dendiğinde
- * Android 14/15 uyumlu MediaProjection iznini ister ve EkranYakalaServisi'ni başlatır.
+ * Şeffaf ekran yakalama izin penceresi (ayrı taskAffinity + singleInstance):
+ * Mevcut uygulamanın (PDF / YouTube / Notlar) üstünde açılır, Jarvis HUD'u asla öne çekmez!
+ * Android 14+ üzerinde doğrudan Tüm Ekran (DefaultDisplay) seçeneğini açar.
  */
 public class EkranIzinActivity extends Activity {
     public static final String EXTRA_SORU = "jarvis_soru";
@@ -21,6 +24,7 @@ public class EkranIzinActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        overridePendingTransition(0, 0);
         Intent in = getIntent();
         if (in != null) {
             String s = in.getStringExtra(EXTRA_SORU);
@@ -34,7 +38,10 @@ public class EkranIzinActivity extends Activity {
             return;
         }
         try {
-            startActivityForResult(mgr.createScreenCaptureIntent(), REQ_CAPTURE);
+            Intent captureIntent = (Build.VERSION.SDK_INT >= 34)
+                    ? mgr.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                    : mgr.createScreenCaptureIntent();
+            startActivityForResult(captureIntent, REQ_CAPTURE);
         } catch (Exception e) {
             Toast.makeText(this, "Ekran izni açılamadı: " + e.getMessage(), Toast.LENGTH_SHORT).show();
             finish();
@@ -47,6 +54,7 @@ public class EkranIzinActivity extends Activity {
         if (requestCode == REQ_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 Intent svc = new Intent(this, EkranYakalaServisi.class);
+                svc.setAction(EkranYakalaServisi.ACTION_BASLAT);
                 svc.putExtra(EkranYakalaServisi.EXTRA_RESULT_CODE, resultCode);
                 svc.putExtra(EkranYakalaServisi.EXTRA_RESULT_DATA, data);
                 svc.putExtra(EXTRA_SORU, bekleyenSoru);
@@ -58,6 +66,7 @@ public class EkranIzinActivity extends Activity {
                 try { startForegroundService(kure); } catch (Exception ignored) {}
             }
             finish();
+            overridePendingTransition(0, 0);
         }
     }
 }

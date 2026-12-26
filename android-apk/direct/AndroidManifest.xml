@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gorkemyorulmaz.jarvis"
-    android:versionCode="6"
-    android:versionName="4.0.0 Mark IV">
+    android:versionCode="7"
+    android:versionName="4.1.0 Mark IV">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -58,10 +58,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Ana Ekran tuşu / Varsayılan Asistan yedek giriş noktası -->
+        <!-- Ana Ekran tuşu / Varsayılan Asistan yedek giriş noktası (ana uygulamayı öne ÇEKMEZ) -->
         <activity
             android:name=".AssistActivity"
             android:exported="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
@@ -70,10 +73,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Ekran yakalama izin aktivitesi (şeffaf) -->
+        <!-- Ekran yakalama izin aktivitesi (boş taskAffinity + singleInstance: mevcut uygulamanın üstünde şeffaf açılır, Jarvis HUD'u öne çekmez!) -->
         <activity
             android:name=".EkranIzinActivity"
             android:exported="false"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

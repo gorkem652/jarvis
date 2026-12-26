@@ -129,6 +129,11 @@ public class JarvisKureServisi extends Service {
     @Override
     public void onDestroy() {
         calisiyor = false;
+        if (EkranYakalaServisi.hazir) {
+            Intent dur = new Intent(this, EkranYakalaServisi.class);
+            dur.setAction(EkranYakalaServisi.ACTION_DURDUR);
+            try { startService(dur); } catch (Exception ignored) {}
+        }
         sesiDurdur();
         dinlemeyiDurdur();
         paneliKapat();
@@ -446,19 +451,39 @@ public class JarvisKureServisi extends Service {
         ekranRozetGuncelle();
     }
 
-    /** Ekran görüntüsü tazeyse (son 12 sn) hemen kullanır; değilse MediaProjection ile temiz kare yakalar. */
+    /**
+     * Ekranı temizce yakalar:
+     * 1) Ana Ekran tuşuyla son 12 sn içinde yakalanmış kare varsa hemen kullanır.
+     * 2) EkranYakalaServisi zaten açıksa izin sormadan anında taze kare çeker!
+     * 3) İlk kez isteniyorsa mevcut uygulamanın üstünde şeffaf izin ister (Jarvis HUD'u öne çekmez!).
+     */
     private void ekraniGorVeSor(String soru, boolean otomatikSor) {
+        // Önce yüzen kartı ve küreyi gizle ki ekrandaki soruyu kapatmasın
+        paneliKapat();
+        if (kureView != null) kureView.setVisibility(View.INVISIBLE);
+
+        if (EkranYakalaServisi.hazir) {
+            Intent cek = new Intent(this, EkranYakalaServisi.class);
+            cek.setAction(EkranYakalaServisi.ACTION_KARE_CEK);
+            cek.putExtra(EkranIzinActivity.EXTRA_SORU, soru);
+            cek.putExtra(EkranIzinActivity.EXTRA_OTOMATIK, otomatikSor);
+            try {
+                startService(cek);
+                return;
+            } catch (Exception ignored) {}
+        }
+
         if (EkranYakalaYoneticisi.tazeGoruntuAl(12_000) != null) {
+            if (kureView != null) kureView.setVisibility(View.VISIBLE);
+            paneliAc();
             ekranIleSor = true;
             ekranRozetGuncelle();
             if (otomatikSor) jarviseSor(soru, true);
             return;
         }
-        // Ekran temiz çıksın diye yüzen pencereyi geçici olarak gizle
-        paneliKapat();
-        if (kureView != null) kureView.setVisibility(View.INVISIBLE);
+
         Intent i = new Intent(this, EkranIzinActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         i.putExtra(EkranIzinActivity.EXTRA_SORU, soru);
         i.putExtra(EkranIzinActivity.EXTRA_OTOMATIK, otomatikSor);
         startActivity(i);
