@@ -214,6 +214,8 @@ export function ttsUrl(text: string, voice?: VoiceSel, i?: number, n?: number, c
   if (n !== undefined) q.set('n', String(n));
   if (token) q.set('token', token);
   if (authToken) q.set('idToken', authToken);
+  const k = androidKey();
+  if (k) q.set('kkey', k);
   return `/api/tts?${q}`;
 }
 

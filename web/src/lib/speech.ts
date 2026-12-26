@@ -417,18 +417,63 @@ export function speechRecognitionSupported() {
 export function createRecognizer(h: { onInterim(t: string): void; onFinal(t: string): void; onEnd(): void; onError(msg: string): void }): Recognizer | null {
   const w = window as any;
   if (w.JarvisAndroid?.sesDinleBaslat) {
+    let sonAra = '';
+    let bitti = false;
+    let finalGitti = false;
+    let stopTimer: ReturnType<typeof setTimeout> | null = null;
+    const temizle = () => {
+      if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
+      if (w.__jarvisSes === bag) w.__jarvisSes = null;
+    };
+    const bag = {
+      onInterim: (t: string) => {
+        if (bitti) return;
+        const metin = String(t || '').trim();
+        if (metin) sonAra = metin;
+        h.onInterim(metin);
+      },
+      onFinal: (t: string) => {
+        if (bitti) return;
+        const metin = String(t || '').trim();
+        if (metin) {
+          finalGitti = true;
+          sonAra = '';
+          h.onFinal(metin);
+        }
+      },
+      onEnd: () => {
+        if (bitti) return;
+        bitti = true;
+        temizle();
+        if (!finalGitti && sonAra) {
+          finalGitti = true;
+          h.onFinal(sonAra);
+        }
+        sonAra = '';
+        h.onEnd();
+      },
+      onError: (m: string) => {
+        if (bitti) return;
+        bitti = true;
+        temizle();
+        sonAra = '';
+        h.onError(String(m || 'bilinmeyen-hata'));
+      },
+    };
     return {
       start: () => {
-        w.__jarvisSes = {
-          onInterim: (t: string) => h.onInterim(t),
-          onFinal: (t: string) => h.onFinal(t),
-          onEnd: () => h.onEnd(),
-          onError: (m: string) => h.onError(m),
-        };
+        bitti = false;
+        finalGitti = false;
+        sonAra = '';
+        w.__jarvisSes = bag;
         w.JarvisAndroid.sesDinleBaslat();
       },
       stop: () => {
         try { w.JarvisAndroid.sesDinleDurdur(); } catch { /* yoksay */ }
+        // Eski APK sürümlerinde sesDinleDurdur() onEnd çağırmayabilir; 180 ms içinde gelmezse temiz bitir
+        if (!bitti && !stopTimer) {
+          stopTimer = setTimeout(() => bag.onEnd(), 180);
+        }
       },
     };
   }

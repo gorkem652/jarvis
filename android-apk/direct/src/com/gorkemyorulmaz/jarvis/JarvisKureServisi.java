@@ -1,5 +1,6 @@
 package com.gorkemyorulmaz.jarvis;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,12 +8,14 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -39,6 +42,8 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -88,7 +93,11 @@ public class JarvisKureServisi extends Service {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ag = Executors.newSingleThreadExecutor();
     private SpeechRecognizer speechRecognizer;
+    private MediaRecorder sesKaydedici;
+    private File geciciSesDosya;
+    private Runnable kayitOtoDurdur;
     private boolean dinliyor = false;
+    private boolean kayitModu = false;
     private MediaPlayer mediaPlayer;
 
     @Override
@@ -190,7 +199,11 @@ public class JarvisKureServisi extends Service {
                 .setOngoing(true)
                 .build();
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(BILDIRIM_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            int tipler = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                tipler |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            }
+            startForeground(BILDIRIM_ID, notif, tipler);
         } else {
             startForeground(BILDIRIM_ID, notif);
         }
@@ -882,19 +895,29 @@ public class JarvisKureServisi extends Service {
 
     private void sesliDinlemeyiDegistir() {
         if (dinliyor) {
-            dinlemeyiDurdur();
+            if (kayitModu) {
+                sunucuSesKaydiniBitirVeGonder();
+            } else {
+                dinlemeyiDurdur();
+            }
             return;
         }
         sesiDurdur();
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            if (cevapTxt != null) cevapTxt.setText("Bu cihazda canlı ses tanıma servisi bulunamadı; yazarak sorabilirsin.");
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (cevapTxt != null) cevapTxt.setText("Mikrofon izni gerekli: Jarvis uygulamasını açıp mikrofon iznini onayla.");
             return;
         }
         dinlemeyiDurdur();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            sunucuSesKaydiniBaslat();
+            return;
+        }
         dinliyor = true;
+        kayitModu = false;
         if (sesBtn != null) sesBtn.setText("🔴 Dinliyor…");
         if (cevapTxt != null) cevapTxt.setText("🎙 Seni dinliyorum…");
 
+        final String[] sonKismi = new String[]{""};
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
         speechRecognizer.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle params) {}
@@ -902,32 +925,47 @@ public class JarvisKureServisi extends Service {
             @Override public void onRmsChanged(float rmsdB) {}
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {
-                if (sesBtn != null) sesBtn.setText("🎙 Konuş");
+                if (!kayitModu && sesBtn != null) sesBtn.setText("🎙 Konuş");
             }
             @Override public void onError(int error) {
                 dinliyor = false;
                 if (sesBtn != null) sesBtn.setText("🎙 Konuş");
-                if (cevapTxt != null) {
-                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                        cevapTxt.setText("Mikrofon izni gerekli: Jarvis uygulamasını açıp mikrofon iznini onayla.");
-                    } else if (error != SpeechRecognizer.ERROR_NO_MATCH) {
-                        cevapTxt.setText("Ses algılanamadı (kod " + error + "). Tekrar dokun veya yaz.");
-                    }
+                if ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        && !sonKismi[0].isEmpty()) {
+                    String gonder = sonKismi[0];
+                    sonKismi[0] = "";
+                    soruYollaAkilli(gonder);
+                    return;
+                }
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    if (cevapTxt != null) cevapTxt.setText("Mikrofon izni gerekli: Jarvis uygulamasını açıp mikrofon iznini onayla.");
+                    return;
+                }
+                if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    // Android SpeechRecognizer arka planda/Samsung'da hata verirse otomatik Gemini STT kaydına geç
+                    dinlemeyiDurdur();
+                    sunucuSesKaydiniBaslat();
+                } else if (cevapTxt != null) {
+                    cevapTxt.setText("Ses duyulmadı. Tekrar dokunup konuş veya yaz.");
                 }
             }
             @Override public void onResults(Bundle results) {
                 dinliyor = false;
                 if (sesBtn != null) sesBtn.setText("🎙 Konuş");
                 ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (list != null && !list.isEmpty()) {
-                    String duyulan = list.get(0).trim();
-                    if (!duyulan.isEmpty()) soruYollaAkilli(duyulan);
-                }
+                String duyulan = (list != null && !list.isEmpty()) ? list.get(0).trim() : "";
+                if (duyulan.isEmpty()) duyulan = sonKismi[0];
+                sonKismi[0] = "";
+                if (!duyulan.isEmpty()) soruYollaAkilli(duyulan);
             }
             @Override public void onPartialResults(Bundle partial) {
                 ArrayList<String> list = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (list != null && !list.isEmpty() && cevapTxt != null) {
-                    cevapTxt.setText("🎙 \"" + list.get(0) + "\"");
+                if (list != null && !list.isEmpty()) {
+                    String s = list.get(0).trim();
+                    if (!s.isEmpty()) {
+                        sonKismi[0] = s;
+                        if (cevapTxt != null) cevapTxt.setText("🎙 \"" + s + "\"");
+                    }
                 }
             }
             @Override public void onEvent(int eventType, Bundle params) {}
@@ -937,11 +975,123 @@ public class JarvisKureServisi extends Service {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
         speechRecognizer.startListening(i);
     }
 
-    private void dinlemeyiDurdur() {
+    /** SpeechRecognizer başarısız olursa doğrudan MediaRecorder → Gemini 2.5 Flash (/api/stt) kaydı. */
+    private void sunucuSesKaydiniBaslat() {
+        try {
+            geciciSesDosya = new File(getCacheDir(), "jarvis_ses_" + System.currentTimeMillis() + ".m4a");
+            MediaRecorder mr = new MediaRecorder();
+            mr.setAudioSource(MediaRecorder.AudioSource.MIC);
+            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            mr.setAudioEncodingBitRate(64000);
+            mr.setAudioSamplingRate(16000);
+            mr.setOutputFile(geciciSesDosya.getAbsolutePath());
+            mr.prepare();
+            mr.start();
+            sesKaydedici = mr;
+            dinliyor = true;
+            kayitModu = true;
+            if (sesBtn != null) sesBtn.setText("⏹ Gönder");
+            if (cevapTxt != null) cevapTxt.setText("🎙 Kaydediliyor… Bitince '⏹ Gönder'e bas (en fazla 10 sn).");
+            kayitOtoDurdur = this::sunucuSesKaydiniBitirVeGonder;
+            mainHandler.postDelayed(kayitOtoDurdur, 10_000L);
+        } catch (Exception e) {
+            dinlemeyiDurdur();
+            if (cevapTxt != null) cevapTxt.setText("Mikrofon açılamadı: " + e.getMessage());
+        }
+    }
+
+    private void sunucuSesKaydiniBitirVeGonder() {
+        if (kayitOtoDurdur != null) {
+            mainHandler.removeCallbacks(kayitOtoDurdur);
+            kayitOtoDurdur = null;
+        }
+        final File dosya = geciciSesDosya;
+        geciciSesDosya = null;
         dinliyor = false;
+        kayitModu = false;
+        if (sesBtn != null) sesBtn.setText("🎙 Konuş");
+        if (sesKaydedici != null) {
+            try { sesKaydedici.stop(); } catch (Exception ignored) {}
+            try { sesKaydedici.release(); } catch (Exception ignored) {}
+            sesKaydedici = null;
+        }
+        if (dosya == null || !dosya.exists() || dosya.length() < 400) {
+            if (dosya != null) dosya.delete();
+            if (cevapTxt != null) cevapTxt.setText("Ses kaydı çok kısaydı, tekrar dene.");
+            return;
+        }
+        final String key = eslesmeAnahtari();
+        if (key.isEmpty()) {
+            dosya.delete();
+            if (cevapTxt != null) cevapTxt.setText("Önce Jarvis uygulamasını açıp Google hesabını bağla.");
+            return;
+        }
+        if (cevapTxt != null) cevapTxt.setText("⚡ Sesin yazıya çevriliyor…");
+        ag.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                byte[] veri = new byte[(int) dosya.length()];
+                try (FileInputStream fis = new FileInputStream(dosya)) {
+                    int okunan = 0;
+                    while (okunan < veri.length) {
+                        int n = fis.read(veri, okunan, veri.length - okunan);
+                        if (n <= 0) break;
+                        okunan += n;
+                    }
+                }
+                dosya.delete();
+                URL url = new URL(MainActivity.JARVIS_URL + "/api/stt");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(25000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "audio/mp4");
+                conn.setRequestProperty("X-Jarvis-Key", key);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(veri);
+                }
+                int code = conn.getResponseCode();
+                InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = br.readLine()) != null) sb.append(line);
+                    }
+                }
+                JSONObject j = new JSONObject(sb.toString());
+                final String metin = j.optString("text", "").trim();
+                mainHandler.post(() -> {
+                    if (code >= 200 && code < 300 && !metin.isEmpty()) {
+                        soruYollaAkilli(metin);
+                    } else {
+                        if (cevapTxt != null) cevapTxt.setText("Sizi duyamadım, tekrar konuşun veya yazın.");
+                    }
+                });
+            } catch (Exception e) {
+                dosya.delete();
+                mainHandler.post(() -> {
+                    if (cevapTxt != null) cevapTxt.setText("Ses çevrilemedi: " + e.getMessage());
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    private void dinlemeyiDurdur() {
+        if (kayitOtoDurdur != null) {
+            mainHandler.removeCallbacks(kayitOtoDurdur);
+            kayitOtoDurdur = null;
+        }
+        dinliyor = false;
+        kayitModu = false;
         if (sesBtn != null) sesBtn.setText("🎙 Konuş");
         if (speechRecognizer != null) {
             try {
@@ -949,6 +1099,15 @@ public class JarvisKureServisi extends Service {
                 speechRecognizer.destroy();
             } catch (Exception ignored) {}
             speechRecognizer = null;
+        }
+        if (sesKaydedici != null) {
+            try { sesKaydedici.stop(); } catch (Exception ignored) {}
+            try { sesKaydedici.release(); } catch (Exception ignored) {}
+            sesKaydedici = null;
+        }
+        if (geciciSesDosya != null) {
+            geciciSesDosya.delete();
+            geciciSesDosya = null;
         }
     }
 

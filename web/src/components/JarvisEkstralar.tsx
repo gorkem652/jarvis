@@ -5,7 +5,7 @@
 // 4) Eller Serbest "Hey Jarvis" Sürekli Dinleme (useHeyJarvis)
 // 5) Doğal Türkçe sesli komut çözücü (ekstraKomutCoz)
 import { useEffect, useRef, useState } from 'react';
-import { authHeaders, headers } from '../lib/api';
+import { authHeaders, headers, stt } from '../lib/api';
 import type { CoreState, Dashboard } from '../lib/types';
 import './jarvis-ekstralar.css';
 
@@ -113,70 +113,219 @@ export function ekstraKomutCoz(metin: string): EkstraKomut | null {
 }
 
 // ---------------------------------------------------------------- 1. Eller Serbest "Hey Jarvis" Hook
+const HEY_REGEX = /(?:hey\s+|ey\s+|ok\s+|alo\s+)?(?:jarvis|carvis|cervis|jarviz|jervis|jarvıs|çarvis|şarvis|garvis|javis)\b[\s,.:!?-]*(.*)$/i;
+
+function heyMimeSec(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  for (const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) {
+    if (MediaRecorder.isTypeSupported?.(m)) return m;
+  }
+  return undefined;
+}
+
 export function useHeyJarvis(
   aktif: boolean,
   duraklat: boolean,
   onKomut: (komut: string) => void,
   onUyan: () => void,
+  onHata?: (mesaj: string) => void,
 ) {
   const komutRef = useRef(onKomut); komutRef.current = onKomut;
   const uyanRef = useRef(onUyan); uyanRef.current = onUyan;
+  const hataRef = useRef(onHata); hataRef.current = onHata;
+  const duraklatRef = useRef(duraklat); duraklatRef.current = duraklat;
   const sonTetik = useRef(0);
 
   useEffect(() => {
     if (!aktif || duraklat) return;
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return;
     let kapali = false;
     let rec: any = null;
     let yenidenTimer: number | null = null;
+    let vadTemizle: (() => void) | null = null;
 
-    const baslat = () => {
+    const metniIsle = (metin: string): boolean => {
+      const simdi = Date.now();
+      if (simdi - sonTetik.current < 2200) return false;
+      const m = metin.trim().match(HEY_REGEX);
+      if (!m) return false;
+      const kalan = (m[1] || '').trim();
+      sonTetik.current = simdi;
+      if (kalan.length >= 2) {
+        komutRef.current(kalan);
+      } else {
+        uyanRef.current();
+      }
+      return true;
+    };
+
+    // Android WebView / Safari / Firefox için sessiz (bip sesi olmayan) Web Audio VAD + sunucu /api/stt dinleyici
+    const vadBaslat = async () => {
       if (kapali) return;
+      if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        hataRef.current?.('Bu cihazda sürekli mikrofon dinlemesi desteklenmiyor.');
+        return;
+      }
+      let stream: MediaStream | null = null;
+      let ctx: AudioContext | null = null;
+      let mr: MediaRecorder | null = null;
+      let aralik: number | null = null;
+      let isleniyor = false;
+
+      const temizle = () => {
+        if (aralik !== null) { clearInterval(aralik); aralik = null; }
+        try { if (mr && mr.state !== 'inactive') mr.stop(); } catch { /* */ }
+        mr = null;
+        stream?.getTracks().forEach(t => t.stop());
+        stream = null;
+        void ctx?.close().catch(() => {});
+        ctx = null;
+      };
+      vadTemizle = temizle;
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+      } catch (e: any) {
+        if (kapali) return;
+        const izin = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError';
+        hataRef.current?.(izin ? 'Mikrofon izni verilmediği için Hey Jarvis başlatılamadı.' : 'Hey Jarvis mikrofonu açılamadı.');
+        return;
+      }
+      if (kapali) { temizle(); return; }
+
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      ctx = new AC();
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const mime = heyMimeSec();
+
+      let konusuyor = false;
+      let konusmaBas = 0;
+      let sonSes = 0;
+      let parcalar: Blob[] = [];
+
+      const kayitBaslat = () => {
+        if (!stream || mr || kapali || duraklatRef.current) return;
+        parcalar = [];
+        try {
+          const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+          r.ondataavailable = ev => { if (ev.data && ev.data.size) parcalar.push(ev.data); };
+          r.onstop = () => {
+            const p = parcalar;
+            parcalar = [];
+            mr = null;
+            if (kapali || duraklatRef.current || isleniyor || !p.length) return;
+            const blob = new Blob(p, { type: r.mimeType || mime || 'audio/webm' });
+            if (blob.size < 900) return;
+            isleniyor = true;
+            stt(blob)
+              .then(txt => { if (!kapali && !duraklatRef.current && txt) metniIsle(txt); })
+              .catch(() => {})
+              .finally(() => { isleniyor = false; });
+          };
+          r.start(250);
+          mr = r;
+        } catch {
+          mr = null;
+        }
+      };
+
+      const kayitDurdur = (iptal = false) => {
+        if (!mr) return;
+        if (iptal) parcalar = [];
+        try { if (mr.state !== 'inactive') mr.stop(); } catch { mr = null; }
+      };
+
+      aralik = window.setInterval(() => {
+        if (kapali) return;
+        if (duraklatRef.current) {
+          if (konusuyor) { konusuyor = false; kayitDurdur(true); }
+          return;
+        }
+        if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        const rms = Math.sqrt(sum / buf.length);
+        const now = performance.now();
+
+        if (rms > 0.014) {
+          sonSes = now;
+          if (!konusuyor && !isleniyor) {
+            konusuyor = true;
+            konusmaBas = now;
+            kayitBaslat();
+          }
+        } else if (konusuyor) {
+          const sessizlik = now - sonSes;
+          const toplam = now - konusmaBas;
+          if (sessizlik > 850 || toplam > 5500) {
+            konusuyor = false;
+            kayitDurdur(toplam < 320);
+          }
+        }
+      }, 90);
+    };
+
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      void vadBaslat();
+      return () => {
+        kapali = true;
+        vadTemizle?.();
+      };
+    }
+
+    const srBaslat = () => {
+      if (kapali || duraklatRef.current) return;
       try {
         rec = new SR();
         rec.lang = 'tr-TR';
         rec.continuous = true;
         rec.interimResults = true;
         rec.onresult = (ev: any) => {
-          const simdi = Date.now();
-          if (simdi - sonTetik.current < 2500) return;
+          if (duraklatRef.current) return;
           for (let i = ev.resultIndex; i < ev.results.length; i++) {
             const res = ev.results[i];
             const metin = String(res[0]?.transcript || '').trim();
-            const m = metin.match(/(?:hey\s+|ey\s+|ok\s+)?(?:jarvis|carvis|cervis|jarviz|jervis)\b[\s,.:!?-]*(.*)$/i);
-            if (!m) continue;
-            const kalan = (m[1] || '').trim();
-            if (res.isFinal && kalan.length >= 2) {
-              sonTetik.current = simdi;
+            if (res.isFinal && metniIsle(metin)) {
               try { rec.stop(); } catch { /* */ }
-              komutRef.current(kalan);
-              return;
-            }
-            if (res.isFinal && !kalan) {
-              sonTetik.current = simdi;
-              try { rec.stop(); } catch { /* */ }
-              uyanRef.current();
               return;
             }
           }
         };
         rec.onend = () => {
-          if (!kapali) yenidenTimer = window.setTimeout(baslat, 600);
+          if (!kapali && !duraklatRef.current) yenidenTimer = window.setTimeout(srBaslat, 600);
         };
         rec.onerror = (e: any) => {
-          if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') kapali = true;
+          const err = e?.error;
+          if (err === 'not-allowed') {
+            kapali = true;
+            hataRef.current?.('Mikrofon izni verilmediği için Hey Jarvis kapatıldı.');
+            return;
+          }
+          if (err === 'network' || err === 'service-not-allowed' || err === 'language-not-supported') {
+            try { rec.stop(); } catch { /* */ }
+            rec = null;
+            void vadBaslat();
+          }
         };
         rec.start();
       } catch {
-        if (!kapali) yenidenTimer = window.setTimeout(baslat, 1500);
+        if (!kapali && !duraklatRef.current) yenidenTimer = window.setTimeout(srBaslat, 1500);
       }
     };
-    baslat();
+    if (!duraklat) srBaslat();
     return () => {
       kapali = true;
       if (yenidenTimer) clearTimeout(yenidenTimer);
       try { rec?.stop(); } catch { /* */ }
+      vadTemizle?.();
     };
   }, [aktif, duraklat]);
 }

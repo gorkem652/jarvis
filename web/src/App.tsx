@@ -1410,26 +1410,40 @@ export default function App() {
 
   // Chrome Android / masaüstü için canlı Web Speech API (hata verirse otomatik sunucu STT yedeğine düşer)
   const startWebSpeech = (yedek?: () => void) => {
+    let dustu = false;
     const rec = createRecognizer({
       onInterim: setInterim,
       onFinal: t => submit(t),
-      onEnd: () => setCore(c => (c === 'listening' ? 'idle' : c)),
+      onEnd: () => {
+        if (dustu) return;
+        setCore(c => (c === 'listening' ? 'idle' : c));
+      },
       onError: m => {
-        setCore('idle');
-        if (yedek && (m === 'network' || m === 'service-not-allowed' || m === 'language-not-supported')) {
+        if (dustu) return;
+        const izinYok = m === 'not-allowed' || /izin/i.test(m);
+        if (yedek && !izinYok) {
+          dustu = true;
           yedek();
           return;
         }
-        const aciklama = m === 'not-allowed' ? 'Mikrofon izni verilmedi (Chrome adres çubuğundan izin verin).' : `Mikrofon hatası: ${m}`;
+        setCore('idle');
+        const aciklama = izinYok
+          ? 'Mikrofon izni verilmedi. Uygulama/tarayıcı ayarlarından mikrofon iznini açın.'
+          : `Mikrofon hatası: ${m}`;
         setTelemetry([aciklama]);
         flash(aciklama);
       },
     });
-    if (!rec) { setCore('idle'); flash('Bu tarayıcıda ses tanıma yok, yazarak sorabilirsiniz.'); return; }
+    if (!rec) {
+      if (yedek) { yedek(); return; }
+      setCore('idle');
+      flash('Bu tarayıcıda ses tanıma yok, yazarak sorabilirsiniz.');
+      return;
+    }
     recRef.current = rec;
     setInterim('');
     setCore('listening');
-    try { rec.start(); } catch { setCore('idle'); yedek?.(); }
+    try { rec.start(); } catch { dustu = true; setCore('idle'); yedek?.(); }
   };
 
   // Asıl yol: mikrofon kaydı → beynin ses tanıma modeliyle yazıya çevirme. Konuşma bitince (sessizlik) kendiliğinden durur.
@@ -1461,6 +1475,7 @@ export default function App() {
    */
   const startSpaceListen = () => {
     let handled = false;
+    let dustu = false;
     let wait: ReturnType<typeof setTimeout> | null = null;
     const fire = (c: SpaceCmd, zincir?: SpaceCmd[]) => { handled = true; if (wait) clearTimeout(wait); rec?.stop(); setInterim(''); setCore('idle'); runSpaceCmd(c, zincir); };
     const rec = createRecognizer({
@@ -1487,8 +1502,17 @@ export default function App() {
         if (wait) { clearTimeout(wait); wait = null; }
         submit(t);
       },
-      onEnd: () => setCore(c => (c === 'listening' ? 'idle' : c)),
-      onError: m => { setTelemetry([`mikrofon: ${m}`]); setCore('idle'); },
+      onEnd: () => { if (!dustu) setCore(c => (c === 'listening' ? 'idle' : c)); },
+      onError: m => {
+        if (dustu) return;
+        if (recorderSupported() && serverStt && m !== 'not-allowed') {
+          dustu = true;
+          void startServerMic(false);
+          return;
+        }
+        setTelemetry([`mikrofon: ${m}`]);
+        setCore('idle');
+      },
     });
     if (!rec) return false;
     recRef.current = rec;
@@ -1501,21 +1525,25 @@ export default function App() {
   const toggleMic = async () => {
     voice.unlock();
     if (core === 'listening') { recRef.current?.stop(); return; }
-    if (handsRef.current && elMod.current !== 'buyu' && speechRecognitionSupported()) {
+    const androidUygulama = typeof (window as any).JarvisAndroid?.sesDinleBaslat === 'function';
+    if (!androidUygulama && handsRef.current && elMod.current !== 'buyu' && speechRecognitionSupported()) {
       stopPlayback();
       if (startSpaceListen()) return;
     }
     stopPlayback();
     setVideo(null); // mikrofon videonun sesini duymasın
     muzikRef.current?.durdur(); // mikrofon müziği duymasın
-    // iOS dışındaki Chrome/Android tarayıcılarda anlık Google Web Speech API çok daha hızlı ve güvenilir;
-    // servis reddederse otomatik olarak sunucu STT kaydına düşer.
+    // Android WebView (APK) ve iOS'ta MediaRecorder → Gemini 2.5 Flash STT çok daha kararlıdır (Samsung SpeechRecognizer
+    // hatalarına takılmaz); başarısız olursa otomatik Android yerel ses tanımaya düşer.
     const iosMu = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (!recorderSupported() || !serverStt) return startWebSpeech();
-    if (!iosMu && speechRecognitionSupported()) {
-      return startWebSpeech(() => { void startServerMic(); });
+    if (androidUygulama || iosMu) {
+      return startServerMic(true);
     }
-    return startServerMic();
+    if (speechRecognitionSupported()) {
+      return startWebSpeech(() => { void startServerMic(false); });
+    }
+    return startServerMic(false);
   };
 
   useHeyJarvis(
@@ -1533,10 +1561,14 @@ export default function App() {
       flash('🎙 Dinliyorum efendim…');
       void toggleMic();
     },
+    hata => {
+      setHeyJarvis(false);
+      flash(hata);
+    },
   );
 
-  const startServerMic = async () => {
-    setInterim('');
+  const startServerMic = async (yedekWebSpeech = true) => {
+    setInterim('🎙 Dinliyorum…');
     setCore('listening');
     // Hazır komutlar (uzaktan güç): kayıt sürerken tarayıcının ses tanıması "bilgisayarımı kapat/aç"ı duyar duymaz
     // uygular; sunucudaki yazıya çevirme (~2 sn) beklenmez. Tanıma yoksa ya da eşleşmezse normal yol devam eder.
@@ -1554,7 +1586,7 @@ export default function App() {
     };
     const hizliTanima = wakeRef.current?.uzaktanGuc?.acik ? createRecognizer({ onInterim: hizliKontrol, onFinal: hizliKontrol, onEnd: () => {}, onError: () => {} }) : null;
     try { hizliTanima?.start(); } catch { /* başka tanıma sürüyor */ }
-    // Erken yazıya çevirme: konuşma 0,5 sn susunca o ana kadarki kayıt hemen sunucuya gider (tam sessizlik 1,4 sn
+    // Erken yazıya çevirme: konuşma 0,55 sn susunca o ana kadarki kayıt hemen sunucuya gider (tam sessizlik 1,2 sn
     // beklenmez). Kayıt bitince yeni konuşma olmadıysa bu sonuç kullanılır; güç komutuysa kayıt beklenmeden uygulanır.
     let erken: { p: Promise<string>; t0: number } | null = null;
     const kayitT0 = performance.now();
@@ -1579,7 +1611,12 @@ export default function App() {
           recRef.current = null;
           try { hizliTanima?.stop(); } catch { /* */ }
           if (hizli) return; // komut zaten uygulandı
-          if (!blob) { setCore(c => (c === 'listening' ? 'idle' : c)); return; }
+          if (!blob) {
+            setInterim('');
+            setCore(c => (c === 'listening' ? 'idle' : c));
+            flash('Sizi duyamadım efendim, biraz daha yakın konuşun.');
+            return;
+          }
           setInterim('anlıyorum…');
           try {
             const e = bilgi?.erkenGecerli ? erken : null;
@@ -1597,10 +1634,16 @@ export default function App() {
           }
         },
       });
-    } catch {
-      // Mikrofon izni yok ya da kayıt başlamadı: Web Speech yedeğini dene.
+    } catch (err: any) {
+      setInterim('');
       setCore('idle');
-      startWebSpeech();
+      // Mikrofon kaydı başlatılamadıysa (izin/donanım) yerel ses tanımayı yedek olarak dene
+      if (yedekWebSpeech && speechRecognitionSupported()) {
+        startWebSpeech();
+        return;
+      }
+      const izin = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
+      flash(izin ? 'Mikrofon izni verilmedi. Tablet ayarlarından Jarvis mikrofon iznini açın.' : `Mikrofon açılamadı: ${err?.message || 'bilinmeyen hata'}`);
     }
   };
 

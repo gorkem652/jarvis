@@ -57,6 +57,7 @@ export class CanliDinleyici {
   async baslat() {
     this.akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     this.ctx = new AudioContext();
+    if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
     const kaynak = this.ctx.createMediaStreamSource(this.akis);
     this.analiz = this.ctx.createAnalyser();
     this.analiz.fftSize = 2048;
@@ -88,6 +89,7 @@ export class CanliDinleyici {
 
   private adim() {
     if (!this.analiz) return;
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     this.analiz.getFloatTimeDomainData(this.buf);
     let t = 0;
     for (const v of this.buf) t += v * v;
@@ -114,16 +116,21 @@ export class CanliDinleyici {
   private kayitBaslat() {
     if (!this.akis || this.kayit) return;
     this.parcalar = [];
-    this.kayit = new MediaRecorder(this.akis);
-    this.kayit.ondataavailable = e => { if (e.data.size) this.parcalar.push(e.data); };
-    this.kayit.start();
+    let mime: string | undefined;
+    for (const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) {
+      if (MediaRecorder.isTypeSupported?.(m)) { mime = m; break; }
+    }
+    this.kayit = new MediaRecorder(this.akis, mime ? { mimeType: mime } : undefined);
+    this.kayit.ondataavailable = e => { if (e.data && e.data.size) this.parcalar.push(e.data); };
+    this.kayit.start(250);
   }
   private kayitBitir(sustu: number) {
     const k = this.kayit;
     if (!k) return;
     this.kayit = null;
     k.onstop = () => {
-      const b = new Blob(this.parcalar, { type: k.mimeType });
+      const b = new Blob(this.parcalar, { type: k.mimeType || 'audio/webm' });
+      if (b.size < 450) return;
       stt(b).then(t => { if (t.trim() && !yankiMi(t, this.o.sonCumleler())) this.o.onSoz(t.trim(), sustu); }).catch(e => this.o.onHata?.(e.message));
     };
     k.stop();

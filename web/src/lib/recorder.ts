@@ -37,15 +37,15 @@ export async function startRecording(h: {
    *  seviye ölçülemez; verilmezse yenisi açılır. Verilen bağlam kapatılmaz. */
   ctx?: AudioContext;
 }): Promise<Recording> {
-  const silenceMs = h.silenceMs ?? 1400, noSpeechMs = h.noSpeechMs ?? 6000, maxMs = h.maxMs ?? 15000;
+  const silenceMs = h.silenceMs ?? 1200, noSpeechMs = h.noSpeechMs ?? 6500, maxMs = h.maxMs ?? 18000;
   const ownStream = !h.stream;
-  const stream = h.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }));
+  const stream = h.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
   const mime = pickMime();
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
   const chunks: Blob[] = [];
-  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
 
-  // Sessizlik algılama: konuşma başladıktan sonra 1,4 sn sessizlikte dur; 6 sn hiç konuşma yoksa vazgeç; en fazla 15 sn.
+  // Sessizlik algılama: konuşma başladıktan sonra 1,2 sn sessizlikte dur; 6,5 sn hiç konuşma yoksa vazgeç; en fazla 18 sn.
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = h.ctx ?? new AC();
   const analyser = ctx.createAnalyser();
@@ -53,32 +53,40 @@ export async function startRecording(h: {
   const source = ctx.createMediaStreamSource(stream);
   source.connect(analyser);
   // Bağlam askıdaysa seviye hep sıfır görünür: o durumda konuşma "duyulmuş" sayılır, kayıt süre sonunda gönderilir.
-  // Telefonda yeni bağlam çoğu zaman askıda doğar ve birkaç yüz ms içinde çalışır: sürdürmeyi dene; çalışınca gerçek
-  // sessizlik algısına geç (yoksa her kayıt 6 sn sürer).
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   let blind = ctx.state !== 'running';
   const buf = new Uint8Array(analyser.fftSize);
   const t0 = performance.now();
   let heard = false;
+  let maxRms = 0;
   let manualStop = false;
   let lastVoice = t0;
   let raf = 0;
   let stopped = false;
   let erkenSes = -1; // son erken kaydın alındığı konuşma anı (lastVoice); -1: yok
-  const erkenMs = h.erkenMs ?? 500;
+  const erkenMs = h.erkenMs ?? 550;
 
   const finish = (elle = false) => {
     if (stopped) return;
     stopped = true;
     if (elle) manualStop = true;
     cancelAnimationFrame(raf);
-    if (rec.state !== 'inactive') rec.stop();
+    if (rec.state !== 'inactive') {
+      try { rec.stop(); } catch { /* yok say */ }
+    } else {
+      source.disconnect();
+      if (ownStream) stream.getTracks().forEach(t => t.stop());
+      if (!h.ctx) ctx.close().catch(() => {});
+      h.onStop(null, { erkenGecerli: false });
+    }
   };
+  rec.onerror = () => finish(false);
   rec.onstop = () => {
     source.disconnect();
     if (ownStream) stream.getTracks().forEach(t => t.stop());
     if (!h.ctx) ctx.close().catch(() => {});
-    h.onStop((heard || manualStop) && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
+    const gecerli = (heard || manualStop || maxRms > 0.004) && chunks.length > 0;
+    h.onStop(gecerli ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
   };
 
   const tick = () => {
@@ -86,11 +94,13 @@ export async function startRecording(h: {
     let sum = 0;
     for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
     const rms = Math.sqrt(sum / buf.length);
-    h.onLevel?.(Math.min(1, rms * 5));
+    if (rms > maxRms) maxRms = rms;
+    h.onLevel?.(Math.min(1, rms * 6));
     const now = performance.now();
-    if (blind && ctx.state === 'running') { blind = false; heard = now - t0 > 1000; lastVoice = now; } // uzun kör kaldıysa konuşma başlamış olabilir
-    if (rms > 0.012 || blind) { heard = true; lastVoice = blind ? t0 : now; }
-    // Parçalar 250 ms'de bir gelir: 500 ms sessizlikte konuşmanın sonu kayıttadır
+    if (blind && ctx.state === 'running') { blind = false; heard = now - t0 > 900; lastVoice = now; }
+    // Samsung tablet gibi uzak mikrofonlarda gürültü azaltma açıkken normal konuşma 0.006-0.011 RMS olabilir
+    if (rms > 0.006 || blind) { heard = true; lastVoice = blind ? t0 : now; }
+    // Parçalar 250 ms'de bir gelir: 550 ms sessizlikte konuşmanın sonu kayıttadır
     if (h.onSessizlik && heard && !blind && erkenSes !== lastVoice && now - lastVoice > erkenMs && chunks.length) {
       erkenSes = lastVoice;
       try { h.onSessizlik(new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' })); } catch { /* yok say */ }

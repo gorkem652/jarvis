@@ -441,20 +441,19 @@ public class MainActivity extends Activity {
         moveTaskToBack(true);
     }
 
-    /** Yerel Android SpeechRecognizer (uygulama içi Konuş butonu için). */
+    /** Yerel Android SpeechRecognizer (uygulama içi Konuş butonu yedeği). */
     private void sesDinlemeyiBaslat() {
-        sesDinlemeyiDurdur();
+        sesDinlemeyiDurdurIc(false);
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERM);
             jsCagir("onError", "Mikrofon izni gerekli");
-            jsCagir("onEnd", null);
             return;
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             jsCagir("onError", "Ses tanıma servisi bulunamadı");
-            jsCagir("onEnd", null);
             return;
         }
+        final String[] sonKismi = new String[]{""};
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
         speechRecognizer.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle params) {}
@@ -463,25 +462,33 @@ public class MainActivity extends Activity {
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {}
             @Override public void onError(int error) {
-                if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                if ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        && !sonKismi[0].isEmpty()) {
+                    jsCagir("onFinal", sonKismi[0]);
+                    jsCagir("onEnd", null);
+                } else if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                     jsCagir("onError", "ses-hata-" + error);
+                } else {
+                    jsCagir("onEnd", null);
                 }
-                jsCagir("onEnd", null);
-                sesDinlemeyiDurdur();
+                sesDinlemeyiDurdurIc(false);
             }
             @Override public void onResults(Bundle results) {
                 ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (list != null && !list.isEmpty()) {
-                    String duyulan = list.get(0).trim();
-                    if (!duyulan.isEmpty()) jsCagir("onFinal", duyulan);
-                }
+                String duyulan = (list != null && !list.isEmpty()) ? list.get(0).trim() : "";
+                if (duyulan.isEmpty()) duyulan = sonKismi[0];
+                if (!duyulan.isEmpty()) jsCagir("onFinal", duyulan);
                 jsCagir("onEnd", null);
-                sesDinlemeyiDurdur();
+                sesDinlemeyiDurdurIc(false);
             }
             @Override public void onPartialResults(Bundle partial) {
                 ArrayList<String> list = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (list != null && !list.isEmpty()) {
-                    jsCagir("onInterim", list.get(0));
+                    String s = list.get(0).trim();
+                    if (!s.isEmpty()) {
+                        sonKismi[0] = s;
+                        jsCagir("onInterim", s);
+                    }
                 }
             }
             @Override public void onEvent(int eventType, Bundle params) {}
@@ -491,10 +498,16 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
         speechRecognizer.startListening(i);
     }
 
     private void sesDinlemeyiDurdur() {
+        sesDinlemeyiDurdurIc(true);
+    }
+
+    private void sesDinlemeyiDurdurIc(boolean bildir) {
         if (speechRecognizer != null) {
             try {
                 speechRecognizer.stopListening();
@@ -502,6 +515,7 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
             speechRecognizer = null;
         }
+        if (bildir) jsCagir("onEnd", null);
     }
 
     private void jsCagir(String metod, String arg) {

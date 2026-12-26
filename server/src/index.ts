@@ -772,10 +772,10 @@ app.get('/api/tts', async (req, res) => {
 });
 
 // ---------- Ses tanıma: MediaRecorder kaydı → RouteLLM ----------
-app.post('/api/stt', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '10mb' }), async (req, res) => {
+app.post('/api/stt', express.raw({ type: ['audio/*', 'video/webm', 'video/mp4', 'application/octet-stream'], limit: '10mb' }), async (req, res) => {
   const mime = String(req.headers['content-type'] || '');
   if (!sttVar()) return res.status(501).json({ error: 'sunucuda ses tanıma yok', tarayici: true });
-  if (!Buffer.isBuffer(req.body) || req.body.length < 1000) return res.status(400).json({ error: 'kayıt boş' });
+  if (!Buffer.isBuffer(req.body) || req.body.length < 400) return res.status(400).json({ error: 'kayıt boş' });
   try {
     // Bağlam: son konuşma (belirsiz kelime doğru seçilsin, "ağır gelmesi" → "yağmur gelmesi" olmasın)
     const r = await transcribe(req.body, mime, state.messages.slice(-4).map(m => m.text));
