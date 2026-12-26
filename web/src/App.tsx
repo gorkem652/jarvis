@@ -892,6 +892,28 @@ export default function App() {
       if (evAny.type === 'hermes_alt_ajan' && Array.isArray(evAny.adimlar)) { setHermesAdimlar(evAny.adimlar); return; }
       if (evAny.type === 'mark6_makro' && evAny.sonuc) { makroAksiyonUygula(evAny.sonuc); return; }
       if (evAny.type === 'mark6_zihin' && evAny.harita) { setMark6Zihin(evAny.harita); setMark6Sekme('zihin'); return; }
+      if (evAny.type === 'tablet_kontrol') {
+        const android = (window as any).JarvisAndroid;
+        if (!android) return;
+        const islem = String(evAny.islem || '');
+        const hedef = String(evAny.hedef || '');
+        const mod = String(evAny.mod || '');
+        const gorev = String(evAny.gorev || hedef || '');
+        if (islem === 'ayar_ac' && typeof android.ayarAc === 'function') {
+          android.ayarAc(hedef || 'genel');
+        } else if (islem === 'uygulama_ac' && typeof android.uygulamaAc === 'function') {
+          android.uygulamaAc(hedef);
+        } else if (islem === 'lens' && typeof android.lensBaslat === 'function') {
+          android.lensBaslat();
+        } else if (islem === 'canli_cevir' && typeof android.canliCevirBaslat === 'function') {
+          android.canliCevirBaslat(mod || 'cevir');
+        } else if (islem === 'oyun_ajan' && typeof android.oyunAjanBaslat === 'function') {
+          android.oyunAjanBaslat(mod || 'sira_tabanli', gorev);
+        } else if (typeof android.oyunAjanBaslat === 'function') {
+          android.oyunAjanBaslat('genel', gorev);
+        }
+        return;
+      }
       // Bekçi: gelen mesaj analizi canlı; tehlikelide masaüstü uyarıyı seçili sesle söyler, çekirdek kırmızıya döner
       // Toplantı Odası: olaylar panele; panel yalnızca toplantıyı başlatan cihazda açılır
       // Sahne Modu: olaylar panele (panel yalnızca sahneyi başlatan cihazda açıktır)

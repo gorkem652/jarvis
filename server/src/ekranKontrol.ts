@@ -28,6 +28,7 @@ export interface EkranKontrolEylem {
     | 'type'
     | 'swipe'
     | 'open_app'
+    | 'open_settings'
     | 'back'
     | 'home'
     | 'recents'
@@ -45,6 +46,7 @@ export interface EkranKontrolEylem {
   enter?: boolean;
   yon?: 'asagi' | 'yukari' | 'sola' | 'saga';
   uygulama?: string;
+  ayar?: string;
   ms?: number;
 }
 
@@ -149,6 +151,24 @@ const MOD_MAX_ADIM: Record<EkranAjanMod, number> = {
 function hizliKomutCoz(gorev: string, adimNo: number, mod: EkranAjanMod): EkranKontrolYanit | null {
   if (adimNo > 1 || mod !== 'genel') return null;
   const t = gorev.trim().toLocaleLowerCase('tr');
+  if (/(wi-?fi|kablosuz|internet)\s*(ayar|men[üu]|a[çc])/.test(t) || /^(wi-?fi)\s*a[çc]$/.test(t)) {
+    return { durum: 'bitti', aciklama: 'Wi-Fi ayarlarını açıyorum efendim.', eylem: { tip: 'open_settings', ayar: 'wifi' } };
+  }
+  if (/bluetooth/.test(t) && /(ayar|a[çc]|gir|g[öo]ster)/.test(t)) {
+    return { durum: 'bitti', aciklama: 'Bluetooth ayarlarını açıyorum efendim.', eylem: { tip: 'open_settings', ayar: 'bluetooth' } };
+  }
+  if (/(ekran|parlakl[ıi]k|gezinme)\s*(ayar|men[üu])/.test(t)) {
+    return { durum: 'bitti', aciklama: 'Ekran ayarlarını açıyorum efendim.', eylem: { tip: 'open_settings', ayar: 'ekran' } };
+  }
+  if (/(ses|bildirim\s*ses)\s*ayar/.test(t)) {
+    return { durum: 'bitti', aciklama: 'Ses ayarlarını açıyorum efendim.', eylem: { tip: 'open_settings', ayar: 'ses' } };
+  }
+  if (/(pil|batarya)\s*ayar/.test(t)) {
+    return { durum: 'bitti', aciklama: 'Pil ayarlarını açıyorum efendim.', eylem: { tip: 'open_settings', ayar: 'pil' } };
+  }
+  if (/(konum|gps)\s*ayar/.test(t)) {
+    return { durum: 'bitti', aciklama: 'Konum ayarlarını açıyorum efendim.', eylem: { tip: 'open_settings', ayar: 'konum' } };
+  }
   if (/^(geri\s*git|bir\s*geri|geri\s*d[öo]n)$/.test(t)) {
     return { durum: 'bitti', aciklama: 'Geri gidiyorum efendim.', eylem: { tip: 'back' } };
   }

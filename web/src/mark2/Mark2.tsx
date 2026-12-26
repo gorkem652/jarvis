@@ -155,11 +155,11 @@ export default function Mark2(p: Mark2Props) {
             )}
             {typeof (window as any).JarvisAndroid?.asistanAyarAc === 'function' && (
               <button
-                className="jx-hey-btn"
+                className={`jx-hey-btn${(window as any).JarvisAndroid.asistanAktifMi?.() ? ' on' : ''}`}
                 onClick={() => (window as any).JarvisAndroid.asistanAyarAc()}
-                title="Ana ekran tuşuna basılı tutunca Jarvis açılsın (Varsayılan Dijital Asistan)"
+                title="Ana ekran tuşuna basılı tutunca Jarvis açılsın (Varsayılan Dijital Asistan + Samsung Daire İçine Al ayarı)"
               >
-                ⚡ ASİSTAN YAP
+                {(window as any).JarvisAndroid.asistanAktifMi?.() ? '⚡ ASİSTAN · AÇIK' : '⚡ ASİSTAN YAP'}
               </button>
             )}
             {typeof (window as any).JarvisAndroid?.erisimAyarAc === 'function' && (

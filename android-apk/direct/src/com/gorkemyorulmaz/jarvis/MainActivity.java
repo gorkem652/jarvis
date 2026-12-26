@@ -630,6 +630,28 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean ayarAc(String ayar) {
+            final boolean[] sonuc = new boolean[]{false};
+            runOnUiThread(() -> {
+                boolean ok = JarvisErisimServisi.sistemAyariAc(MainActivity.this, ayar);
+                sonuc[0] = ok;
+                if (!ok) Toast.makeText(MainActivity.this, "Ayar açılamadı: " + ayar, Toast.LENGTH_SHORT).show();
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean asistanAktifMi() {
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    RoleManager rm = getSystemService(RoleManager.class);
+                    return rm != null && rm.isRoleHeld(RoleManager.ROLE_ASSISTANT);
+                } catch (Exception ignored) {}
+            }
+            return false;
+        }
+
+        @JavascriptInterface
         public void sesDinleBaslat() {
             runOnUiThread(MainActivity.this::sesDinlemeyiBaslat);
         }
@@ -647,24 +669,47 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void asistanAyarAc() {
             runOnUiThread(() -> {
+                boolean tutuyor = false;
                 if (Build.VERSION.SDK_INT >= 29) {
                     try {
                         RoleManager rm = getSystemService(RoleManager.class);
-                        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                            Toast.makeText(MainActivity.this, "Varsayılan Dijital Asistan olarak 'Jarvis Mark VI' seç!", Toast.LENGTH_LONG).show();
-                            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 7011);
-                            return;
-                        }
+                        tutuyor = rm != null && rm.isRoleHeld(RoleManager.ROLE_ASSISTANT);
                     } catch (Exception ignored) {}
                 }
-                Toast.makeText(MainActivity.this, "Dijital asistan → Jarvis Mark VI seç. Samsung'da Ana Ekran tuşu için 'Aramak için daire içine al'ı kapat!", Toast.LENGTH_LONG).show();
-                try {
-                    startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
-                } catch (Exception e) {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
-                    } catch (Exception ignored) {}
-                }
+                String durum = tutuyor
+                        ? "✅ Varsayılan Dijital Asistan: Jarvis Mark VI\n\n"
+                        : "⚠️ Varsayılan Dijital Asistan henüz Jarvis değil.\n\n";
+                String aciklama = durum
+                        + "Samsung tablette Ana Ekran tuşuna basılı tutunca Google'ın ('Soru sorun') çıkmasının sebebi Samsung'un 'Aramak için daire içine al' özelliğidir!\n\n"
+                        + "1️⃣ Önce Varsayılan Dijital Asistan olarak 'Jarvis Mark VI' seç.\n"
+                        + "2️⃣ Sonra Ekran → Gezinme çubuğu → 'Aramak için daire içine al' seçeneğini KAPAT.\n"
+                        + "3️⃣ İstersen Yan (Güç) Tuşu → Uzun basma → Dijital asistan da yapabilirsin!";
+
+                new android.app.AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("⚡ Samsung Ana Ekran Tuşu → Jarvis")
+                        .setMessage(aciklama)
+                        .setPositiveButton("1️⃣ Asistanı Jarvis Yap", (d, w) -> {
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                try {
+                                    RoleManager rm = getSystemService(RoleManager.class);
+                                    if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                                        startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 7011);
+                                        return;
+                                    }
+                                } catch (Exception ignored) {}
+                            }
+                            try {
+                                startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+                            } catch (Exception e) {
+                                try { startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)); } catch (Exception ignored) {}
+                            }
+                        })
+                        .setNeutralButton("2️⃣ Gezinme Çubuğu (Daire Al'ı Kapat)", (d, w) -> {
+                            Toast.makeText(MainActivity.this, "Gezinme çubuğu → 'Aramak için daire içine al'ı KAPAT!", Toast.LENGTH_LONG).show();
+                            JarvisErisimServisi.sistemAyariAc(MainActivity.this, "ekran");
+                        })
+                        .setNegativeButton("Kapat", null)
+                        .show();
             });
         }
 

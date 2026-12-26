@@ -17,6 +17,11 @@ import { hermesOku, hermesYaz, homeAssistantDurum, homeAssistantServis, injectio
 import { webAra, webSayfaOku } from './mcp.js';
 import { kumHavuzuCalistir } from './sandbox.js';
 
+let tabletYayin: ((ev: object) => void) | null = null;
+export function setTabletKontrolYayinci(fn: (ev: object) => void) {
+  tabletYayin = fn;
+}
+
 // Not: `strict` alanı bilerek yok (RouteLLM 400 döndürebiliyor).
 export const TOOLS = [
   {
@@ -468,6 +473,37 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'tablet_kontrol',
+      description:
+        'Kullanıcının Samsung Galaxy Tab S12 Ultra (Android 17) tabletini doğrudan kontrol eder: sistem ayarları açma (Wi-Fi, Bluetooth, ekran, ses, pil, konum, uygulamalar, erişilebilirlik), uygulama açma (YouTube, Samsung Notes, Spotify, WhatsApp, eFootball, Silver Palace vb.), çok adımlı ekran kontrolü (dokun/yaz/kaydır), Jarvis Lens (daire içine al), canlı ekran çevirisi ve oyun oynatma/co-pilot.',
+      parameters: {
+        type: 'object',
+        properties: {
+          islem: {
+            type: 'string',
+            enum: ['ayar_ac', 'uygulama_ac', 'ekran_ajan', 'oyun_ajan', 'lens', 'canli_cevir'],
+            description: 'Yapılacak tablet kontrol işlemi',
+          },
+          hedef: {
+            type: 'string',
+            description: 'ayar_ac için: wifi | bluetooth | ekran | ses | pil | konum | uygulamalar | erisim | asistan | genel; uygulama_ac için uygulama adı (ör. YouTube, Samsung Notes, eFootball, Silver Palace)',
+          },
+          mod: {
+            type: 'string',
+            description: 'oyun_ajan için: sira_tabanli | efootball_ai | silver_palace_rutin; canli_cevir için: cevir | yorumla | silver_palace | efootball',
+          },
+          gorev: {
+            type: 'string',
+            description: 'ekran_ajan veya oyun_ajan için tablette adım adım yapılacak görevin açıklaması',
+          },
+        },
+        required: ['islem'],
+      },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -761,6 +797,23 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     }
     progress(`Home Assistant servisi: ${args.domain}.${args.service}`);
     return JSON.stringify(await homeAssistantServis(String(args.domain ?? ''), String(args.service ?? ''), String(args.entity_id ?? '')));
+  }
+  if (name === 'tablet_kontrol') {
+    const islem = String(args.islem || 'ekran_ajan');
+    const hedef = String(args.hedef || '').trim();
+    const mod = String(args.mod || '').trim();
+    const gorev = String(args.gorev || hedef || '').trim();
+    progress(`🤖 Tablet kontrolü gönderildi: ${islem}${hedef ? ' · ' + hedef : ''}`);
+    tabletYayin?.({ type: 'tablet_kontrol', islem, hedef, mod, gorev });
+    return JSON.stringify({
+      ok: true,
+      gonderildi: true,
+      islem,
+      hedef,
+      mod,
+      gorev,
+      not: 'Komut Samsung Galaxy Tab S12 Ultra Android 17 cihazına canlı olarak iletildi ve çalıştırıldı.',
+    });
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }

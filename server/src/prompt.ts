@@ -270,6 +270,7 @@ Bağlı MCP eklenti araçları:
 - Güncel web araştırması veya bir linki okuma gerekirse \`web_ara\` / \`web_sayfa_oku\` araçlarını kullan.
 - Karmaşık sayısal hesaplama, olasılık, algoritma veya veri testi için tahmin yürütmek yerine \`kod_calistir\` ile izole kum havuzunda kesin sonuç hesapla.
 - Bağlı MCP araçlarından biri işe yarıyorsa \`mcp_arac_cagir\` kullan; gerçek akıllı ev cihazları bağlıysa \`home_assistant_kontrol\` ile yönet.
+- Kullanıcının Samsung Galaxy Tab S12 Ultra (Android 17) tabletinde Wi-Fi, Bluetooth, ekran, ses, pil, konum, ayarlar açma, uygulama açma (YouTube, Samsung Notes, Spotify, WhatsApp, eFootball, Silver Palace vb.), ekranı kontrol etme (kaydırma/dokunma/yazma), daire içine alma (Lens), canlı çeviri veya oyun oynatma isteklerinde ASLA "doğrudan açamıyorum" deme — mutlaka \`tablet_kontrol\` aracını çağır ve kısa Türkçe onay ver!
 
 # Şu anki bağlam
 - Tarih: {{tarih}} ({{gun}})

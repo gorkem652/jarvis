@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runJarvis } from './agent.js';
+import { setTabletKontrolYayinci } from './tools.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import { buildDashboard } from './dashboard.js';
 import { IMG_DIR } from './imagegen.js';
@@ -194,6 +195,7 @@ initNewsCenter(broadcast);
 initAdvisor(broadcast);
 initLibrary(broadcast);
 initAtolye(broadcast);
+setTabletKontrolYayinci(broadcast);
 bulutBaslat({
   beyinYenile: () => {
     beyinYukle();
@@ -1035,6 +1037,56 @@ app.post('/api/chat', async (req, res) => {
       saveState();
       broadcast({ type: 'reply', message: msg, origin: client });
       return res.json({ ok: true, scenes: 1, message: msg });
+    }
+
+    // 0 ms Android Tablet Sistem Ayarı & Hızlı Ekran Kontrolü (ana HUD sohbetinden de doğrudan çalışır!)
+    if (!image && text.length <= 80) {
+      const low = text.toLocaleLowerCase('tr').replace(/^(jarvis[,\s]+)/, '').trim();
+      let hizliAksiyon: { islem: string; hedef?: string; mod?: string; gorev?: string; baslik: string; ses: string } | null = null;
+      if (/(wi-?fi|kablosuz|internet)\s*(ayar|men[üu]|a[çc]|gir|g[öo]ster)/.test(low) || /^wi-?fi\s*a[çc]$/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'wifi', baslik: 'Wi-Fi Ayarları', ses: 'Wi-Fi ayarlarını açıyorum efendim.' };
+      } else if (/bluetooth/.test(low) && /(ayar|a[çc]|gir|g[öo]ster)/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'bluetooth', baslik: 'Bluetooth Ayarları', ses: 'Bluetooth ayarlarını açıyorum efendim.' };
+      } else if (/(ekran|parlakl[ıi]k|gezinme)\s*(ayar|men[üu])/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'ekran', baslik: 'Ekran Ayarları', ses: 'Ekran ayarlarını açıyorum efendim.' };
+      } else if (/(ses|zil)\s*ayar/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'ses', baslik: 'Ses Ayarları', ses: 'Ses ayarlarını açıyorum efendim.' };
+      } else if (/(pil|batarya)\s*ayar/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'pil', baslik: 'Pil Ayarları', ses: 'Pil ayarlarını açıyorum efendim.' };
+      } else if (/(konum|gps)\s*ayar/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'konum', baslik: 'Konum Ayarları', ses: 'Konum ayarlarını açıyorum efendim.' };
+      } else if (/^(tablet\s+)?ayarlar[ıi]n?[ıi]?\s*a[çc]$/.test(low)) {
+        hizliAksiyon = { islem: 'ayar_ac', hedef: 'genel', baslik: 'Tablet Ayarları', ses: 'Tablet ayarlarını açıyorum efendim.' };
+      } else if (/(daire\s*i[çc]ine\s*al|jarvis\s*lens)/.test(low)) {
+        hizliAksiyon = { islem: 'lens', baslik: 'Jarvis Lens', ses: 'Jarvis Lens hazır efendim, S-Pen ile daire içine alabilirsiniz.' };
+      } else if (/(ekran[ıi]\s*[çc]evir|canl[ıi]\s*[çc]evir)/.test(low)) {
+        hizliAksiyon = { islem: 'canli_cevir', mod: 'cevir', baslik: 'Canlı Ekran Çevirisi', ses: 'Canlı ekran çevirisini başlatıyorum efendim.' };
+      }
+      if (hizliAksiyon) {
+        broadcast({ type: 'tablet_kontrol', ...hizliAksiyon, origin: client });
+        const sahne = {
+          ses: hizliAksiyon.ses,
+          gorsel: { tip: 'ikon' as const, ikon: 'sparkles' as const, baslik: hizliAksiyon.baslik, alt: 'Android 17 · Canlı Kontrol' },
+        };
+        broadcast({ type: 'scene', replyId, index: 0, sahne, voice, origin: client });
+        broadcast({ type: 'scene_end', replyId, count: 1, origin: client });
+        const full = {
+          id: replyId,
+          sahneler: [sahne],
+          detay: hizliAksiyon.ses,
+          model: 'mark6-tablet',
+          router: 'mark6',
+          tool_log: [`tablet_kontrol: ${hizliAksiyon.islem}`],
+          device,
+          created_at: new Date().toISOString(),
+          voice,
+        };
+        const msg: StoredMessage = { role: 'assistant', text: sahne.ses, device, at: full.created_at, reply: full };
+        state.messages.push(msg);
+        saveState();
+        broadcast({ type: 'reply', message: msg, origin: client });
+        return res.json({ ok: true, scenes: 1, message: msg });
+      }
     }
 
     const reply = await runJarvis({

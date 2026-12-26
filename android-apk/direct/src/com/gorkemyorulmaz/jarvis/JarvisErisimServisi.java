@@ -241,6 +241,12 @@ public class JarvisErisimServisi extends AccessibilityService {
                 return acildi ? "Açıldı: " + app : "Uygulama bulunamadı: " + app;
             }
 
+            case "open_settings": {
+                String ayar = eylem.optString("ayar", "genel").trim();
+                boolean acildi = sistemAyariAc(this, ayar);
+                return acildi ? "Ayarlar açıldı: " + ayar : "Ayar açılamadı: " + ayar;
+            }
+
             case "back":
                 performGlobalAction(GLOBAL_ACTION_BACK);
                 return "Geri gidildi";
@@ -441,5 +447,48 @@ public class JarvisErisimServisi extends AccessibilityService {
             }
         }
         return false;
+    }
+
+    /** Android sistem ayarlarını doğrudan ilgili alt menüye açar (Wi-Fi, Bluetooth, Ekran, Ses, Pil, Konum vb.). */
+    public static boolean sistemAyariAc(android.content.Context ctx, String ayar) {
+        if (ctx == null) return false;
+        String k = ayar == null ? "genel" : ayar.trim().toLowerCase(Locale.ROOT);
+        String action;
+        if (k.contains("wifi") || k.contains("wi-fi") || k.contains("internet") || k.contains("kablosuz")) {
+            action = android.provider.Settings.ACTION_WIFI_SETTINGS;
+        } else if (k.contains("bluetooth")) {
+            action = android.provider.Settings.ACTION_BLUETOOTH_SETTINGS;
+        } else if (k.contains("ekran") || k.contains("parlak") || k.contains("gezinme") || k.contains("display")) {
+            action = android.provider.Settings.ACTION_DISPLAY_SETTINGS;
+        } else if (k.contains("ses") || k.contains("sound")) {
+            action = android.provider.Settings.ACTION_SOUND_SETTINGS;
+        } else if (k.contains("pil") || k.contains("batarya") || k.contains("battery")) {
+            action = android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS;
+        } else if (k.contains("konum") || k.contains("gps") || k.contains("location")) {
+            action = android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS;
+        } else if (k.contains("uygulama") || k.contains("app")) {
+            action = android.provider.Settings.ACTION_APPLICATION_SETTINGS;
+        } else if (k.contains("erisim") || k.contains("erişim") || k.contains("access")) {
+            action = android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS;
+        } else if (k.contains("asistan") || k.contains("assist")) {
+            action = android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS;
+        } else {
+            action = android.provider.Settings.ACTION_SETTINGS;
+        }
+        try {
+            Intent i = new Intent(action);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        } catch (Exception e) {
+            try {
+                Intent fb = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                fb.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(fb);
+                return true;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
     }
 }
