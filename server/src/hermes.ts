@@ -1,4 +1,4 @@
-// Jarvis Mark V · Hermes Motoru:
+// Jarvis Mark VI · Hermes Motoru:
 // 1) Kendi Kendini Geliştiren Beceri Sistemi (Self-Improving Skills) & Kapalı Öğrenme Döngüsü
 // 2) Çapraz Oturum Hafıza & Geçmiş Araması (Semantic/Keyword Recall)
 // 3) Paralel Çoklu Alt Ajanlar (Araştırmacı + Analist + Stratejist → Sentez)
@@ -797,7 +797,7 @@ export async function altAjanCalistir(
           {
             role: 'system',
             content:
-              'Sen Jarvis Mark V Sentez Editörüsün. 3 paralel alt ajanın (Araştırmacı, Analist, Stratejist) bulgularını tek bir temiz, okunabilir Türkçe Markdown rapora dönüştür.\n' +
+              'Sen Jarvis Mark VI Sentez Editörüsün. 3 paralel alt ajanın (Araştırmacı, Analist, Stratejist) bulgularını tek bir temiz, okunabilir Türkçe Markdown rapora dönüştür.\n' +
               'En başta "OZET:" satırıyla 2 cümlelik sesli okunacak yönetici özeti ver, ardından "RAPOR:" diyerek başlıklar ve maddeler hâlinde net raporu yaz.',
           },
           {
@@ -957,7 +957,7 @@ export async function otomasyonCalistir(id: string, broadcast?: (e: object) => v
         {
           role: 'system',
           content:
-            'Sen Jarvis Mark V Zamanlanmış Otomasyon motorusun. Aşağıdaki canlı verileri, aktif profili, hafızayı ve becerileri kullanarak kısa, keskin ve hemen okunabilir Türkçe rapor hazırla.\n' +
+            'Sen Jarvis Mark VI Zamanlanmış Otomasyon motorusun. Aşağıdaki canlı verileri, aktif profili, hafızayı ve becerileri kullanarak kısa, keskin ve hemen okunabilir Türkçe rapor hazırla.\n' +
             `${aktifProfilPromptNotu()}\nKullanıcı: ${getProfile().text.slice(0, 300)}\nHafıza:\n${memoryForPrompt().slice(0, 400)}\nAktif Beceriler:\n${becerileriPromptIcin(oto.komut)}`,
         },
         {
@@ -1482,7 +1482,7 @@ export function hermesRouter(deps: {
   });
 
   r.post('/api/hermes/kanallar/test', async (_req, res) => {
-    const gonderilen = await kanallaraGonder('⚡ Jarvis Mark V · Kanal Testi', 'Tüm bağlı Hermes bildirim kanalları canlı ve hazır efendim!');
+    const gonderilen = await kanallaraGonder('⚡ Jarvis Mark VI · Kanal Testi', 'Tüm bağlı Hermes bildirim kanalları canlı ve hazır efendim!');
     if (!gonderilen.length) return res.status(400).json({ error: 'Hiçbir aktif kanal bulunamadı veya gönderim başarısız oldu.' });
     res.json({ ok: true, gonderilen });
   });
@@ -1565,7 +1565,7 @@ export function hermesRouter(deps: {
     if (!v.telegram.aktif || !v.telegram.token || !v.telegram.izinliChatId) {
       return res.status(400).json({ error: 'Önce Telegram botunu bağlayıp bota /start yazın.' });
     }
-    const ok = await telegramMesajGonder(v.telegram.token, v.telegram.izinliChatId, '⚡ Jarvis Mark V · Hermes Köprüsü canlı ve hazır efendim!');
+    const ok = await telegramMesajGonder(v.telegram.token, v.telegram.izinliChatId, '⚡ Jarvis Mark VI · Hermes Köprüsü canlı ve hazır efendim!');
     if (!ok) return res.status(502).json({ error: 'Telegram mesajı gönderilemedi.' });
     res.json({ ok: true });
   });
@@ -1590,7 +1590,7 @@ export function hermesRouter(deps: {
         v.telegram.izinliChatId = chatId;
         hermesYaz(v);
       } else if (v.guvenlik.telegramKilidi && v.telegram.izinliChatId !== chatId) {
-        await telegramMesajGonder(v.telegram.token, chatId, '🔒 Bu kişisel Jarvis Mark V botu yalnızca sahibine açıktır.');
+        await telegramMesajGonder(v.telegram.token, chatId, '🔒 Bu kişisel Jarvis Mark VI botu yalnızca sahibine açıktır.');
         return res.json({ ok: true });
       }
 
@@ -1604,7 +1604,7 @@ export function hermesRouter(deps: {
         await telegramMesajGonder(
           v.telegram.token,
           chatId,
-          `⚡ Jarvis Mark V · Hermes Köprüsü bağlandı efendim!\nSohbet ID kilitlendi: ${chatId}\n\nKomutlar:\n• Doğrudan istediğini sor (tablet hafızanla ortak!)\n• /arastir <konu> — 3 paralel alt ajanla derin analiz\n• /beceriler — Öğrenilen becerilerini gör\n• /otomasyon — Zamanlanmış görevlerini listele\n• /brifing — Anlık gündem & piyasa özeti`,
+          `⚡ Jarvis Mark VI · Hermes Köprüsü bağlandı efendim!\nSohbet ID kilitlendi: ${chatId}\n\nKomutlar:\n• Doğrudan istediğini sor (tablet hafızanla ortak!)\n• /arastir <konu> — 3 paralel alt ajanla derin analiz\n• /beceriler — Öğrenilen becerilerini gör\n• /otomasyon — Zamanlanmış görevlerini listele\n• /brifing — Anlık gündem & piyasa özeti`,
         );
         return res.json({ ok: true });
       }

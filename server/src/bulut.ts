@@ -29,6 +29,10 @@ const ESITLENECEK: { key: string; dosya: string; maxBoyut: number }[] = [
   { key: 'sunumlar', dosya: 'sunumlar.json', maxBoyut: 240_000 },
   { key: 'yuzler', dosya: 'yuzler.json', maxBoyut: 240_000 },
   { key: 'hermes', dosya: 'hermes.json', maxBoyut: 180_000 },
+  { key: 'podcasts', dosya: 'podcasts.json', maxBoyut: 240_000 },
+  { key: 'ders_kocu', dosya: 'ders-kocu.json', maxBoyut: 320_000 },
+  { key: 'zihin_haritalari', dosya: 'zihin-haritalari.json', maxBoyut: 240_000 },
+  { key: 'makrolar', dosya: 'makrolar.json', maxBoyut: 65_536 },
   { key: 'state', dosya: 'state.json', maxBoyut: 240_000 },
 ];
 

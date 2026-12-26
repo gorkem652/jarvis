@@ -7,22 +7,38 @@ import android.util.Base64;
 import java.io.ByteArrayOutputStream;
 
 /**
- * Ekran görüntüsü ve aktif uygulama metnini bellekte tutan yardımcı yönetici.
- * Hem Varsayılan Dijital Asistan (Ana Ekran tuşu) hem de Yüzen Küre (MediaProjection) buraya yazar.
+ * Ekran görüntüsü ve aktif uygulama metnini bellekte tutan yardımcı yönetici (Jarvis Mark VI).
+ * Hem Varsayılan Dijital Asistan (Ana Ekran tuşu) hem de Yüzen Küre / Lens / Oyun Ajanı buraya yazar.
  */
 public final class EkranYakalaYoneticisi {
     private static volatile String sonGoruntuDataUrl = null;
+    private static volatile Bitmap sonBitmap = null;
     private static volatile String sonEkranMetni = "";
     private static volatile long sonZamanMs = 0L;
 
     private EkranYakalaYoneticisi() {}
 
-    public static void kaydetGoruntu(Bitmap bmp) {
+    public static synchronized void kaydetGoruntu(Bitmap bmp) {
         if (bmp == null || bmp.isRecycled()) return;
         String url = bitmapToDataUrl(bmp);
         if (url != null) {
             sonGoruntuDataUrl = url;
             sonZamanMs = System.currentTimeMillis();
+            try {
+                int w = bmp.getWidth();
+                int h = bmp.getHeight();
+                int maxDim = 1600;
+                Bitmap kopya;
+                if (w > maxDim || h > maxDim) {
+                    float oran = Math.min((float) maxDim / w, (float) maxDim / h);
+                    kopya = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(w * oran)), Math.max(1, Math.round(h * oran)), true);
+                } else {
+                    kopya = bmp.copy(Bitmap.Config.ARGB_8888, false);
+                }
+                Bitmap eski = sonBitmap;
+                sonBitmap = kopya;
+                if (eski != null && eski != kopya && !eski.isRecycled()) eski.recycle();
+            } catch (Exception ignored) {}
         }
     }
 
@@ -39,14 +55,46 @@ public final class EkranYakalaYoneticisi {
         return sonGoruntuDataUrl;
     }
 
+    public static synchronized Bitmap tazeBitmapAl(long maxYasMs) {
+        if (sonBitmap == null || sonBitmap.isRecycled()) return null;
+        if (System.currentTimeMillis() - sonZamanMs > maxYasMs) return null;
+        try {
+            return sonBitmap.copy(Bitmap.Config.ARGB_8888, false);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** Jarvis Lens: Daire içine alınan normalize bölgeyi kırpıp JPEG data URL döndürür. */
+    public static String kirpVeDataUrlAl(Bitmap src, float normL, float normT, float normR, float normB) {
+        if (src == null || src.isRecycled()) return null;
+        try {
+            int w = src.getWidth();
+            int h = src.getHeight();
+            float pad = 0.025f;
+            int l = Math.max(0, Math.min(w - 10, Math.round((Math.min(normL, normR) - pad) * w)));
+            int t = Math.max(0, Math.min(h - 10, Math.round((Math.min(normT, normB) - pad) * h)));
+            int r = Math.max(l + 10, Math.min(w, Math.round((Math.max(normL, normR) + pad) * w)));
+            int b = Math.max(t + 10, Math.min(h, Math.round((Math.max(normT, normB) + pad) * h)));
+            Bitmap cropped = Bitmap.createBitmap(src, l, t, r - l, b - t);
+            String res = bitmapToDataUrl(cropped);
+            if (cropped != src && !cropped.isRecycled()) cropped.recycle();
+            return res;
+        } catch (Exception ignored) {
+            return bitmapToDataUrl(src);
+        }
+    }
+
     public static String tazeMetinAl(long maxYasMs) {
         if (sonEkranMetni == null || sonEkranMetni.isEmpty()) return "";
         if (System.currentTimeMillis() - sonZamanMs > maxYasMs) return "";
         return sonEkranMetni;
     }
 
-    public static void temizle() {
+    public static synchronized void temizle() {
         sonGoruntuDataUrl = null;
+        if (sonBitmap != null && !sonBitmap.isRecycled()) sonBitmap.recycle();
+        sonBitmap = null;
         sonEkranMetni = "";
         sonZamanMs = 0L;
     }
@@ -64,7 +112,7 @@ public final class EkranYakalaYoneticisi {
                 scaled = Bitmap.createScaledBitmap(src, Math.max(1, Math.round(w * oran)), Math.max(1, Math.round(h * oran)), true);
             }
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            scaled.compress(Bitmap.CompressFormat.JPEG, 76, baos);
+            scaled.compress(Bitmap.CompressFormat.JPEG, 78, baos);
             if (scaled != src) scaled.recycle();
             String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
             return "data:image/jpeg;base64," + b64;

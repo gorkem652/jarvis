@@ -16,10 +16,12 @@ import android.widget.Toast;
 public class EkranIzinActivity extends Activity {
     public static final String EXTRA_SORU = "jarvis_soru";
     public static final String EXTRA_OTOMATIK = "jarvis_oto";
+    public static final String EXTRA_HEDEF = "jarvis_hedef";
     private static final int REQ_CAPTURE = 8810;
 
     private String bekleyenSoru = "";
     private boolean otomatikSor = true;
+    private String bekleyenHedef = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -30,6 +32,8 @@ public class EkranIzinActivity extends Activity {
             String s = in.getStringExtra(EXTRA_SORU);
             if (s != null) bekleyenSoru = s;
             otomatikSor = in.getBooleanExtra(EXTRA_OTOMATIK, true);
+            String h = in.getStringExtra(EXTRA_HEDEF);
+            if (h != null) bekleyenHedef = h;
         }
         MediaProjectionManager mgr = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         if (mgr == null) {
@@ -59,6 +63,7 @@ public class EkranIzinActivity extends Activity {
                 svc.putExtra(EkranYakalaServisi.EXTRA_RESULT_DATA, data);
                 svc.putExtra(EXTRA_SORU, bekleyenSoru);
                 svc.putExtra(EXTRA_OTOMATIK, otomatikSor);
+                svc.putExtra(EXTRA_HEDEF, bekleyenHedef);
                 startForegroundService(svc);
             } else {
                 Intent kure = new Intent(this, JarvisKureServisi.class);

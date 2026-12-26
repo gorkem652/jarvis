@@ -72,6 +72,7 @@ function highlightsFor(text: string): Highlight[] {
 
 import { BeyazTahta, HatirlaticiFinansModal, StandModu, ekstraKomutCoz, finansAlarmEkle, finansGetir, hatirlaticiEkle, useHeyJarvis, type FinansKalem } from './components/JarvisEkstralar';
 import { HermesPanel, type AltAjanAdim } from './components/HermesPanel';
+import { Mark6Studyosu, type Mark6Sekme, type ZihinHaritasi } from './components/Mark6Studyosu';
 import { SunumModu, type SunumBaslangic } from './components/SunumModu';
 
 const SUGGESTIONS = ['Jarvis, aydınlat beni', 'Devam et'];
@@ -239,6 +240,33 @@ export default function App() {
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
   const [hermesAcik, setHermesAcik] = useState(false);
   const [hermesAdimlar, setHermesAdimlar] = useState<AltAjanAdim[] | null>(null);
+  const [mark6Sekme, setMark6Sekme] = useState<Mark6Sekme | null>(null);
+  const [mark6Zihin, setMark6Zihin] = useState<ZihinHaritasi | null>(null);
+  const [pomodoroSn, setPomodoroSn] = useState(0);
+  useEffect(() => {
+    if (pomodoroSn <= 0) return;
+    const t = window.setInterval(() => {
+      setPomodoroSn(s => {
+        if (s <= 1) {
+          setToast('⏱️ Pomodoro tamamlandı! 5 dakika mola zamanı Görkem.');
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [pomodoroSn > 0]);
+  const makroAksiyonUygula = useCallback((sonuc: any) => {
+    const a = sonuc?.istemciAksiyonlar || {};
+    const android = (window as any).JarvisAndroid;
+    if (a.pomodoroDk) setPomodoroSn(Number(a.pomodoroDk) * 60);
+    if (a.standModu) setStandAcik(true);
+    if (a.kureyiAc && typeof android?.kureyiDegistir === 'function') android.kureyiDegistir();
+    if (a.androidUygulama && typeof android?.uygulamaAc === 'function') android.uygulamaAc(String(a.androidUygulama));
+    if (a.muzikUygulama) {
+      if (typeof android?.uygulamaAc === 'function') android.uygulamaAc(String(a.muzikUygulama));
+    }
+  }, []);
   const [heyJarvis, setHeyJarvis] = useState(false);
   const [finans, setFinans] = useState<FinansKalem[]>([]);
   useEffect(() => {
@@ -862,6 +890,8 @@ export default function App() {
       if (evAny.type === 'hermes_ogrendi' && evAny.ozet) { flash(`🧠 ${evAny.ozet}`); return; }
       if (evAny.type === 'hermes_otomasyon' && evAny.ad) { flash(`⏰ Otomasyon çalıştı: ${evAny.ad}`); return; }
       if (evAny.type === 'hermes_alt_ajan' && Array.isArray(evAny.adimlar)) { setHermesAdimlar(evAny.adimlar); return; }
+      if (evAny.type === 'mark6_makro' && evAny.sonuc) { makroAksiyonUygula(evAny.sonuc); return; }
+      if (evAny.type === 'mark6_zihin' && evAny.harita) { setMark6Zihin(evAny.harita); setMark6Sekme('zihin'); return; }
       // Bekçi: gelen mesaj analizi canlı; tehlikelide masaüstü uyarıyı seçili sesle söyler, çekirdek kırmızıya döner
       // Toplantı Odası: olaylar panele; panel yalnızca toplantıyı başlatan cihazda açılır
       // Sahne Modu: olaylar panele (panel yalnızca sahneyi başlatan cihazda açıktır)
@@ -2171,6 +2201,9 @@ export default function App() {
             onStand={() => { voice.unlock(); setStandAcik(true); }}
             onSunum={() => { voice.unlock(); setSunumModal({}); }}
             onHermes={() => { voice.unlock(); setHermesAcik(true); }}
+            onMark6={s => { voice.unlock(); setMark6Sekme(s ?? 'podcast'); }}
+            pomodoroSn={pomodoroSn}
+            onPomodoroDurdur={() => { setPomodoroSn(0); flash('⏱️ Pomodoro durduruldu.'); }}
             heyJarvis={heyJarvis}
             onHeyJarvis={() => {
               voice.unlock();
@@ -2578,6 +2611,15 @@ export default function App() {
       {tahtaAcik && <BeyazTahta onGonder={(soru, img) => void submit(soru, img)} onKapat={() => setTahtaAcik(false)} />}
       {sunumModal && <SunumModu baslangic={sunumModal} onKapat={() => setSunumModal(null)} />}
       {hermesAcik && <HermesPanel canliAdimlar={hermesAdimlar} onMesaj={flash} onKapat={() => setHermesAcik(false)} />}
+      {mark6Sekme && (
+        <Mark6Studyosu
+          ilkSekme={mark6Sekme}
+          acikZihin={mark6Zihin}
+          onMakroSonuc={makroAksiyonUygula}
+          onMesaj={flash}
+          onKapat={() => { setMark6Sekme(null); setMark6Zihin(null); }}
+        />
+      )}
       {hatirModal && <HatirlaticiFinansModal baslangicSekme={hatirModal} onKapat={() => setHatirModal(null)} flash={flash} />}
       {standAcik && (
         <StandModu

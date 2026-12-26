@@ -43,7 +43,28 @@ import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
-import { ekranEylemiPlanla } from './ekranKontrol.js';
+import { ekranCanliCevirVeYorumla, ekranEylemiPlanla, lensAnaliz } from './ekranKontrol.js';
+import {
+  dersDurum,
+  dersSetiSil,
+  dersSetiUret,
+  kartDegerlendir,
+  makroCalistir,
+  makroKaydet,
+  makrolariListele,
+  makroSil,
+  podcastAl,
+  podcastListele,
+  podcastParcaSesi,
+  podcastSil,
+  podcastTamMp3,
+  podcastUret,
+  soruCevapKaydet,
+  zihinDaliGenislet,
+  zihinHaritasiUret,
+  zihinListele,
+  zihinSil,
+} from './mark6.js';
 import { altAjanCalistir, hermesRouter, konusmadanOgren } from './hermes.js';
 import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutUygulamaKontrol, bulutUygulamaOturum, bulutYetkiKontrol } from './bulut.js';
 
@@ -184,7 +205,7 @@ bulutBaslat({
 });
 
 const app = express();
-app.use(express.json({ limit: '12mb' })); // kamera fotoğrafı (istemci ~1280 px JPEG'e küçültür)
+app.use(express.json({ limit: '20mb' })); // kamera fotoğrafı + PDF yükleme (Podcast & Ders Koçu)
 
 app.get('/api/bulut/durum', (_req, res) => res.json(bulutDurumYaniti()));
 app.post('/api/bulut/oturum', bulutOturumKur);
@@ -639,23 +660,181 @@ app.post('/api/asistan/sor', async (req, res) => {
   }
 });
 
-// Android Erişilebilirlik Ekran Kontrol Ajanı: ekrandaki öğeleri okuyup bir sonraki dokunma/yazma/kaydırma/uygulama eylemini planlar
+// Jarvis Mark VI · Hibrit Ekran & Oyun Ajanı (Tam Otonom Tablet + Sıra Tabanlı Oyun + eFootball AI-Maç + Silver Palace Rutin)
 app.post('/api/asistan/ekran-kontrol', async (req, res) => {
-  const gorev = hitapDuzelt(String(req.body?.gorev || '').trim().slice(0, 500));
+  const gorev = hitapDuzelt(String(req.body?.gorev || '').trim().slice(0, 600));
   if (!gorev) return res.status(400).json({ ok: false, error: 'Görev boş.' });
   try {
+    const goruntu = typeof req.body?.goruntu === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(req.body.goruntu)
+      ? req.body.goruntu
+      : undefined;
     const plan = await ekranEylemiPlanla({
       gorev,
+      mod: req.body?.mod,
       paket: String(req.body?.paket || ''),
       ekranW: Number(req.body?.ekranW || 1200),
       ekranH: Number(req.body?.ekranH || 1920),
       ogeler: Array.isArray(req.body?.ogeler) ? req.body.ogeler : [],
+      goruntu,
       gecmisAdimlar: Array.isArray(req.body?.gecmisAdimlar) ? req.body.gecmisAdimlar.map(String) : [],
-      adimNo: Math.max(1, Math.min(8, Number(req.body?.adimNo || 1))),
+      adimNo: Math.max(1, Math.min(35, Number(req.body?.adimNo || 1))),
     });
     return res.json({ ok: true, ...plan });
   } catch (e: any) {
     return res.status(500).json({ ok: false, durum: 'hata', aciklama: String(e?.message || e).slice(0, 180) });
+  }
+});
+
+// 1. ÖZELLİK: Jarvis Lens — S-Pen / Parmak "Daire İçine Al" görsel analizi
+app.post('/api/asistan/lens', async (req, res) => {
+  const goruntu = typeof req.body?.goruntu === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(req.body.goruntu)
+    ? req.body.goruntu
+    : '';
+  if (!goruntu) return res.status(400).json({ ok: false, error: 'Kırpılmış görüntü gerekli.' });
+  const mod = ['tanimla', 'cevir', 'ozetle', 'coz'].includes(req.body?.mod) ? req.body.mod : 'tanimla';
+  try {
+    const sonuc = await lensAnaliz({ goruntu, mod, soru: req.body?.soru ? String(req.body.soru) : undefined });
+    return res.json(sonuc);
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+// 6. ÖZELLİK: Canlı Ekran Çevirisi (şeffaf HUD) + Video/Oyun Yorumu + Silver Palace & eFootball Co-Pilot
+app.post('/api/asistan/ekran-cevir', async (req, res) => {
+  const goruntu = typeof req.body?.goruntu === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(req.body.goruntu)
+    ? req.body.goruntu
+    : '';
+  if (!goruntu) return res.status(400).json({ ok: false, error: 'Ekran görüntüsü gerekli.' });
+  const mod = ['cevir', 'yorumla', 'silver_palace', 'efootball'].includes(req.body?.mod) ? req.body.mod : 'cevir';
+  try {
+    const sonuc = await ekranCanliCevirVeYorumla({ goruntu, mod, soru: req.body?.soru ? String(req.body.soru) : undefined });
+    return res.json(sonuc);
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+// 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu
+app.get('/api/podcast', (_req, res) => res.json({ ok: true, podcasts: podcastListele() }));
+app.post('/api/podcast', async (req, res) => {
+  const kaynakTipi = ['konu', 'url', 'youtube', 'pdf'].includes(req.body?.kaynakTipi) ? req.body.kaynakTipi : 'konu';
+  const icerik = String(req.body?.icerik || '').trim();
+  if (!icerik) return res.status(400).json({ error: 'Konu, link veya PDF gerekli.' });
+  try {
+    const podcast = await podcastUret({
+      kaynakTipi,
+      icerik,
+      dosyaAdi: req.body?.dosyaAdi ? String(req.body.dosyaAdi) : undefined,
+      stil: req.body?.stil,
+    });
+    return res.json({ ok: true, podcast });
+  } catch (e: any) {
+    return res.status(500).json({ error: String(e?.message || e).slice(0, 220) });
+  }
+});
+app.delete('/api/podcast/:id', (req, res) => res.json({ ok: podcastSil(String(req.params.id)) }));
+app.post('/api/podcast/ses-parca', async (req, res) => {
+  const konusmaci = req.body?.konusmaci === 'friday' ? 'friday' : 'jarvis';
+  const metin = String(req.body?.metin || '').trim();
+  if (!metin) return res.status(400).end();
+  try {
+    const s = await podcastParcaSesi(konusmaci, metin);
+    if (!s) return res.status(503).end();
+    res.setHeader('Content-Type', s.mime);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.end(s.buf);
+  } catch {
+    return res.status(503).end();
+  }
+});
+app.get('/api/podcast/:id/mp3', async (req, res) => {
+  try {
+    const p = podcastAl(String(req.params.id));
+    if (!p) return res.status(404).json({ error: 'Podcast bulunamadı' });
+    const tam = await podcastTamMp3(p.id);
+    if (!tam) return res.status(503).json({ error: 'Ses üretilemedi' });
+    const ad = tam.baslik.replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ_-]+/g, '_').slice(0, 50) || 'jarvis-podcast';
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Disposition', `attachment; filename="${ad}.mp3"`);
+    return res.end(tam.buf);
+  } catch (e: any) {
+    return res.status(500).json({ error: String(e?.message || e) });
+  }
+});
+
+// 3. ÖZELLİK: Akıllı PDF, Flashcard & Deneme Koçu (SM-2 Aralıklı Tekrar)
+app.get('/api/ders', (_req, res) => res.json({ ok: true, ...dersDurum() }));
+app.post('/api/ders/uret', async (req, res) => {
+  const kaynakTipi = ['konu', 'not', 'pdf'].includes(req.body?.kaynakTipi) ? req.body.kaynakTipi : 'konu';
+  const icerik = String(req.body?.icerik || '').trim();
+  if (!icerik) return res.status(400).json({ error: 'Konu, ders notu veya PDF gerekli.' });
+  try {
+    const set = await dersSetiUret({
+      baslik: req.body?.baslik ? String(req.body.baslik) : undefined,
+      kaynakTipi,
+      icerik,
+      dosyaAdi: req.body?.dosyaAdi ? String(req.body.dosyaAdi) : undefined,
+      kartSayisi: req.body?.kartSayisi,
+      soruSayisi: req.body?.soruSayisi,
+    });
+    return res.json({ ok: true, set, ...dersDurum() });
+  } catch (e: any) {
+    return res.status(500).json({ error: String(e?.message || e).slice(0, 220) });
+  }
+});
+app.delete('/api/ders/:id', (req, res) => res.json({ ok: dersSetiSil(String(req.params.id)), ...dersDurum() }));
+app.post('/api/ders/kart', (req, res) => {
+  const puan = Math.max(1, Math.min(4, Number(req.body?.puan || 3))) as 1 | 2 | 3 | 4;
+  const kart = kartDegerlendir(String(req.body?.setId || ''), String(req.body?.kartId || ''), puan);
+  if (!kart) return res.status(404).json({ error: 'Kart bulunamadı' });
+  return res.json({ ok: true, kart, ...dersDurum() });
+});
+app.post('/api/ders/soru', (req, res) => {
+  const soru = soruCevapKaydet(String(req.body?.setId || ''), String(req.body?.soruId || ''), Boolean(req.body?.dogruMu));
+  if (!soru) return res.status(404).json({ error: 'Soru bulunamadı' });
+  return res.json({ ok: true, soru, ...dersDurum() });
+});
+
+// 4. ÖZELLİK: Etkileşimli Zihin Haritası (Mind Map) Stüdyosu
+app.get('/api/zihin', (_req, res) => res.json({ ok: true, haritalar: zihinListele() }));
+app.post('/api/zihin', async (req, res) => {
+  const konu = String(req.body?.konu || '').trim();
+  if (!konu) return res.status(400).json({ error: 'Konu gerekli.' });
+  try {
+    const harita = await zihinHaritasiUret(konu);
+    return res.json({ ok: true, harita, haritalar: zihinListele() });
+  } catch (e: any) {
+    return res.status(500).json({ error: String(e?.message || e).slice(0, 220) });
+  }
+});
+app.post('/api/zihin/:id/genislet', async (req, res) => {
+  try {
+    const harita = await zihinDaliGenislet(String(req.params.id), String(req.body?.dalId || ''));
+    if (!harita) return res.status(404).json({ error: 'Harita veya dal bulunamadı.' });
+    return res.json({ ok: true, harita, haritalar: zihinListele() });
+  } catch (e: any) {
+    return res.status(500).json({ error: String(e?.message || e).slice(0, 220) });
+  }
+});
+app.delete('/api/zihin/:id', (req, res) => res.json({ ok: zihinSil(String(req.params.id)), haritalar: zihinListele() }));
+
+// 5. ÖZELLİK: Tek Komutluk Makro Rutinler
+app.get('/api/makro', (_req, res) => res.json({ ok: true, makrolar: makrolariListele() }));
+app.post('/api/makro', (req, res) => {
+  const makro = makroKaydet(req.body || {});
+  return res.json({ ok: true, makro, makrolar: makrolariListele() });
+});
+app.delete('/api/makro/:id', (req, res) => res.json({ ok: makroSil(String(req.params.id)), makrolar: makrolariListele() }));
+app.post('/api/makro/calistir', async (req, res) => {
+  const idVeyaAd = String(req.body?.id || req.body?.ad || '').trim();
+  if (!idVeyaAd) return res.status(400).json({ error: 'Makro adı veya kimliği gerekli.' });
+  try {
+    const sonuc = await makroCalistir(idVeyaAd);
+    broadcast({ type: 'mark6_makro', sonuc });
+    return res.json(sonuc);
+  } catch (e: any) {
+    return res.status(404).json({ error: String(e?.message || e) });
   }
 });
 
@@ -784,6 +963,80 @@ app.post('/api/chat', async (req, res) => {
       return res.json({ ok: true, scenes: 1, message: msg });
     }
 
+    // Tek Komutluk Makro Rutinler ("Ders Modu", "Sabah Başlat", "Gece Modu", "Oyun Modu")
+    if (!image && text.length <= 65) {
+      const lowTxt = text.toLocaleLowerCase('tr');
+      const eslesenMakro = makrolariListele().find(m =>
+        m.tetikleyiciler.some(t => lowTxt.includes(t.toLocaleLowerCase('tr'))),
+      );
+      if (eslesenMakro) {
+        broadcast({ type: 'progress', line: `${eslesenMakro.ikon} ${eslesenMakro.ad} çalıştırılıyor…`, origin: client });
+        const sonuc = await makroCalistir(eslesenMakro.id);
+        broadcast({ type: 'mark6_makro', sonuc, origin: client });
+        const sahne = {
+          ses: sonuc.sesMetni,
+          gorsel: {
+            tip: 'kart' as const,
+            baslik: `${eslesenMakro.ikon} ${eslesenMakro.ad}`,
+            maddeler: sonuc.uygulananlar.slice(0, 5).map(u => ({ ikon: 'sparkles' as const, metin: u })),
+          },
+        };
+        broadcast({ type: 'scene', replyId, index: 0, sahne, voice, origin: client });
+        broadcast({ type: 'scene_end', replyId, count: 1, origin: client });
+        const full = {
+          id: replyId,
+          sahneler: [sahne],
+          detay: `**${eslesenMakro.ad}** çalıştırıldı:\n` + sonuc.uygulananlar.map(u => `- ${u}`).join('\n') + (sonuc.brifingMetni ? `\n\n${sonuc.brifingMetni}` : ''),
+          model: 'mark6-makro',
+          router: 'mark6',
+          tool_log: sonuc.uygulananlar,
+          device,
+          created_at: new Date().toISOString(),
+          voice,
+        };
+        const msg: StoredMessage = { role: 'assistant', text: sahne.ses, device, at: full.created_at, reply: full };
+        state.messages.push(msg);
+        saveState();
+        broadcast({ type: 'reply', message: msg, origin: client });
+        return res.json({ ok: true, scenes: 1, message: msg });
+      }
+    }
+
+    // Zihin Haritası sesli kısayolu ("... zihin haritası çıkar" / "... şeması yap")
+    const zihinM = !image ? /^(?:jarvis[,\s]+)?(.+?)\s+(?:zihin\s+haritas[ıi]|mind\s*map|kavram\s+haritas[ıi]|tepkimeleri\s+[şs]emas[ıi]|[şs]emas[ıi])\s*(?:[çc][ıi]kar|yap|olu[şs]tur|[çc]iz)?[.!?]*$/i.exec(text) : null;
+    if (zihinM && zihinM[1].trim().length >= 3) {
+      const konu = zihinM[1].trim();
+      broadcast({ type: 'progress', line: `🧠 Zihin haritası çiziliyor: ${konu.slice(0, 36)}…`, origin: client });
+      const harita = await zihinHaritasiUret(konu);
+      broadcast({ type: 'mark6_zihin', harita, origin: client });
+      const sahne = {
+        ses: `${harita.baslik} zihin haritanız ${harita.dallar.length} ana dal ile çizildi efendim. Üzerine S-Pen ile not alabilir veya PNG indirebilirsiniz.`,
+        gorsel: {
+          tip: 'kart' as const,
+          baslik: `🧠 ${harita.baslik}`,
+          maddeler: harita.dallar.slice(0, 5).map(d => ({ ikon: 'sparkles' as const, metin: `${d.ikon} ${d.baslik}` })),
+        },
+      };
+      broadcast({ type: 'scene', replyId, index: 0, sahne, voice, origin: client });
+      broadcast({ type: 'scene_end', replyId, count: 1, origin: client });
+      const full = {
+        id: replyId,
+        sahneler: [sahne],
+        detay: `**${harita.baslik}**\n\n` + harita.dallar.map(d => `### ${d.ikon} ${d.baslik}\n${d.not}\n` + d.altDallar.map(a => `- **${a.baslik}:** ${a.not}`).join('\n')).join('\n\n'),
+        model: 'mark6-zihin',
+        router: 'mark6',
+        tool_log: [`Zihin Haritası: ${harita.dallar.length} dal`],
+        device,
+        created_at: harita.tarih,
+        voice,
+      };
+      const msg: StoredMessage = { role: 'assistant', text: sahne.ses, device, at: full.created_at, reply: full };
+      state.messages.push(msg);
+      saveState();
+      broadcast({ type: 'reply', message: msg, origin: client });
+      return res.json({ ok: true, scenes: 1, message: msg });
+    }
+
     const reply = await runJarvis({
       text,
       image,
@@ -895,7 +1148,7 @@ app.get('/api/img', async (req, res) => {
   }
 });
 
-const JARVIS_SURUM = '5.0.0';
+const JARVIS_SURUM = '6.0.0';
 const ROMA = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
 const MAJOR = Math.max(1, Number(JARVIS_SURUM.split('.')[0]) || 1);
 const JARVIS_MARK = `Mark-${ROMA[MAJOR] || MAJOR}`;
@@ -913,6 +1166,7 @@ if (fs.existsSync(dist)) {
     return res.sendFile(apk);
   };
   app.get(`/${JARVIS_APK_AD}`, apkGonder);
+  app.get('/Jarvis-Mark-V.apk', apkGonder);
   app.get('/Jarvis-Mark-IV.apk', apkGonder);
   app.get('/Jarvis.apk', apkGonder);
   app.use(express.static(dist));

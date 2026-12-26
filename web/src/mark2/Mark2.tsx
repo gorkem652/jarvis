@@ -75,6 +75,11 @@ export interface Mark2Props {
   onSunum?: () => void;
   /** Hermes Komuta Merkezi (Beceriler, Alt Ajanlar, Otomasyon, Telegram) */
   onHermes?: () => void;
+  /** Jarvis Mark VI Stüdyosu (Podcast, PDF/Kart, Zihin Haritası, Makrolar, Oyun Ajanı) */
+  onMark6?: (sekme?: 'podcast' | 'ders' | 'zihin' | 'makro' | 'oyun') => void;
+  /** Aktif Pomodoro kalan saniye (Ders Modu makrosu) */
+  pomodoroSn?: number;
+  onPomodoroDurdur?: () => void;
   /** Eller serbest "Hey Jarvis" dinleme */
   heyJarvis?: boolean;
   onHeyJarvis?: () => void;
@@ -166,6 +171,30 @@ export default function Mark2(p: Mark2Props) {
                 {(window as any).JarvisAndroid.erisimAktifMi?.() ? '🤖 EKRAN KONTROL · AÇIK' : '🤖 EKRAN KONTROL'}
               </button>
             )}
+            {p.pomodoroSn && p.pomodoroSn > 0 ? (
+              <button className="m6-pomo-pill" onClick={p.onPomodoroDurdur} title="Pomodoro sayacını durdur">
+                ⏱ {Math.floor(p.pomodoroSn / 60)}:{String(p.pomodoroSn % 60).padStart(2, '0')} · DURDUR
+              </button>
+            ) : null}
+            {typeof (window as any).JarvisAndroid?.lensBaslat === 'function' && (
+              <button
+                className="jx-hey-btn"
+                onClick={() => (window as any).JarvisAndroid.lensBaslat()}
+                title="S-Pen veya parmakla ekranda Daire İçine Al (Jarvis Lens)"
+              >
+                ⭕ LENS
+              </button>
+            )}
+            {p.onMark6 && (
+              <button className="jx-hey-btn" onClick={() => p.onMark6?.('podcast')} title="Podcast, PDF/Flashcard, Zihin Haritası, Makrolar ve Oyun Ajanı">
+                ✨ MARK VI STÜDYO
+              </button>
+            )}
+            {p.onMark6 && (
+              <button className="jx-hey-btn" onClick={() => p.onMark6?.('makro')} title="Ders Modu, Sabah Başlat, Gece Modu, Oyun Modu">
+                ⚡ MAKRO
+              </button>
+            )}
             {p.onHermes && (
               <button className="jx-hey-btn" onClick={p.onHermes} title="Hermes Komuta Merkezi (Beceriler, Alt Ajanlar, Otomasyon, Telegram)">
                 ⚡ HERMES
@@ -249,7 +278,7 @@ export default function Mark2(p: Mark2Props) {
             <HudCore state={p.core} level={p.level} introAt={p.introAt} info={{ scene: p.speakingReply && p.reply ? [p.sceneIdx, p.reply.sahneler.length] : null }} />
             <div className="m2-statelabel">
               <b>{STATE_LABEL[p.core]}</b>
-              <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK V · GÖRKEM YORULMAZ'}</span>
+              <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK VI · GÖRKEM YORULMAZ'}</span>
             </div>
             {p.checks}
           </div>

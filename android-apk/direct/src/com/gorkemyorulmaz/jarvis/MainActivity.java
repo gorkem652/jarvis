@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
         kart.addView(kure, kLp);
 
         TextView t1 = new TextView(this);
-        t1.setText("JARVİS · MARK V");
+        t1.setText("JARVİS · MARK VI");
         t1.setTextColor(Color.rgb(56, 232, 255));
         t1.setTextSize(23f);
         t1.setLetterSpacing(0.18f);
@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
         kart.addView(t1);
 
         TextView t2 = new TextView(this);
-        t2.setText("Görkem Yorulmaz · Tam Ekran Android Uygulaması (Mark V)");
+        t2.setText("Görkem Yorulmaz · Tam Ekran Android 17 Uygulaması (Mark VI)");
         t2.setTextColor(Color.argb(200, 210, 245, 255));
         t2.setTextSize(13f);
         t2.setGravity(Gravity.CENTER);
@@ -533,10 +533,16 @@ public class MainActivity extends Activity {
         try {
             String temizAd = (dosyaAdi == null || dosyaAdi.trim().isEmpty()) ? "jarvis-sunum.pptx" : dosyaAdi.replaceAll("[^a-zA-Z0-9._çğıöşüÇĞİÖŞÜ-]", "_");
             byte[] bytes = Base64.decode(base64Veri, Base64.DEFAULT);
+            String mime = "application/octet-stream";
+            String lowAd = temizAd.toLowerCase();
+            if (lowAd.endsWith(".png")) mime = "image/png";
+            else if (lowAd.endsWith(".jpg") || lowAd.endsWith(".jpeg")) mime = "image/jpeg";
+            else if (lowAd.endsWith(".mp3")) mime = "audio/mpeg";
+            else if (lowAd.endsWith(".pptx")) mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, temizAd);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+                cv.put(MediaStore.Downloads.MIME_TYPE, mime);
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Jarvis");
                 Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
@@ -567,7 +573,22 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
-    /** Jarvis WebView ile Android yerel özellikleri arasındaki güvenli köprü. */
+    private void kureServisineGonder(String action, String mod, String gorev) {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Önce 'Diğer uygulamaların üzerinde göster' iznini aç.", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        temelIzinleriIste();
+        Intent svc = new Intent(this, JarvisKureServisi.class);
+        svc.setAction(action);
+        if (mod != null) svc.putExtra(JarvisKureServisi.EXTRA_MOD, mod);
+        if (gorev != null) svc.putExtra(JarvisKureServisi.EXTRA_GOREV, gorev);
+        startForegroundService(svc);
+        moveTaskToBack(true);
+    }
+
+    /** Jarvis WebView ile Android yerel özellikleri arasındaki güvenli köprü (Mark VI). */
     private final class JarvisKopru {
         @JavascriptInterface
         public String anahtarAl() {
@@ -583,6 +604,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void kureyiDegistir() {
             runOnUiThread(MainActivity.this::kureyiDegistirIc);
+        }
+
+        @JavascriptInterface
+        public void lensBaslat() {
+            runOnUiThread(() -> kureServisineGonder(JarvisKureServisi.ACTION_LENS_BASLAT, null, null));
+        }
+
+        @JavascriptInterface
+        public void canliCevirBaslat(String mod) {
+            runOnUiThread(() -> kureServisineGonder(JarvisKureServisi.ACTION_CEVIR_BASLAT, mod, null));
+        }
+
+        @JavascriptInterface
+        public void oyunAjanBaslat(String mod, String gorev) {
+            runOnUiThread(() -> kureServisineGonder(JarvisKureServisi.ACTION_OYUN_AJAN_BASLAT, mod, gorev));
+        }
+
+        @JavascriptInterface
+        public void uygulamaAc(String ad) {
+            runOnUiThread(() -> {
+                boolean ok = JarvisErisimServisi.uygulamaAcGenel(MainActivity.this, ad);
+                if (!ok) Toast.makeText(MainActivity.this, "Uygulama bulunamadı: " + ad, Toast.LENGTH_SHORT).show();
+            });
         }
 
         @JavascriptInterface
@@ -607,13 +651,13 @@ public class MainActivity extends Activity {
                     try {
                         RoleManager rm = getSystemService(RoleManager.class);
                         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                            Toast.makeText(MainActivity.this, "Varsayılan Dijital Asistan olarak 'Jarvis Mark V' seç!", Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, "Varsayılan Dijital Asistan olarak 'Jarvis Mark VI' seç!", Toast.LENGTH_LONG).show();
                             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 7011);
                             return;
                         }
                     } catch (Exception ignored) {}
                 }
-                Toast.makeText(MainActivity.this, "Dijital asistan → Jarvis Mark V seç. Samsung'da Ana Ekran tuşu için 'Aramak için daire içine al'ı kapat!", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Dijital asistan → Jarvis Mark VI seç. Samsung'da Ana Ekran tuşu için 'Aramak için daire içine al'ı kapat!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
                 } catch (Exception e) {
@@ -633,10 +677,10 @@ public class MainActivity extends Activity {
         public void erisimAyarAc() {
             runOnUiThread(() -> {
                 if (JarvisErisimServisi.aktif()) {
-                    Toast.makeText(MainActivity.this, "✓ Jarvis Ekran Kontrolü AKTİF! Yüzen Küre'den komut verebilirsin.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "✓ Jarvis Mark VI Ekran & Oyun Ajanı AKTİF!", Toast.LENGTH_LONG).show();
                     return;
                 }
-                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'Jarvis Mark V · Ekran Kontrolü'nü AÇ!", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'Jarvis Mark VI · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 } catch (Exception ignored) {}

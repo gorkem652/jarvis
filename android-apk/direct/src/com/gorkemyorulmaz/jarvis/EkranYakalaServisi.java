@@ -23,9 +23,8 @@ import android.util.DisplayMetrics;
 import java.nio.ByteBuffer;
 
 /**
- * Android 14/15 uyumlu kalıcı ekran görüşü servisi (v4.1).
- * 1 kez onay verildikten sonra Yüzen Küre açık kaldığı sürece hazır bekler;
- * sonraki her "👁 Ekranı Çöz" dokunuşunda izin sormadan anında temiz ekran görüntüsü alır!
+ * Android 14-17 uyumlu kalıcı ekran görüşü servisi (Jarvis Mark VI).
+ * 1 kez onay verildikten sonra Lens, Canlı Çeviri, Oyun Ajanı ve S-Pen Tahta için 0 ms taze kare sunar!
  */
 public class EkranYakalaServisi extends Service {
     public static final String ACTION_BASLAT = "com.gorkemyorulmaz.jarvis.EKRAN_BASLAT";
@@ -34,6 +33,7 @@ public class EkranYakalaServisi extends Service {
     public static final String EXTRA_RESULT_CODE = "res_code";
     public static final String EXTRA_RESULT_DATA = "res_data";
     public static volatile boolean hazir = false;
+    private static volatile EkranYakalaServisi ornek;
 
     private static final String KANAL_ID = "jarvis_ekran_kanal";
     private static final int BILDIRIM_ID = 4202;
@@ -44,10 +44,32 @@ public class EkranYakalaServisi extends Service {
     private ImageReader imageReader;
     private int capW = 0;
     private int capH = 0;
-    private Bitmap sonKare;
+    private volatile Bitmap sonKare;
+
+    /** Otonom Oyun Ajanı için mevcut en taze ekran karesini anında JPEG data URL olarak döndürür. */
+    public static String anlikDataUrlAl() {
+        EkranYakalaServisi s = ornek;
+        if (s == null || !hazir) return null;
+        try {
+            Bitmap b = s.sonKare;
+            if (b != null && !b.isRecycled()) {
+                Bitmap copy = b.copy(Bitmap.Config.ARGB_8888, false);
+                String url = EkranYakalaYoneticisi.bitmapToDataUrl(copy);
+                if (copy != null && !copy.isRecycled()) copy.recycle();
+                return url;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        ornek = this;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -61,22 +83,21 @@ public class EkranYakalaServisi extends Service {
         if (intent != null && ACTION_KARE_CEK.equals(intent.getAction())) {
             final String soru = intent.getStringExtra(EkranIzinActivity.EXTRA_SORU);
             final boolean otomatik = intent.getBooleanExtra(EkranIzinActivity.EXTRA_OTOMATIK, true);
+            final String hedef = intent.getStringExtra(EkranIzinActivity.EXTRA_HEDEF);
             if (!hazir || imageReader == null) {
-                bildir(soru, otomatik, false);
+                bildir(soru, otomatik, hedef, false);
                 return START_STICKY;
             }
-            // Yüzen kartın gizlenmesi için kısa bekleme, ardından en taze kareyi al
-            handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, 0), 340);
+            handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, hedef, 0), 320);
             return START_STICKY;
         }
 
-        // ACTION_BASLAT: Android 14/15 zorunlu foreground bildirimi (getMediaProjection öncesi)
         NotificationChannel kanal = new NotificationChannel(KANAL_ID, "Jarvis Ekran Görüşü", NotificationManager.IMPORTANCE_LOW);
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.createNotificationChannel(kanal);
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Mark V · Ekran Görüşü Aktif")
-                .setContentText("Artık her soruda izin sormadan ekranını görebilir.")
+                .setContentTitle("Jarvis Mark VI · Ekran Görüşü Aktif")
+                .setContentText("Lens, Canlı Çeviri, Oyun Ajanı ve S-Pen hazır.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setOngoing(true)
                 .build();
@@ -87,7 +108,7 @@ public class EkranYakalaServisi extends Service {
         }
 
         if (intent == null) {
-            bildir("", false, false);
+            bildir("", false, "", false);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -95,25 +116,25 @@ public class EkranYakalaServisi extends Service {
         final Intent data = intent.getParcelableExtra(EXTRA_RESULT_DATA);
         final String soru = intent.getStringExtra(EkranIzinActivity.EXTRA_SORU);
         final boolean otomatik = intent.getBooleanExtra(EkranIzinActivity.EXTRA_OTOMATIK, true);
+        final String hedef = intent.getStringExtra(EkranIzinActivity.EXTRA_HEDEF);
 
         if (code == 0 || data == null) {
-            bildir(soru, otomatik, false);
+            bildir(soru, otomatik, hedef, false);
             stopSelf();
             return START_NOT_STICKY;
         }
 
-        // İzin penceresi kapanıp alttaki uygulama (PDF/Notlar) tamamen görünür olunca başlat ve kareyi al
-        handler.postDelayed(() -> oturumuKurVeCek(code, data, soru, otomatik), 450);
+        handler.postDelayed(() -> oturumuKurVeCek(code, data, soru, otomatik, hedef), 420);
         return START_STICKY;
     }
 
-    private void oturumuKurVeCek(int resultCode, Intent data, final String soru, final boolean otomatik) {
+    private void oturumuKurVeCek(int resultCode, Intent data, final String soru, final boolean otomatik, final String hedef) {
         temizle();
         try {
             MediaProjectionManager mgr = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            if (mgr == null) { bildir(soru, otomatik, false); stopSelf(); return; }
+            if (mgr == null) { bildir(soru, otomatik, hedef, false); stopSelf(); return; }
             projection = mgr.getMediaProjection(resultCode, data);
-            if (projection == null) { bildir(soru, otomatik, false); stopSelf(); return; }
+            if (projection == null) { bildir(soru, otomatik, hedef, false); stopSelf(); return; }
 
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override
@@ -156,16 +177,15 @@ public class EkranYakalaServisi extends Service {
                     imageReader.getSurface(), null, handler
             );
             hazir = true;
-            handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, 0), 260);
+            handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, hedef, 0), 260);
         } catch (Exception e) {
             temizle();
-            bildir(soru, otomatik, false);
+            bildir(soru, otomatik, hedef, false);
             stopSelf();
         }
     }
 
-    private void kareyiTeslimEt(final String soru, final boolean otomatik, final int deneme) {
-        // Önce ImageReader'dan en taze kareyi zorla çek
+    private void kareyiTeslimEt(final String soru, final boolean otomatik, final String hedef, final int deneme) {
         if (imageReader != null) {
             Image img = null;
             try {
@@ -186,13 +206,13 @@ public class EkranYakalaServisi extends Service {
 
         if (sonKare != null && !sonKare.isRecycled()) {
             EkranYakalaYoneticisi.kaydetGoruntu(sonKare);
-            bildir(soru, otomatik, true);
+            bildir(soru, otomatik, hedef, true);
             return;
         }
         if (deneme < 10) {
-            handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, deneme + 1), 160);
+            handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, hedef, deneme + 1), 160);
         } else {
-            bildir(soru, otomatik, false);
+            bildir(soru, otomatik, hedef, false);
         }
     }
 
@@ -210,10 +230,11 @@ public class EkranYakalaServisi extends Service {
         return cropped;
     }
 
-    private void bildir(String soru, boolean otomatik, boolean basarili) {
+    private void bildir(String soru, boolean otomatik, String hedef, boolean basarili) {
         Intent kure = new Intent(this, JarvisKureServisi.class);
         kure.setAction(basarili ? JarvisKureServisi.ACTION_EKRAN_HAZIR : JarvisKureServisi.ACTION_EKRAN_IPTAL);
         if (soru != null) kure.putExtra(EkranIzinActivity.EXTRA_SORU, soru);
+        if (hedef != null) kure.putExtra(EkranIzinActivity.EXTRA_HEDEF, hedef);
         kure.putExtra(EkranIzinActivity.EXTRA_OTOMATIK, otomatik);
         try { startForegroundService(kure); } catch (Exception ignored) {}
     }
@@ -232,6 +253,7 @@ public class EkranYakalaServisi extends Service {
 
     @Override
     public void onDestroy() {
+        ornek = null;
         temizle();
         super.onDestroy();
     }

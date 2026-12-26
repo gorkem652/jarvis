@@ -21,7 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Jarvis Mark V · S-Pen Canlı Yazım & Akıllı Tahta İçerik Görünümü (v5.1).
+ * Jarvis Mark VI · S-Pen Canlı Yazım & Akıllı Tahta İçerik Görünümü (v6.0).
  *
  * Yalnızca kendi yüzen penceresinin (kartın/tahtanın) içini çizer — ekranın geri kalanına
  * dokunmayı ASLA engellemez!

@@ -44,7 +44,7 @@ export interface TahtaCozum {
   yazimAlani: TahtaYazimAlani;
 }
 
-const SISTEM_PROMPTU = `Sen Jarvis Mark V'in Görsel Matematik & S-Pen Tahta Öğretmenisin. Kullanıcın Görkem Yorulmaz Samsung Galaxy Tab S12 Ultra tabletinde soru bankası veya ders notu çözerken ekranını sana gösteriyor.
+const SISTEM_PROMPTU = `Sen Jarvis Mark VI'nın Görsel Matematik & S-Pen Tahta Öğretmenisin. Kullanıcın Görkem Yorulmaz Samsung Galaxy Tab S12 Ultra tabletinde soru bankası veya ders notu çözerken ekranını sana gösteriyor.
 
 GÖREVİN:
 1. Görüntüdeki soruyu TÜM işaretleri, üsleri, kesirleri ve şıklarıyla (A, B, C, D, E) dikkatlice oku.

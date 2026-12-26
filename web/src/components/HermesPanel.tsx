@@ -1,4 +1,4 @@
-// Jarvis Mark V · Hermes Komuta Merkezi (Tam Sürüm)
+// Jarvis Mark VI · Hermes Komuta Merkezi (Tam Sürüm)
 // 1) Profiller, Beceriler & Çapraz Oturum Hafıza Araması
 // 2) Paralel 3 Alt Ajan (Swarm)
 // 3) Zamanlanmış Otomasyonlar, Web Değişim Takibi & Heartbeat

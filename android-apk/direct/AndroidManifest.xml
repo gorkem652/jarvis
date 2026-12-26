@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gorkemyorulmaz.jarvis"
-    android:versionCode="13"
-    android:versionName="5.4.0 Mark V">
+    android:versionCode="14"
+    android:versionName="6.0.0 Mark VI">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
 
@@ -43,7 +43,7 @@
         android:resizeableActivity="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Jarvis Mark V"
+        android:label="Jarvis Mark VI"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -98,7 +98,7 @@
         <service
             android:name=".JarvisAsistanServisi"
             android:exported="true"
-            android:label="Jarvis Mark V"
+            android:label="Jarvis Mark VI"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data
                 android:name="android.voice_interaction"
@@ -113,22 +113,22 @@
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
-        <!-- Android 13-15 ROLE_ASSISTANT kaydı için gereken resmi RecognitionService -->
+        <!-- Android 13-17 ROLE_ASSISTANT kaydı için gereken resmi RecognitionService -->
         <service
             android:name=".JarvisTanimaServisi"
             android:exported="true"
-            android:label="Jarvis Mark V">
+            android:label="Jarvis Mark VI">
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
 
-        <!-- Jarvis Ekran Kontrol Erişilebilirlik Servisi (dokunma, yazma, kaydırma, uygulama açma) -->
+        <!-- Jarvis Ekran Kontrol & Oyun Ajanı Erişilebilirlik Servisi -->
         <service
             android:name=".JarvisErisimServisi"
             android:exported="true"
-            android:label="Jarvis Mark V · Ekran Kontrolü"
+            android:label="Jarvis Mark VI · Ekran &amp; Oyun Ajanı"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

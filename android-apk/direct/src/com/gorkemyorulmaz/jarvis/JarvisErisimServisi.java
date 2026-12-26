@@ -249,6 +249,40 @@ public class JarvisErisimServisi extends AccessibilityService {
                 performGlobalAction(GLOBAL_ACTION_HOME);
                 return "Ana ekrana dönüldü";
 
+            case "double_tap": {
+                int x = eylem.optInt("x", -1);
+                int y = eylem.optInt("y", -1);
+                if (x >= 0 && y >= 0) {
+                    dokun(x, y);
+                    try { Thread.sleep(110); } catch (InterruptedException ignored) {}
+                    dokun(x, y);
+                    return "Çift dokunuldu (" + x + "," + y + ")";
+                }
+                return "Koordinat eksik";
+            }
+
+            case "long_press": {
+                int x = eylem.optInt("x", -1);
+                int y = eylem.optInt("y", -1);
+                if (x >= 0 && y >= 0) {
+                    uzunBas(x, y, Math.max(450, Math.min(2000, eylem.optInt("ms", 700))));
+                    return "Uzun basıldı (" + x + "," + y + ")";
+                }
+                return "Koordinat eksik";
+            }
+
+            case "drag": {
+                int x1 = eylem.optInt("x1", -1);
+                int y1 = eylem.optInt("y1", -1);
+                int x2 = eylem.optInt("x2", -1);
+                int y2 = eylem.optInt("y2", -1);
+                if (x1 >= 0 && y1 >= 0 && x2 >= 0 && y2 >= 0) {
+                    kaydir(x1, y1, x2, y2, Math.max(260, Math.min(1200, eylem.optInt("ms", 420))));
+                    return "Sürüklendi (" + x1 + "," + y1 + " → " + x2 + "," + y2 + ")";
+                }
+                return "Sürükleme koordinatı eksik";
+            }
+
             case "recents":
                 performGlobalAction(GLOBAL_ACTION_RECENTS);
                 return "Son uygulamalar açıldı";
@@ -258,9 +292,9 @@ public class JarvisErisimServisi extends AccessibilityService {
                 return "Bildirim paneli açıldı";
 
             case "wait": {
-                int ms = Math.max(300, Math.min(2500, eylem.optInt("ms", 800)));
+                int ms = Math.max(300, Math.min(10000, eylem.optInt("ms", 1200)));
                 try { Thread.sleep(ms); } catch (InterruptedException ignored) {}
-                return "Beklendi";
+                return "Beklendi (" + ms + " ms)";
             }
 
             default:
@@ -273,6 +307,14 @@ public class JarvisErisimServisi extends AccessibilityService {
         p.moveTo(x, y);
         GestureDescription.Builder b = new GestureDescription.Builder();
         b.addStroke(new GestureDescription.StrokeDescription(p, 0, 65));
+        mainHandler.post(() -> dispatchGesture(b.build(), null, null));
+    }
+
+    public void uzunBas(int x, int y, long sureMs) {
+        Path p = new Path();
+        p.moveTo(x, y);
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(p, 0, sureMs));
         mainHandler.post(() -> dispatchGesture(b.build(), null, null));
     }
 
@@ -335,9 +377,14 @@ public class JarvisErisimServisi extends AccessibilityService {
 
     /** Yüklü Android uygulamaları arasında ad/takma ad ile eşleştirip başlatır. */
     public boolean uygulamaAc(String ad) {
-        if (ad == null || ad.trim().isEmpty()) return false;
+        return uygulamaAcGenel(this, ad);
+    }
+
+    public static boolean uygulamaAcGenel(android.content.Context ctx, String ad) {
+        if (ctx == null || ad == null || ad.trim().isEmpty()) return false;
         String aranan = ad.trim().toLowerCase(Locale.ROOT);
         Map<String, String> kisaPaket = new HashMap<>();
+        kisaPaket.put("youtube music", "com.google.android.apps.youtube.music");
         kisaPaket.put("youtube", "com.google.android.youtube");
         kisaPaket.put("whatsapp", "com.whatsapp");
         kisaPaket.put("spotify", "com.spotify.music");
@@ -354,20 +401,25 @@ public class JarvisErisimServisi extends AccessibilityService {
         kisaPaket.put("play store", "com.android.vending");
         kisaPaket.put("hesap makinesi", "com.sec.android.app.popupcalculator");
         kisaPaket.put("dosyalar", "com.sec.android.app.myfiles");
+        kisaPaket.put("efootball", "jp.konami.pesam");
+        kisaPaket.put("pes", "jp.konami.pesam");
+        kisaPaket.put("satranç", "com.chess");
+        kisaPaket.put("chess", "com.chess");
+        kisaPaket.put("netflix", "com.netflix.mediaclient");
 
-        PackageManager pm = getPackageManager();
+        PackageManager pm = ctx.getPackageManager();
         for (Map.Entry<String, String> e : kisaPaket.entrySet()) {
             if (aranan.contains(e.getKey())) {
                 Intent launch = pm.getLaunchIntentForPackage(e.getValue());
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(launch);
+                    ctx.startActivity(launch);
                     return true;
                 }
             }
         }
 
-        // Yüklü tüm launcher uygulamalarında isim eşleştirme
+        // Yüklü tüm launcher uygulamalarında isim eşleştirme (Silver Palace dahil!)
         Intent main = new Intent(Intent.ACTION_MAIN, null);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
@@ -376,7 +428,7 @@ public class JarvisErisimServisi extends AccessibilityService {
             String label = ri.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
             String pkg = ri.activityInfo.packageName.toLowerCase(Locale.ROOT);
             if (label.equals(aranan)) { enIyi = ri; break; }
-            if (enIyi == null && (label.contains(aranan) || aranan.contains(label) || pkg.contains(aranan))) {
+            if (enIyi == null && (label.contains(aranan) || aranan.contains(label) || pkg.contains(aranan.replace(" ", "")))) {
                 enIyi = ri;
             }
         }
@@ -384,7 +436,7 @@ public class JarvisErisimServisi extends AccessibilityService {
             Intent launch = pm.getLaunchIntentForPackage(enIyi.activityInfo.packageName);
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(launch);
+                ctx.startActivity(launch);
                 return true;
             }
         }
