@@ -320,7 +320,8 @@ export async function bulutYetkiKontrol(req: Request, res: Response, next: NextF
     req.path === '/bulut/cikis' ||
     req.path === '/bulut/uygulama-oturum' ||
     req.path === '/bulut/uygulama-kontrol' ||
-    req.path.startsWith('/telegram/webhook/')
+    req.path.startsWith('/telegram/webhook/') ||
+    req.path.startsWith('/whatsapp/webhook/')
   ) {
     return next();
   }

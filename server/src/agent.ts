@@ -18,7 +18,7 @@ import { isEmbeddable, isShort } from './youtube.js';
 import { FAL_SON, findScripted, isFalTurn } from './scripted.js';
 import { cameraList } from './camera.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
-import { becerileriPromptIcin, gecmisBaglamNotu, injectionTemizle } from './hermes.js';
+import { aktifProfilPromptNotu, becerileriPromptIcin, gecmisBaglamNotu, injectionTemizle, mcpPromptNotu } from './hermes.js';
 import type { Device, Gorsel, GorselWithPhoto, JarvisReply, Photo, Sahne, StoredMessage } from './types.js';
 
 const MAX_ROUNDS = 5;
@@ -41,7 +41,9 @@ function contextVars(device: Device, prevDevice: Device | null, kullaniciMetni =
       : `${PROVIDER.ad} (${CHAT_MODEL}). Beyni Ayarlar'dan tek tıkla değiştirilebilen bir asistansın; Ollama (Yerel), Gemini, Groq, OpenAI, Claude ya da RouteLLM.`,
     profil: getProfile().text,
     hafiza: memoryForPrompt(),
+    aktif_profil: aktifProfilPromptNotu(),
     beceriler: becerileriPromptIcin(kullaniciMetni),
+    mcp_araclar: mcpPromptNotu() || '(bağlı harici MCP sunucusu yok)',
     kitaplik: libraryForPrompt(),
     gorevler: promptIcinGorevler(),
   };

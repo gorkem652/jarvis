@@ -16,6 +16,8 @@ import { getMarkets, getWeatherForCity } from './dashboard.js';
 import { wikiLookup } from './wiki.js';
 import { canliFinansGetir } from './ekstralar.js';
 import { bulutHemenKaydet, bulutSahipYukle } from './bulut.js';
+import { kumHavuzuCalistir, type SandboxDil } from './sandbox.js';
+import { guvenliGenelUrl, mcpAracCalistir, mcpAraclariKesfet, webAra, webSayfaOku, type McpSunucu } from './mcp.js';
 import type { StoredMessage } from './types.js';
 
 const VERI_DIZIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -34,6 +36,16 @@ export interface HermesBeceri {
   guncellendi: string;
 }
 
+export interface HermesProfil {
+  id: string;
+  ad: string;
+  ikon: string;
+  aciklama: string;
+  talimat: string;
+  notlar: string[];
+  olusturuldu: string;
+}
+
 export interface HermesOtomasyon {
   id: string;
   ad: string;
@@ -43,6 +55,9 @@ export interface HermesOtomasyon {
   saat?: string;
   /** Saatlik / takip aralığı (dakika) */
   aralikDk?: number;
+  /** İsteğe bağlı: değişiklik izlenecek web sitesi URL'si */
+  takipUrl?: string;
+  sonHash?: string | null;
   aktif: boolean;
   telegramGonder: boolean;
   sonCalisma: string | null;
@@ -79,17 +94,42 @@ export interface TelegramAyar {
   sonMesajAt: string | null;
 }
 
+export interface KanallarAyar {
+  discordWebhook: string;
+  slackWebhook: string;
+  genelWebhook: string;
+  whatsapp: {
+    phoneNumberId: string;
+    accessToken: string;
+    hedefNumara: string;
+    verifyToken: string;
+    gizli: string;
+    aktif: boolean;
+  };
+  homeAssistant: {
+    url: string;
+    token: string;
+    aktif: boolean;
+  };
+}
+
 export interface HermesGuvenlik {
   otoOgrenme: boolean;
   injectionKoruma: boolean;
   telegramKilidi: boolean;
+  sandboxAcik: boolean;
+  mcpAcik: boolean;
 }
 
 export interface HermesVeri {
+  aktifProfilId: string;
+  profiller: HermesProfil[];
   beceriler: HermesBeceri[];
   otomasyonlar: HermesOtomasyon[];
   altAjanGecmisi: AltAjanKayit[];
+  mcpSunucular: McpSunucu[];
   telegram: TelegramAyar;
+  kanallar: KanallarAyar;
   guvenlik: HermesGuvenlik;
   istatistik: {
     ogrenilenBeceri: number;
@@ -97,8 +137,40 @@ export interface HermesVeri {
     calisanOtomasyon: number;
     altAjanGorevi: number;
     telegramMesaji: number;
+    sandboxCalisma: number;
+    mcpCagrisi: number;
   };
 }
+
+const VARSAYILAN_PROFILLER: HermesProfil[] = [
+  {
+    id: 'genel',
+    ad: 'Genel · Kişisel',
+    ikon: '⚡',
+    aciklama: 'Günlük kişisel asistan, gündem, piyasa ve genel sohbet.',
+    talimat: 'Dengeli, hızlı ve samimi kişisel asistan tonunda yanıt ver.',
+    notlar: [],
+    olusturuldu: '2026-12-26T00:00:00.000Z',
+  },
+  {
+    id: 'ders',
+    ad: 'YKS / Ders Modu',
+    ikon: '📚',
+    aciklama: 'Matematik, fizik, kimya ve sınav hazırlığı için odaklanmış öğretmen profili.',
+    talimat: 'Ders ve sınav sorularında önce temel kavram/formülü ver, adım adım net çöz, yapılan yaygın hatalara dikkat çek ve kısa tekrar sorusu öner.',
+    notlar: [],
+    olusturuldu: '2026-12-26T00:00:00.000Z',
+  },
+  {
+    id: 'proje',
+    ad: 'Yazılım & Proje',
+    ikon: '💻',
+    aciklama: 'Kodlama, sistem mimarisi, otomasyon ve teknik araştırma profili.',
+    talimat: 'Teknik konularda doğrudan mimari, temiz kod, performans ve güvenlik odaklı net yanıtlar ver; sayısal hesaplarda kod kum havuzunu kullan.',
+    notlar: [],
+    olusturuldu: '2026-12-26T00:00:00.000Z',
+  },
+];
 
 const VARSAYILAN_BECERILER: HermesBeceri[] = [
   {
@@ -138,12 +210,22 @@ const VARSAYILAN_BECERILER: HermesBeceri[] = [
 
 function varsayilanVeri(): HermesVeri {
   return {
+    aktifProfilId: 'genel',
+    profiller: VARSAYILAN_PROFILLER.map(p => ({ ...p, notlar: [] })),
     beceriler: VARSAYILAN_BECERILER.map(b => ({ ...b })),
     otomasyonlar: [],
     altAjanGecmisi: [],
+    mcpSunucular: [],
     telegram: { token: '', botAdi: '', gizli: '', izinliChatId: '', aktif: false, sonMesajAt: null },
-    guvenlik: { otoOgrenme: true, injectionKoruma: true, telegramKilidi: true },
-    istatistik: { ogrenilenBeceri: 0, ogrenilenHafiza: 0, calisanOtomasyon: 0, altAjanGorevi: 0, telegramMesaji: 0 },
+    kanallar: {
+      discordWebhook: '',
+      slackWebhook: '',
+      genelWebhook: '',
+      whatsapp: { phoneNumberId: '', accessToken: '', hedefNumara: '', verifyToken: '', gizli: '', aktif: false },
+      homeAssistant: { url: '', token: '', aktif: false },
+    },
+    guvenlik: { otoOgrenme: true, injectionKoruma: true, telegramKilidi: true, sandboxAcik: true, mcpAcik: true },
+    istatistik: { ogrenilenBeceri: 0, ogrenilenHafiza: 0, calisanOtomasyon: 0, altAjanGorevi: 0, telegramMesaji: 0, sandboxCalisma: 0, mcpCagrisi: 0 },
   };
 }
 
@@ -151,11 +233,22 @@ export function hermesOku(): HermesVeri {
   try {
     const raw = JSON.parse(fs.readFileSync(HERMES_DOSYA, 'utf8')) as Partial<HermesVeri>;
     const v = varsayilanVeri();
+    const profiller = Array.isArray(raw.profiller) && raw.profiller.length ? raw.profiller : v.profiller;
+    const aktifProfilId = raw.aktifProfilId && profiller.some(p => p.id === raw.aktifProfilId) ? raw.aktifProfilId : profiller[0].id;
     return {
+      aktifProfilId,
+      profiller,
       beceriler: Array.isArray(raw.beceriler) && raw.beceriler.length ? raw.beceriler : v.beceriler,
       otomasyonlar: Array.isArray(raw.otomasyonlar) ? raw.otomasyonlar : [],
       altAjanGecmisi: Array.isArray(raw.altAjanGecmisi) ? raw.altAjanGecmisi : [],
+      mcpSunucular: Array.isArray(raw.mcpSunucular) ? raw.mcpSunucular : [],
       telegram: { ...v.telegram, ...(raw.telegram ?? {}) },
+      kanallar: {
+        ...v.kanallar,
+        ...(raw.kanallar ?? {}),
+        whatsapp: { ...v.kanallar.whatsapp, ...(raw.kanallar?.whatsapp ?? {}) },
+        homeAssistant: { ...v.kanallar.homeAssistant, ...(raw.kanallar?.homeAssistant ?? {}) },
+      },
       guvenlik: { ...v.guvenlik, ...(raw.guvenlik ?? {}) },
       istatistik: { ...v.istatistik, ...(raw.istatistik ?? {}) },
     };
@@ -168,12 +261,168 @@ export function hermesYaz(v: HermesVeri) {
   fs.mkdirSync(VERI_DIZIN, { recursive: true });
   const temiz: HermesVeri = {
     ...v,
+    profiller: v.profiller.slice(0, 12),
     beceriler: v.beceriler.slice(0, 60),
     otomasyonlar: v.otomasyonlar.slice(0, 30),
     altAjanGecmisi: v.altAjanGecmisi.slice(0, 15),
+    mcpSunucular: v.mcpSunucular.slice(0, 15),
   };
   fs.writeFileSync(HERMES_DOSYA, JSON.stringify(temiz, null, 2), { mode: 0o600 });
   void bulutHemenKaydet();
+}
+
+/** Aktif izole profilin persona talimatını ve profile özel notlarını prompt için döndürür. */
+export function aktifProfilPromptNotu(): string {
+  const v = hermesOku();
+  const p = v.profiller.find(x => x.id === v.aktifProfilId) ?? v.profiller[0];
+  if (!p) return '';
+  const notlar = p.notlar.length ? `\nProfil notları: ${p.notlar.slice(-8).join(' | ')}` : '';
+  return `Aktif Çalışma Profili: ${p.ikon} ${p.ad} — ${p.talimat}${notlar}`;
+}
+
+/** Bağlı MCP sunucularındaki keşfedilmiş araçların özetini prompt için döndürür. */
+export function mcpPromptNotu(): string {
+  const v = hermesOku();
+  if (!v.guvenlik.mcpAcik) return '';
+  const aktifler = v.mcpSunucular.filter(s => s.aktif && s.araclar.length);
+  if (!aktifler.length) return '';
+  return aktifler
+    .map(s => `- Sunucu [${s.ad}]: ` + s.araclar.slice(0, 12).map(a => `${a.ad} (${a.aciklama || 'araç'})`).join(', '))
+    .join('\n');
+}
+
+/** Bağlı MCP sunucularından adıyla araç bulup çalıştırır. */
+export async function mcpAracBulVeCalistir(aracAdi: string, argumanlar: Record<string, unknown> = {}): Promise<{ ok: boolean; sunucu?: string; cikti?: string; hata?: string }> {
+  const v = hermesOku();
+  if (!v.guvenlik.mcpAcik) return { ok: false, hata: 'MCP araçları Güvenlik ayarlarından kapalı.' };
+  for (const s of v.mcpSunucular) {
+    if (!s.aktif) continue;
+    const hit = s.araclar.find(a => a.ad.toLowerCase() === aracAdi.trim().toLowerCase());
+    if (hit) {
+      try {
+        const cikti = await mcpAracCalistir(s, hit.ad, argumanlar);
+        v.istatistik.mcpCagrisi++;
+        hermesYaz(v);
+        return { ok: true, sunucu: s.ad, cikti };
+      } catch (e: any) {
+        return { ok: false, sunucu: s.ad, hata: String(e?.message || e) };
+      }
+    }
+  }
+  return { ok: false, hata: `"${aracAdi}" adlı bağlı MCP aracı bulunamadı.` };
+}
+
+/** Home Assistant REST köprüsü: cihaz durumlarını okur */
+export async function homeAssistantDurum(): Promise<{ ok: boolean; cihazlar?: { id: string; ad: string; durum: string }[]; hata?: string }> {
+  const v = hermesOku();
+  const ha = v.kanallar.homeAssistant;
+  if (!ha.aktif || !ha.url || !ha.token) return { ok: false, hata: 'Home Assistant bağlı değil (⚡ HERMES → Kanallar).' };
+  const u = guvenliGenelUrl(ha.url);
+  if (!u) return { ok: false, hata: 'Home Assistant için genel HTTPS/HTTP adresi gerekli (örn. Nabu Casa veya Cloudflare Tunnel).' };
+  try {
+    const r = await fetch(`${u.toString().replace(/\/+$/, '')}/api/states`, {
+      headers: { Authorization: `Bearer ${ha.token}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!r.ok) return { ok: false, hata: `Home Assistant HTTP ${r.status}` };
+    const arr = (await r.json()) as any[];
+    const cihazlar = (Array.isArray(arr) ? arr : [])
+      .filter(x => /^(light|switch|climate|media_player|fan|cover|scene)\./.test(String(x?.entity_id || '')))
+      .slice(0, 40)
+      .map(x => ({
+        id: String(x.entity_id),
+        ad: String(x.attributes?.friendly_name || x.entity_id),
+        durum: String(x.state || ''),
+      }));
+    return { ok: true, cihazlar };
+  } catch (e: any) {
+    return { ok: false, hata: String(e?.message || 'Bağlantı hatası') };
+  }
+}
+
+/** Home Assistant REST köprüsü: servis çağırır (ör. light / turn_on / light.salon) */
+export async function homeAssistantServis(domain: string, service: string, entityId: string): Promise<{ ok: boolean; hata?: string }> {
+  const v = hermesOku();
+  const ha = v.kanallar.homeAssistant;
+  if (!ha.aktif || !ha.url || !ha.token) return { ok: false, hata: 'Home Assistant bağlı değil.' };
+  const u = guvenliGenelUrl(ha.url);
+  if (!u) return { ok: false, hata: 'Geçersiz Home Assistant adresi.' };
+  try {
+    const r = await fetch(`${u.toString().replace(/\/+$/, '')}/api/services/${encodeURIComponent(domain)}/${encodeURIComponent(service)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ha.token}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+      body: JSON.stringify({ entity_id: entityId }),
+    });
+    if (!r.ok) return { ok: false, hata: `Home Assistant HTTP ${r.status}` };
+    return { ok: true };
+  } catch (e: any) {
+    return { ok: false, hata: String(e?.message || 'Servis hatası') };
+  }
+}
+
+/** Tüm aktif bildirim kanallarına (Telegram + Discord + Slack + WhatsApp + Genel Webhook) mesaj yollar */
+export async function kanallaraGonder(baslik: string, icerik: string): Promise<string[]> {
+  const v = hermesOku();
+  const tamMetin = `${baslik}\n\n${icerik}`.slice(0, 3800);
+  const gonderilen: string[] = [];
+
+  if (v.telegram.aktif && v.telegram.token && v.telegram.izinliChatId) {
+    const ok = await telegramMesajGonder(v.telegram.token, v.telegram.izinliChatId, tamMetin).catch(() => false);
+    if (ok) gonderilen.push('Telegram');
+  }
+  if (v.kanallar.discordWebhook) {
+    const u = guvenliGenelUrl(v.kanallar.discordWebhook);
+    if (u) {
+      const r = await fetch(u.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+        body: JSON.stringify({ content: tamMetin.slice(0, 1950) }),
+      }).catch(() => null);
+      if (r?.ok) gonderilen.push('Discord');
+    }
+  }
+  if (v.kanallar.slackWebhook) {
+    const u = guvenliGenelUrl(v.kanallar.slackWebhook);
+    if (u) {
+      const r = await fetch(u.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+        body: JSON.stringify({ text: tamMetin.slice(0, 2900) }),
+      }).catch(() => null);
+      if (r?.ok) gonderilen.push('Slack');
+    }
+  }
+  if (v.kanallar.whatsapp.aktif && v.kanallar.whatsapp.phoneNumberId && v.kanallar.whatsapp.accessToken && v.kanallar.whatsapp.hedefNumara) {
+    const wa = v.kanallar.whatsapp;
+    const r = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(wa.phoneNumberId)}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${wa.accessToken}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: wa.hedefNumara.replace(/[^\d]/g, ''),
+        type: 'text',
+        text: { body: tamMetin.slice(0, 3900) },
+      }),
+    }).catch(() => null);
+    if (r?.ok) gonderilen.push('WhatsApp');
+  }
+  if (v.kanallar.genelWebhook) {
+    const u = guvenliGenelUrl(v.kanallar.genelWebhook);
+    if (u) {
+      const r = await fetch(u.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+        body: JSON.stringify({ source: 'jarvis-mark-v', title: baslik, text: icerik, at: new Date().toISOString() }),
+      }).catch(() => null);
+      if (r?.ok) gonderilen.push('Webhook');
+    }
+  }
+  return gonderilen;
 }
 
 // ---------- Yardımcılar: Türkçe tokenlaştırma, JSON ayrıştırma, Prompt-Injection filtresi ----------
@@ -441,14 +690,18 @@ export async function altAjanCalistir(
   const arastirmaIsi = (async () => {
     const bas = Date.now();
     try {
-      const [haberler, wiki, finans] = await Promise.all([
+      const [haberler, wiki, webSonuc, finans] = await Promise.all([
         getNews({ query: gorev.slice(0, 80), limit: 6 }).catch(() => null),
         wikiLookup(gorev.split(/[.,!?]/)[0].slice(0, 60)).catch(() => null),
+        webAra(gorev.slice(0, 100), 5).catch(() => []),
         /(dolar|euro|altın|btc|bitcoin|piyasa|ekonomi|borsa|kripto)/i.test(gorev)
           ? canliFinansGetir().catch(() => null)
           : Promise.resolve(null),
       ]);
       const parcalar: string[] = [];
+      if (webSonuc.length) {
+        parcalar.push('Canlı Web Sonuçları:\n' + webSonuc.map(w => `- ${w.baslik}: ${w.ozet} (${w.url})`).join('\n'));
+      }
       if (haberler?.items?.length) {
         parcalar.push('Güncel Haberler:\n' + haberler.items.slice(0, 5).map(h => `- ${h.title} (${h.source})`).join('\n'));
       }
@@ -595,20 +848,21 @@ function istanbulSaatBilgi() {
   return { gun, saatStr, ms: now.getTime() };
 }
 
-export async function dogalOtomasyonOlustur(ifade: string, telegramGonder = true): Promise<HermesOtomasyon> {
+export async function dogalOtomasyonOlustur(ifade: string, telegramGonder = true, takipUrl = ''): Promise<HermesOtomasyon> {
   const metin = ifade.trim().slice(0, 300);
+  const urlEslesme = takipUrl.trim() || (metin.match(/https?:\/\/[^\s]+/i)?.[0] ?? '');
   let ad = metin.slice(0, 48);
   let komut = metin;
-  let tur: 'gunluk' | 'saatlik' | 'takip' = 'gunluk';
-  let saat: string | undefined = '09:00';
-  let aralikDk: number | undefined;
+  let tur: 'gunluk' | 'saatlik' | 'takip' = urlEslesme ? 'takip' : 'gunluk';
+  let saat: string | undefined = urlEslesme ? undefined : '09:00';
+  let aralikDk: number | undefined = urlEslesme ? 60 : undefined;
 
   const saatM = metin.match(/\b(\d{1,2})[:.](\d{2})\b/) || metin.match(/saat\s+(\d{1,2})\b/i);
   const herSaatM = metin.match(/her\s+(\d+)\s*saat/i);
   const herDkM = metin.match(/her\s+(\d+)\s*(?:dk|dakika)/i);
 
   if (herSaatM) {
-    tur = /takip|izle|kontrol|alarm/i.test(metin) ? 'takip' : 'saatlik';
+    tur = /takip|izle|kontrol|alarm/i.test(metin) || !!urlEslesme ? 'takip' : 'saatlik';
     aralikDk = Math.max(30, Math.min(720, Number(herSaatM[1]) * 60));
     saat = undefined;
   } else if (herDkM) {
@@ -655,6 +909,8 @@ export async function dogalOtomasyonOlustur(ifade: string, telegramGonder = true
     tur,
     saat: tur === 'gunluk' ? (saat || '09:00') : undefined,
     aralikDk: tur !== 'gunluk' ? (aralikDk || 120) : undefined,
+    takipUrl: urlEslesme && guvenliGenelUrl(urlEslesme) ? urlEslesme : undefined,
+    sonHash: null,
     aktif: true,
     telegramGonder,
     sonCalisma: null,
@@ -675,17 +931,25 @@ export async function otomasyonCalistir(id: string, broadcast?: (e: object) => v
   const oto = v.otomasyonlar.find(x => x.id === id);
   if (!oto) return null;
 
-  // Canlı bağlam topla (hava + finans + haberler)
-  const [hava, finans, haber] = await Promise.all([
+  // Canlı bağlam topla (hava + finans + haberler + varsa takip edilen web sayfası)
+  const [hava, finans, haber, sayfa] = await Promise.all([
     /(hava|sıcaklık|brifing|sabah|özet)/i.test(oto.komut) ? getWeatherForCity().catch(() => null) : Promise.resolve(null),
     /(dolar|euro|altın|btc|bitcoin|piyasa|kur|ekonomi|brifing|sabah)/i.test(oto.komut) ? canliFinansGetir().catch(() => null) : Promise.resolve(null),
     /(haber|gündem|teknoloji|spor|dünya|brifing|sabah|özet)/i.test(oto.komut) ? getNews({ limit: 6 }).catch(() => null) : Promise.resolve(null),
+    oto.takipUrl ? webSayfaOku(oto.takipUrl, 3200).catch(() => null) : Promise.resolve(null),
   ]);
 
   const baglam: string[] = [];
   if (hava) baglam.push(`Hava (${hava.city}): ${hava.temp}°C, ${hava.description}`);
   if (finans?.kalemler?.length) baglam.push('Canlı Piyasa: ' + finans.kalemler.map(k => `${k.ad} ${k.fiyat}${k.birim}`).join(' · '));
   if (haber?.items?.length) baglam.push('Gündem:\n' + haber.items.slice(0, 5).map(h => `- ${h.title} (${h.source})`).join('\n'));
+  let sayfaDegisti = false;
+  if (sayfa?.ok) {
+    sayfaDegisti = !!oto.sonHash && oto.sonHash !== sayfa.hash;
+    baglam.push(
+      `Takip Edilen Sayfa (${sayfa.baslik} · ${sayfaDegisti ? 'DEĞİŞİKLİK ALGILANDI!' : oto.sonHash ? 'içerik aynı' : 'ilk okuma'}):\n${injectionTemizle(sayfa.metin).temiz.slice(0, 2200)}`,
+    );
+  }
 
   const cikti = MOCK
     ? `[Demo] ${oto.ad}: ${baglam.join(' | ') || 'Otomasyon çalıştırıldı.'}`
@@ -693,8 +957,8 @@ export async function otomasyonCalistir(id: string, broadcast?: (e: object) => v
         {
           role: 'system',
           content:
-            'Sen Jarvis Mark V Zamanlanmış Otomasyon motorusun. Aşağıdaki canlı verileri, kullanıcı profilini ve hafızasını kullanarak kısa, keskin ve hemen okunabilir Türkçe rapor hazırla.\n' +
-            `Kullanıcı: ${getProfile().text.slice(0, 300)}\nHafıza:\n${memoryForPrompt().slice(0, 400)}\nAktif Beceriler:\n${becerileriPromptIcin(oto.komut)}`,
+            'Sen Jarvis Mark V Zamanlanmış Otomasyon motorusun. Aşağıdaki canlı verileri, aktif profili, hafızayı ve becerileri kullanarak kısa, keskin ve hemen okunabilir Türkçe rapor hazırla.\n' +
+            `${aktifProfilPromptNotu()}\nKullanıcı: ${getProfile().text.slice(0, 300)}\nHafıza:\n${memoryForPrompt().slice(0, 400)}\nAktif Beceriler:\n${becerileriPromptIcin(oto.komut)}`,
         },
         {
           role: 'user',
@@ -708,19 +972,16 @@ export async function otomasyonCalistir(id: string, broadcast?: (e: object) => v
   if (!hedef) return null;
   hedef.sonCalisma = new Date().toISOString();
   hedef.sonGun = gun;
-  hedef.sonCikti = cikti || 'Tamamlandı.';
+  if (sayfa?.ok) hedef.sonHash = sayfa.hash;
+  hedef.sonCikti = (sayfaDegisti ? '🔔 Sayfada değişiklik algılandı!\n\n' : '') + (cikti || 'Tamamlandı.');
   hedef.calismaSayisi = (hedef.calismaSayisi || 0) + 1;
   guncel.istatistik.calisanOtomasyon++;
   hermesYaz(guncel);
 
   broadcast?.({ type: 'hermes_otomasyon', id: hedef.id, ad: hedef.ad, cikti: hedef.sonCikti });
 
-  if (hedef.telegramGonder && guncel.telegram.aktif && guncel.telegram.token && guncel.telegram.izinliChatId) {
-    await telegramMesajGonder(
-      guncel.telegram.token,
-      guncel.telegram.izinliChatId,
-      `⚡ Jarvis Otomasyon · ${hedef.ad}\n\n${hedef.sonCikti}`,
-    ).catch(() => {});
+  if (hedef.telegramGonder) {
+    await kanallaraGonder(`⚡ Jarvis Otomasyon · ${hedef.ad}`, hedef.sonCikti).catch(() => {});
   }
   return hedef;
 }
@@ -843,18 +1104,40 @@ export function hermesRouter(deps: {
   const temizDurum = () => {
     const v = hermesOku();
     return {
+      aktifProfilId: v.aktifProfilId,
+      profiller: v.profiller,
       beceriler: v.beceriler,
       otomasyonlar: v.otomasyonlar,
       altAjanGecmisi: v.altAjanGecmisi,
+      mcpSunucular: v.mcpSunucular.map(s => ({ ...s, token: undefined, tokenVar: !!s.token })),
       guvenlik: v.guvenlik,
       istatistik: v.istatistik,
       hafizaSayisi: getMemory().length,
+      beyin: { saglayici: PROVIDER.ad, model: CHAT_MODEL, demo: MOCK },
       telegram: {
         aktif: v.telegram.aktif,
         botAdi: v.telegram.botAdi,
         izinliChatId: v.telegram.izinliChatId,
         sonMesajAt: v.telegram.sonMesajAt,
         tokenVar: !!v.telegram.token,
+      },
+      kanallar: {
+        discordVar: !!v.kanallar.discordWebhook,
+        slackVar: !!v.kanallar.slackWebhook,
+        genelWebhookVar: !!v.kanallar.genelWebhook,
+        whatsapp: {
+          aktif: v.kanallar.whatsapp.aktif,
+          phoneNumberId: v.kanallar.whatsapp.phoneNumberId,
+          hedefNumara: v.kanallar.whatsapp.hedefNumara,
+          webhookUrl: v.kanallar.whatsapp.gizli ? `${KAMU_ADRES}/api/whatsapp/webhook/${v.kanallar.whatsapp.gizli}` : '',
+          verifyToken: v.kanallar.whatsapp.verifyToken,
+          tokenVar: !!v.kanallar.whatsapp.accessToken,
+        },
+        homeAssistant: {
+          aktif: v.kanallar.homeAssistant.aktif,
+          url: v.kanallar.homeAssistant.url,
+          tokenVar: !!v.kanallar.homeAssistant.token,
+        },
       },
     };
   };
@@ -863,6 +1146,83 @@ export function hermesRouter(deps: {
     // Cloud Run soğuk açılışta vakti gelmiş otomasyonları arka planda yakala
     void vaktiGelenleriCalistir(deps.broadcast).catch(() => {});
     res.json(temizDurum());
+  });
+
+  // --- Heartbeat / Sistem Sağlığı Kontrolü ---
+  r.get('/api/hermes/heartbeat', (_req, res) => {
+    const v = hermesOku();
+    const aktifKanallar: string[] = [];
+    if (v.telegram.aktif) aktifKanallar.push(`Telegram (@${v.telegram.botAdi})`);
+    if (v.kanallar.discordWebhook) aktifKanallar.push('Discord');
+    if (v.kanallar.slackWebhook) aktifKanallar.push('Slack');
+    if (v.kanallar.whatsapp.aktif) aktifKanallar.push('WhatsApp');
+    if (v.kanallar.genelWebhook) aktifKanallar.push('Genel Webhook');
+    if (v.kanallar.homeAssistant.aktif) aktifKanallar.push('Home Assistant');
+    res.json({
+      ok: true,
+      zaman: new Date().toISOString(),
+      calismaSn: Math.round(process.uptime()),
+      beyin: { saglayici: PROVIDER.ad, model: CHAT_MODEL, aktif: !MOCK },
+      aktifProfil: v.profiller.find(p => p.id === v.aktifProfilId)?.ad || 'Genel',
+      beceriSayisi: v.beceriler.filter(b => b.aktif).length,
+      otomasyonSayisi: v.otomasyonlar.filter(o => o.aktif).length,
+      mcpAracSayisi: v.mcpSunucular.filter(s => s.aktif).reduce((a, s) => a + s.araclar.length, 0),
+      sandboxAcik: v.guvenlik.sandboxAcik,
+      aktifKanallar,
+      istatistik: v.istatistik,
+    });
+  });
+
+  // --- Çoklu Profiller (Profile Isolation) ---
+  r.post('/api/hermes/profil', (req, res) => {
+    const ad = String(req.body?.ad || '').trim().slice(0, 40);
+    const ikon = String(req.body?.ikon || '🎯').trim().slice(0, 4) || '🎯';
+    const talimat = String(req.body?.talimat || '').trim().slice(0, 350);
+    const aciklama = String(req.body?.aciklama || talimat).trim().slice(0, 140);
+    if (!ad || !talimat) return res.status(400).json({ error: 'Profil adı ve talimatı gerekli.' });
+    const v = hermesOku();
+    const yeni: HermesProfil = {
+      id: 'pr_' + crypto.randomBytes(4).toString('hex'),
+      ad,
+      ikon,
+      aciklama,
+      talimat,
+      notlar: [],
+      olusturuldu: new Date().toISOString(),
+    };
+    v.profiller.push(yeni);
+    v.aktifProfilId = yeni.id;
+    hermesYaz(v);
+    res.json({ ok: true, profil: yeni, durum: temizDurum() });
+  });
+
+  r.post('/api/hermes/profil/sec', (req, res) => {
+    const id = String(req.body?.id || '');
+    const v = hermesOku();
+    if (!v.profiller.some(p => p.id === id)) return res.status(404).json({ error: 'Profil bulunamadı.' });
+    v.aktifProfilId = id;
+    hermesYaz(v);
+    res.json({ ok: true, durum: temizDurum() });
+  });
+
+  r.post('/api/hermes/profil/not', (req, res) => {
+    const not = String(req.body?.not || '').trim().slice(0, 200);
+    if (!not) return res.status(400).json({ error: 'Not boş olamaz.' });
+    const v = hermesOku();
+    const p = v.profiller.find(x => x.id === (req.body?.profilId || v.aktifProfilId));
+    if (!p) return res.status(404).json({ error: 'Profil bulunamadı.' });
+    p.notlar = [...p.notlar, not].slice(-15);
+    hermesYaz(v);
+    res.json({ ok: true, durum: temizDurum() });
+  });
+
+  r.delete('/api/hermes/profil/:id', (req, res) => {
+    const v = hermesOku();
+    if (req.params.id === 'genel') return res.status(400).json({ error: 'Varsayılan Genel profil silinemez.' });
+    v.profiller = v.profiller.filter(p => p.id !== req.params.id);
+    if (v.aktifProfilId === req.params.id) v.aktifProfilId = v.profiller[0]?.id || 'genel';
+    hermesYaz(v);
+    res.json({ ok: true, durum: temizDurum() });
   });
 
   // --- Beceriler CRUD ---
@@ -915,6 +1275,103 @@ export function hermesRouter(deps: {
     res.json({ ok: true, sorgu: q, sonuclar: gecmisAra(q, deps.getMessages()) });
   });
 
+  // --- İzole Kod Kum Havuzu (JavaScript & Python) ---
+  r.post('/api/hermes/sandbox', async (req, res) => {
+    const v = hermesOku();
+    if (!v.guvenlik.sandboxAcik) return res.status(403).json({ error: 'Kod Kum Havuzu Güvenlik ayarlarından kapalı.' });
+    const dil: SandboxDil = req.body?.dil === 'python' ? 'python' : 'js';
+    const kod = String(req.body?.kod || '');
+    const sonuc = await kumHavuzuCalistir(dil, kod);
+    v.istatistik.sandboxCalisma++;
+    hermesYaz(v);
+    res.json({ ...sonuc, durum: temizDurum() });
+  });
+
+  // --- Canlı Web Arama & Sayfa Okuyucu ---
+  r.get('/api/hermes/web/ara', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.status(400).json({ error: 'Arama metni boş.' });
+    const sonuclar = await webAra(q, 6);
+    res.json({ ok: true, sonuclar });
+  });
+
+  r.post('/api/hermes/web/oku', async (req, res) => {
+    const url = String(req.body?.url || '').trim();
+    if (!url) return res.status(400).json({ error: 'URL gerekli.' });
+    const s = await webSayfaOku(url, 5500);
+    if (!s.ok) return res.status(400).json(s);
+    const { temiz, uyari } = injectionTemizle(s.metin);
+    res.json({ ...s, metin: temiz, injectionUyari: uyari });
+  });
+
+  // --- MCP (Model Context Protocol) İstemci Yönetimi ---
+  r.post('/api/hermes/mcp', async (req, res) => {
+    const ad = String(req.body?.ad || '').trim().slice(0, 50);
+    const url = String(req.body?.url || '').trim();
+    const token = String(req.body?.token || '').trim();
+    if (!ad || !url) return res.status(400).json({ error: 'Sunucu adı ve URL gerekli.' });
+    if (!guvenliGenelUrl(url)) return res.status(400).json({ error: 'Yalnızca genel HTTPS/HTTP MCP adreslerine izin verilir.' });
+    try {
+      const araclar = await mcpAraclariKesfet(url, token || undefined);
+      const v = hermesOku();
+      const yeni: McpSunucu = {
+        id: 'mcp_' + crypto.randomBytes(4).toString('hex'),
+        ad,
+        url,
+        token: token || undefined,
+        aktif: true,
+        araclar,
+        sonKontrol: new Date().toISOString(),
+      };
+      v.mcpSunucular.unshift(yeni);
+      hermesYaz(v);
+      res.json({ ok: true, sunucu: { ...yeni, token: undefined }, durum: temizDurum() });
+    } catch (e: any) {
+      res.status(400).json({ error: String(e?.message || 'MCP sunucusuna bağlanılamadı') });
+    }
+  });
+
+  r.post('/api/hermes/mcp/:id/yenile', async (req, res) => {
+    const v = hermesOku();
+    const s = v.mcpSunucular.find(x => x.id === req.params.id);
+    if (!s) return res.status(404).json({ error: 'MCP sunucusu bulunamadı.' });
+    try {
+      s.araclar = await mcpAraclariKesfet(s.url, s.token);
+      s.sonKontrol = new Date().toISOString();
+      s.hata = undefined;
+      hermesYaz(v);
+      res.json({ ok: true, aracSayisi: s.araclar.length, durum: temizDurum() });
+    } catch (e: any) {
+      s.hata = String(e?.message || 'Yenilenemedi');
+      hermesYaz(v);
+      res.status(400).json({ error: s.hata });
+    }
+  });
+
+  r.post('/api/hermes/mcp/:id/cagir', async (req, res) => {
+    const v = hermesOku();
+    if (!v.guvenlik.mcpAcik) return res.status(403).json({ error: 'MCP araçları kapalı.' });
+    const s = v.mcpSunucular.find(x => x.id === req.params.id);
+    if (!s) return res.status(404).json({ error: 'MCP sunucusu bulunamadı.' });
+    const aracAdi = String(req.body?.arac || '').trim();
+    const argumanlar = req.body?.argumanlar && typeof req.body.argumanlar === 'object' ? req.body.argumanlar : {};
+    try {
+      const cikti = await mcpAracCalistir(s, aracAdi, argumanlar);
+      v.istatistik.mcpCagrisi++;
+      hermesYaz(v);
+      res.json({ ok: true, cikti, durum: temizDurum() });
+    } catch (e: any) {
+      res.status(400).json({ error: String(e?.message || 'Araç çağrısı başarısız') });
+    }
+  });
+
+  r.delete('/api/hermes/mcp/:id', (req, res) => {
+    const v = hermesOku();
+    v.mcpSunucular = v.mcpSunucular.filter(x => x.id !== req.params.id);
+    hermesYaz(v);
+    res.json({ ok: true, durum: temizDurum() });
+  });
+
   // --- Paralel Alt Ajanlar (Swarm) ---
   r.post('/api/hermes/alt-ajan', async (req, res) => {
     const gorev = String(req.body?.gorev || '').trim().slice(0, 500);
@@ -929,13 +1386,14 @@ export function hermesRouter(deps: {
     }
   });
 
-  // --- Zamanlanmış Otomasyonlar ---
+  // --- Zamanlanmış Otomasyonlar & Web Takibi ---
   r.post('/api/hermes/otomasyon/dogal', async (req, res) => {
     const ifade = String(req.body?.ifade || '').trim();
+    const takipUrl = String(req.body?.takipUrl || '').trim();
     const telegramGonder = req.body?.telegramGonder !== false;
     if (ifade.length < 4) return res.status(400).json({ error: 'Otomasyon talimatı çok kısa.' });
     try {
-      const oto = await dogalOtomasyonOlustur(ifade, telegramGonder);
+      const oto = await dogalOtomasyonOlustur(ifade, telegramGonder, takipUrl);
       res.json({ ok: true, otomasyon: oto, durum: temizDurum() });
     } catch (e: any) {
       res.status(500).json({ error: String(e?.message || 'Otomasyon oluşturulamadı') });
@@ -980,8 +1438,112 @@ export function hermesRouter(deps: {
     if (typeof req.body?.otoOgrenme === 'boolean') v.guvenlik.otoOgrenme = req.body.otoOgrenme;
     if (typeof req.body?.injectionKoruma === 'boolean') v.guvenlik.injectionKoruma = req.body.injectionKoruma;
     if (typeof req.body?.telegramKilidi === 'boolean') v.guvenlik.telegramKilidi = req.body.telegramKilidi;
+    if (typeof req.body?.sandboxAcik === 'boolean') v.guvenlik.sandboxAcik = req.body.sandboxAcik;
+    if (typeof req.body?.mcpAcik === 'boolean') v.guvenlik.mcpAcik = req.body.mcpAcik;
     hermesYaz(v);
     res.json({ ok: true, durum: temizDurum() });
+  });
+
+  // --- Çoklu Kanallar (Discord, Slack, WhatsApp, Genel Webhook, Home Assistant) ---
+  r.post('/api/hermes/kanallar', (req, res) => {
+    const v = hermesOku();
+    if (typeof req.body?.discordWebhook === 'string') {
+      const s = req.body.discordWebhook.trim();
+      v.kanallar.discordWebhook = s && guvenliGenelUrl(s) ? s : '';
+    }
+    if (typeof req.body?.slackWebhook === 'string') {
+      const s = req.body.slackWebhook.trim();
+      v.kanallar.slackWebhook = s && guvenliGenelUrl(s) ? s : '';
+    }
+    if (typeof req.body?.genelWebhook === 'string') {
+      const s = req.body.genelWebhook.trim();
+      v.kanallar.genelWebhook = s && guvenliGenelUrl(s) ? s : '';
+    }
+    if (req.body?.whatsapp && typeof req.body.whatsapp === 'object') {
+      const w = req.body.whatsapp;
+      if (typeof w.phoneNumberId === 'string') v.kanallar.whatsapp.phoneNumberId = w.phoneNumberId.trim();
+      if (typeof w.accessToken === 'string' && w.accessToken.trim()) v.kanallar.whatsapp.accessToken = w.accessToken.trim();
+      if (typeof w.hedefNumara === 'string') v.kanallar.whatsapp.hedefNumara = w.hedefNumara.trim();
+      if (!v.kanallar.whatsapp.gizli) v.kanallar.whatsapp.gizli = crypto.randomBytes(16).toString('hex');
+      if (!v.kanallar.whatsapp.verifyToken) v.kanallar.whatsapp.verifyToken = 'jrv_' + crypto.randomBytes(8).toString('hex');
+      v.kanallar.whatsapp.aktif = Boolean(v.kanallar.whatsapp.phoneNumberId && v.kanallar.whatsapp.accessToken);
+    }
+    if (req.body?.homeAssistant && typeof req.body.homeAssistant === 'object') {
+      const ha = req.body.homeAssistant;
+      if (typeof ha.url === 'string') {
+        const s = ha.url.trim();
+        v.kanallar.homeAssistant.url = s && guvenliGenelUrl(s) ? s.replace(/\/+$/, '') : '';
+      }
+      if (typeof ha.token === 'string' && ha.token.trim()) v.kanallar.homeAssistant.token = ha.token.trim();
+      v.kanallar.homeAssistant.aktif = Boolean(v.kanallar.homeAssistant.url && v.kanallar.homeAssistant.token);
+    }
+    hermesYaz(v);
+    res.json({ ok: true, durum: temizDurum() });
+  });
+
+  r.post('/api/hermes/kanallar/test', async (_req, res) => {
+    const gonderilen = await kanallaraGonder('⚡ Jarvis Mark V · Kanal Testi', 'Tüm bağlı Hermes bildirim kanalları canlı ve hazır efendim!');
+    if (!gonderilen.length) return res.status(400).json({ error: 'Hiçbir aktif kanal bulunamadı veya gönderim başarısız oldu.' });
+    res.json({ ok: true, gonderilen });
+  });
+
+  r.get('/api/hermes/ha/durum', async (_req, res) => {
+    const s = await homeAssistantDurum();
+    if (!s.ok) return res.status(400).json(s);
+    res.json(s);
+  });
+
+  r.post('/api/hermes/ha/servis', async (req, res) => {
+    const domain = String(req.body?.domain || '').trim();
+    const service = String(req.body?.service || '').trim();
+    const entityId = String(req.body?.entityId || '').trim();
+    if (!domain || !service || !entityId) return res.status(400).json({ error: 'domain, service ve entityId gerekli.' });
+    const s = await homeAssistantServis(domain, service, entityId);
+    if (!s.ok) return res.status(400).json(s);
+    res.json(s);
+  });
+
+  // --- WhatsApp Cloud API 7/24 Webhook (Doğrulama + Gelen Mesaj) ---
+  r.get('/api/whatsapp/webhook/:gizli', async (req, res) => {
+    await bulutSahipYukle();
+    const v = hermesOku();
+    if (
+      v.kanallar.whatsapp.gizli &&
+      req.params.gizli === v.kanallar.whatsapp.gizli &&
+      req.query['hub.verify_token'] === v.kanallar.whatsapp.verifyToken
+    ) {
+      return res.status(200).send(String(req.query['hub.challenge'] || ''));
+    }
+    return res.status(403).end();
+  });
+
+  r.post('/api/whatsapp/webhook/:gizli', async (req, res) => {
+    try {
+      await bulutSahipYukle();
+      const v = hermesOku();
+      const wa = v.kanallar.whatsapp;
+      if (!wa.aktif || !wa.gizli || req.params.gizli !== wa.gizli) return res.status(403).end();
+      const msg = req.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+      const from = String(msg?.from || '').replace(/[^\d]/g, '');
+      const text = String(msg?.text?.body || '').trim();
+      if (!from || !text) return res.json({ ok: true });
+      const izinli = wa.hedefNumara.replace(/[^\d]/g, '');
+      if (izinli && from !== izinli) return res.json({ ok: true });
+      const { temiz } = injectionTemizle(text);
+      deps.pushMessage({ role: 'user', text: `💬 [WhatsApp] ${temiz}`, device: 'telefon', at: new Date().toISOString() });
+      const yanit = await deps.soruSor(temiz);
+      deps.pushMessage({ role: 'assistant', text: yanit, device: 'telefon', at: new Date().toISOString() });
+      await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(wa.phoneNumberId)}/messages`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${wa.accessToken}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ messaging_product: 'whatsapp', to: from, type: 'text', text: { body: yanit.slice(0, 3900) } }),
+      }).catch(() => {});
+      void konusmadanOgren(temiz, yanit, deps.broadcast);
+      return res.json({ ok: true });
+    } catch {
+      return res.json({ ok: true });
+    }
   });
 
   // --- Telegram Bağlantı & Webhook ---

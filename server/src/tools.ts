@@ -13,6 +13,9 @@ import { gokyuzuArac } from './gok.js';
 import { bekciArac } from './bekci/index.js';
 import { toplantiArac } from './toplanti/index.js';
 import { dosyaListele, dosyaOku, dosyaSil, dosyaYaz, gorevEkle, gorevGuncelle, gorevListele, gorevSil, sistemDurumu, uygulamaAc, type GorevOncelik } from './pc.js';
+import { hermesOku, hermesYaz, homeAssistantDurum, homeAssistantServis, injectionTemizle, mcpAracBulVeCalistir } from './hermes.js';
+import { webAra, webSayfaOku } from './mcp.js';
+import { kumHavuzuCalistir } from './sandbox.js';
 
 // Not: `strict` alanı bilerek yok (RouteLLM 400 döndürebiliyor).
 export const TOOLS = [
@@ -390,6 +393,81 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'web_ara',
+      description: 'İnternette canlı web araması yapar (DuckDuckGo + Wikipedia). Güncel ürün, belge, fiyat, teknoloji, araştırma veya haber dışı web sorularında kullanılır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          sorgu: { type: 'string', description: 'Aranacak anahtar kelimeler' },
+        },
+        required: ['sorgu'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'web_sayfa_oku',
+      description: 'Verilen genel bir https/http web sayfasının metnini canlı okuyup özetlemek/analiz etmek için getirir.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'Okunacak genel web adresi (https://...)' },
+        },
+        required: ['url'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'kod_calistir',
+      description: 'İzole Hermes kod kum havuzunda (JavaScript veya Python) kod çalıştırıp kesin hesaplama, veri işleme, olasılık simülasyonu veya algoritma doğrulaması yapar.',
+      parameters: {
+        type: 'object',
+        properties: {
+          dil: { type: 'string', enum: ['js', 'python'], description: 'Varsayılan js (en hızlı)' },
+          kod: { type: 'string', description: 'Çalıştırılacak güvenli hesaplama kodu (sonucu console.log veya print ile yaz)' },
+        },
+        required: ['kod'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mcp_arac_cagir',
+      description: 'Kullanıcının Hermes üzerinden bağladığı harici MCP sunucularındaki keşfedilmiş bir aracı çağırır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          arac: { type: 'string', description: 'MCP aracının tam adı' },
+          argumanlar: { type: 'object', description: 'Araca gönderilecek JSON parametreleri' },
+        },
+        required: ['arac'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'home_assistant_kontrol',
+      description: 'Kullanıcının Hermes üzerinden bağladığı gerçek Home Assistant akıllı ev cihazlarını listeler veya aç/kapat servisi çalıştırır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          islem: { type: 'string', enum: ['durum', 'servis'] },
+          domain: { type: 'string', description: 'servis için alan (ör. light, switch, climate)' },
+          service: { type: 'string', description: 'servis adı (ör. turn_on, turn_off, toggle)' },
+          entity_id: { type: 'string', description: 'Cihaz kimliği (ör. light.salon)' },
+        },
+        required: ['islem'],
+      },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -641,6 +719,48 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     } catch (e: any) {
       return JSON.stringify({ ok: false, hata: e?.message || String(e) });
     }
+  }
+  if (name === 'web_ara') {
+    const sorgu = String(args.sorgu ?? '').trim();
+    progress(`web taranıyor: ${sorgu.slice(0, 40)}`);
+    const sonuclar = await webAra(sorgu, 6);
+    progress(`${sonuclar.length} web sonucu bulundu`);
+    return JSON.stringify({ ok: true, sonuclar });
+  }
+  if (name === 'web_sayfa_oku') {
+    const url = String(args.url ?? '').trim();
+    progress(`sayfa okunuyor: ${url.slice(0, 50)}`);
+    const s = await webSayfaOku(url, 4500);
+    if (!s.ok) return JSON.stringify(s);
+    const { temiz } = injectionTemizle(s.metin);
+    progress(`sayfa okundu: ${s.baslik.slice(0, 40)}`);
+    return JSON.stringify({ ok: true, url: s.url, baslik: s.baslik, metin: temiz });
+  }
+  if (name === 'kod_calistir') {
+    const v = hermesOku();
+    if (!v.guvenlik.sandboxAcik) return JSON.stringify({ ok: false, hata: 'Kod Kum Havuzu Güvenlik ayarlarından kapalı.' });
+    const dil = args.dil === 'python' ? 'python' : 'js';
+    progress(`kum havuzunda ${dil.toUpperCase()} kodu çalışıyor`);
+    const s = await kumHavuzuCalistir(dil, String(args.kod ?? ''));
+    v.istatistik.sandboxCalisma++;
+    hermesYaz(v);
+    progress(s.ok ? `kod tamamlandı (${s.sureMs} ms)` : `kod hatası: ${s.hata?.slice(0, 50) || ''}`);
+    return JSON.stringify(s);
+  }
+  if (name === 'mcp_arac_cagir') {
+    const arac = String(args.arac ?? '').trim();
+    progress(`MCP aracı çağrılıyor: ${arac}`);
+    const s = await mcpAracBulVeCalistir(arac, args.argumanlar && typeof args.argumanlar === 'object' ? args.argumanlar : {});
+    progress(s.ok ? `MCP tamamlandı (${s.sunucu})` : `MCP hatası: ${s.hata?.slice(0, 50) || ''}`);
+    return JSON.stringify(s);
+  }
+  if (name === 'home_assistant_kontrol') {
+    if (args.islem === 'durum') {
+      progress('Home Assistant cihazları okunuyor');
+      return JSON.stringify(await homeAssistantDurum());
+    }
+    progress(`Home Assistant servisi: ${args.domain}.${args.service}`);
+    return JSON.stringify(await homeAssistantServis(String(args.domain ?? ''), String(args.service ?? ''), String(args.entity_id ?? '')));
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }
