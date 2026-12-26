@@ -551,16 +551,37 @@ app.use(sunumRouter());
 app.use(yuzlerRouter());
 app.get('/api/bulut/eslestir', bulutEslestirmeYaniti);
 
-// Android Yüzen Küre: tarayıcı açmadan doğrudan metin + sesli cevap
+// Android Yüzen Küre & Varsayılan Asistan: tarayıcı açmadan doğrudan metin + ekran görüntüsü (Vision) + sesli cevap
 app.post('/api/asistan/sor', async (req, res) => {
-  const text = hitapDuzelt(String(req.body?.text || '').trim().slice(0, 1200));
-  if (!text) return res.status(400).json({ ok: false, error: 'Soru boş olamaz' });
-  const history = state.messages.slice(-16);
-  const userMsg: StoredMessage = { role: 'user', text, device: 'tablet', at: new Date().toISOString() };
+  const hamText = hitapDuzelt(String(req.body?.text || '').trim().slice(0, 1200));
+  const rawImage = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') && req.body.image.length < 8_000_000
+    ? req.body.image
+    : undefined;
+  const screenText = typeof req.body?.screenText === 'string' ? req.body.screenText.trim().slice(0, 2500) : '';
+
+  if (!hamText && !rawImage && !screenText) {
+    return res.status(400).json({ ok: false, error: 'Soru veya ekran görüntüsü gerekli' });
+  }
+
+  const soru = hamText || 'Tabletimin ekranındaki görüntüyü dikkatlice incele. Ekranda bir soru, test, problem veya metin varsa doğru cevabı ve kısa, net açıklamasını ver; bir uygulama ya da sayfa açıksa ne gördüğünü kısaca özetle ve yardımcı ol.';
+  const tamSoru = screenText
+    ? `${soru}\n\n[Tablet ekranındaki uygulama / metin bilgisi]\n${screenText}`
+    : rawImage
+      ? `${soru}\n\n[Not: Kullanıcının tablet ekranının anlık görüntüsü ekli. Ekrandaki soruları, yazıları veya uygulamayı doğrudan okuyup net, kısa ve anlaşılır yanıtla.]`
+      : soru;
+
+  const history = state.messages.slice(-14);
+  const userMsg: StoredMessage = {
+    role: 'user',
+    text: rawImage ? `📸 [Ekran] ${hamText || 'Ekranı incele'}` : soru,
+    device: 'tablet',
+    at: new Date().toISOString(),
+  };
   state.messages.push(userMsg);
   try {
     const reply = await runJarvis({
-      text,
+      text: tamSoru,
+      image: rawImage,
       device: 'tablet',
       prevDevice: state.lastDevice,
       photoMode: state.photoMode,

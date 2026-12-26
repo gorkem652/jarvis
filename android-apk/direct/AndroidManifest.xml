@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gorkemyorulmaz.jarvis"
-    android:versionCode="5"
-    android:versionName="3.0.0">
+    android:versionCode="6"
+    android:versionName="4.0.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -57,6 +58,45 @@
             </intent-filter>
         </activity>
 
+        <!-- Ana Ekran tuşu / Varsayılan Asistan yedek giriş noktası -->
+        <activity
+            android:name=".AssistActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Ekran yakalama izin aktivitesi (şeffaf) -->
+        <activity
+            android:name=".EkranIzinActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Varsayılan Dijital Asistan (Ana Ekran tuşuna basılı tutma + otomatik ekran görüntüsü) -->
+        <service
+            android:name=".JarvisAsistanServisi"
+            android:exported="true"
+            android:label="Jarvis Asistan"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".JarvisAsistanOturumServisi"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!-- Yüzen Jarvis Küresi servisi -->
         <service
             android:name=".JarvisKureServisi"
             android:exported="false"
@@ -65,5 +105,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating Jarvis AI assistant overlay orb" />
         </service>
+
+        <!-- Android 14/15 uyumlu ekran yakalama servisi -->
+        <service
+            android:name=".EkranYakalaServisi"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>

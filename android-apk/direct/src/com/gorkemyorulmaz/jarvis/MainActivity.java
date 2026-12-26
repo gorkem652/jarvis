@@ -584,5 +584,19 @@ public class MainActivity extends Activity {
         public void dosyaKaydet(String dosyaAdi, String base64Veri) {
             runOnUiThread(() -> dosyaKaydetIc(dosyaAdi, base64Veri));
         }
+
+        @JavascriptInterface
+        public void asistanAyarAc() {
+            runOnUiThread(() -> {
+                Toast.makeText(MainActivity.this, "Dijital asistan uygulaması → Jarvis seç, sonra Ana Ekran tuşuna basılı tut!", Toast.LENGTH_LONG).show();
+                try {
+                    startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+                } catch (Exception e) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
     }
 }

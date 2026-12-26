@@ -144,6 +144,15 @@ export default function Mark2(p: Mark2Props) {
                 🔵 YÜZEN KÜRE
               </button>
             )}
+            {typeof (window as any).JarvisAndroid?.asistanAyarAc === 'function' && (
+              <button
+                className="jx-hey-btn"
+                onClick={() => (window as any).JarvisAndroid.asistanAyarAc()}
+                title="Ana ekran tuşuna basılı tutunca Jarvis açılsın (Varsayılan Dijital Asistan)"
+              >
+                ⚡ ASİSTAN YAP
+              </button>
+            )}
             {p.onHeyJarvis && (
               <button className={`jx-hey-btn${p.heyJarvis ? ' on' : ''}`} onClick={p.onHeyJarvis} title="Eller serbest 'Hey Jarvis' sürekli dinleme">
                 {p.heyJarvis ? '🎙 HEY JARVİS · AÇIK' : '🎙 HEY JARVİS'}
