@@ -9,28 +9,49 @@ import { BulutGiris } from './components/BulutGiris'
 import { auth, cikisYap, onIdTokenChanged, profilKaydet } from './lib/firebase'
 import { registerSW } from 'virtual:pwa-register'
 
-// ---- Yeni sürüm: dakikada bir kontrol. Yeni service worker sayfayı devraldığında, Jarvis boştayken (konuşmuyor,
-// düşünmüyor, dinlemiyor, video/kamera yayını yok, yazı yazılmıyor) ya da sekme arka plandayken kendiliğinden yenile.
-const busy = () =>
-  document.visibilityState === 'visible' &&
-  !!document.querySelector('.state-speaking, .state-thinking, .state-listening, .video-panel, .camdev-live, .campanel, input:focus, textarea:focus')
+// ---- Yeni sürüm: yalnızca uygulama arka plandayken sessizce yenile (ekran açıkken 2 sn kapatıp açma yapmasın!)
 let pending = false
 const hadController = !!navigator.serviceWorker?.controller
 navigator.serviceWorker?.addEventListener('controllerchange', () => { if (hadController) pending = true })
-registerSW({ immediate: true, onRegisteredSW(_url, reg) { if (reg) setInterval(() => reg.update().catch(() => {}), 60_000) } })
-setInterval(() => { if (pending && !busy()) { pending = false; location.reload() } }, 3000)
+registerSW({ immediate: true, onRegisteredSW(_url, reg) { if (reg) setInterval(() => reg.update().catch(() => {}), 5 * 60_000) } })
+document.addEventListener('visibilitychange', () => {
+  if (pending && document.visibilityState === 'hidden') {
+    pending = false
+    location.reload()
+  }
+})
 
 // Kamera rolündeki cihaz (eski iPhone) Jarvis arayüzünü değil kamera ekranını açar; ayrı parça olarak yüklenir.
 const CameraDevice = lazy(() => import('./camera/CameraDevice'))
 
+function getAndroidAppKey(): string {
+  try {
+    return ((window as unknown as { JarvisAndroid?: { anahtarAl?: () => string } }).JarvisAndroid?.anahtarAl?.() || '').trim()
+  } catch {
+    return ''
+  }
+}
+
 /** Bulut modunda Google ile Giriş; yerel modda isteğe bağlı ACCESS_TOKEN kapısı */
 function Root() {
-  const [durum, setDurum] = useState<'?' | 'ok' | 'token' | 'bulut'>('?')
+  // Android yerel uygulamasında eşleştirme anahtarı zaten hazır: 0 ms'de doğrudan HUD'u aç (siyah bekleme yok!)
+  const ilkAndroidAnahtar = getAndroidAppKey()
+  const [durum, setDurum] = useState<'?' | 'ok' | 'token' | 'bulut'>(ilkAndroidAnahtar ? 'ok' : '?')
   const [bulutHata, setBulutHata] = useState<string | null>(null)
 
   useEffect(() => {
     let iptal = false
     let unsub: (() => void) | null = null
+
+    // Android uygulaması: anahtar zaten X-Jarvis-Key olarak her istekte gidiyor; HttpOnly çerezi arka planda tazele
+    if (ilkAndroidAnahtar) {
+      fetch('/api/bulut/uygulama-oturum', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Jarvis-Key': ilkAndroidAnahtar },
+        body: JSON.stringify({ key: ilkAndroidAnahtar }),
+      }).catch(() => {})
+      return
+    }
 
     fetch('/api/bulut/durum', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : { bulut: false }))
@@ -38,23 +59,6 @@ function Root() {
       .then(async (d: { bulut?: boolean }) => {
         if (iptal) return
         if (d.bulut) {
-          // Android yerel uygulaması: eşleştirme anahtarı veya kalıcı HttpOnly oturum çerezi varsa doğrudan HUD'a geç
-          const android = (window as unknown as { JarvisAndroid?: { anahtarAl?: () => string } }).JarvisAndroid
-          const appKey = android?.anahtarAl?.()?.trim() || ''
-          if (appKey) {
-            try {
-              const r = await fetch('/api/bulut/uygulama-oturum', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Jarvis-Key': appKey },
-                body: JSON.stringify({ key: appKey }),
-              })
-              if (!iptal && r.ok) {
-                setBulutHata(null)
-                setDurum('ok')
-                return
-              }
-            } catch { /* normal akışa devam */ }
-          }
           try {
             const k = await fetch('/api/bulut/uygulama-kontrol', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
             if (!iptal && k?.aktif) {

@@ -33,12 +33,25 @@ export function saveDevice(d: Device) { safeSet('jarvis.device', d); }
 
 export let authToken = '';
 export const setAuthToken = (t: string) => { authToken = t; };
-export const authHeaders = (): Record<string, string> => ({
-  ...(token ? { 'x-jarvis-token': token } : {}),
-  ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-});
-export const authQuery = () =>
-  `${token ? `&token=${encodeURIComponent(token)}` : ''}${authToken ? `&idToken=${encodeURIComponent(authToken)}` : ''}`;
+const androidKey = (): string => {
+  try {
+    return ((window as unknown as { JarvisAndroid?: { anahtarAl?: () => string } }).JarvisAndroid?.anahtarAl?.() || '').trim();
+  } catch {
+    return '';
+  }
+};
+export const authHeaders = (): Record<string, string> => {
+  const k = androidKey();
+  return {
+    ...(token ? { 'x-jarvis-token': token } : {}),
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    ...(k ? { 'X-Jarvis-Key': k } : {}),
+  };
+};
+export const authQuery = () => {
+  const k = androidKey();
+  return `${token ? `&token=${encodeURIComponent(token)}` : ''}${authToken ? `&idToken=${encodeURIComponent(authToken)}` : ''}${k ? `&kkey=${encodeURIComponent(k)}` : ''}`;
+};
 
 export const headers = (): HeadersInit => ({ 'Content-Type': 'application/json', ...authHeaders() });
 

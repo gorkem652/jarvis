@@ -71,9 +71,11 @@ export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   PROVIDER = s;
   API_KEY = cfg?.anahtar?.trim() ?? '';
   BASE_URL = adresDuzelt(s.id, cfg?.adres?.trim() || s.baseUrl);
-  CHAT_MODEL = m.chat || v.chat || '';
+  const hamChat = m.chat || v.chat || '';
+  CHAT_MODEL = s.id === 'gemini' && /^gemini-4-neon$/i.test(hamChat) ? 'gemini-2.5-flash' : hamChat;
   // Sohbet modeli görüntü de anlıyorsa (Gemini, OpenAI, Claude) seçilen sohbet modeli; ayrı görüntü modeli varsa (Groq, Abacus) o
-  VISION_MODEL = m.vision || (v.vision && v.vision !== v.chat ? v.vision : CHAT_MODEL);
+  const hamVis = m.vision || (v.vision && v.vision !== v.chat ? v.vision : CHAT_MODEL);
+  VISION_MODEL = s.id === 'gemini' && /^gemini-4-neon$/i.test(hamVis) ? 'gemini-2.5-flash' : hamVis;
   PHOTO_MODEL = s.id === 'abacus' ? m.vision || CHAT_MODEL : VISION_MODEL;
   STT_MODEL = s.stt ? m.stt || v.stt || '' : '';
   TTS_MODEL = s.tts === 'speech' || s.tts === 'gemini-tts' ? m.tts || v.tts || '' : '';

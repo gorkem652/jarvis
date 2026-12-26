@@ -533,12 +533,16 @@ async function getNewsStats(): Promise<NewsStats> {
 
 // ---------- Sistem: beyin (model servisi) gecikmesi ----------
 
-const pingRouteLLM = cached<{ ms: number; ok: boolean }>(60_000, 60_000, 'RouteLLM gecikmesi', async () => {
+const pingRouteLLM = cached<{ ms: number; ok: boolean }>(60_000, 15_000, 'RouteLLM gecikmesi', async () => {
   if (!API_KEY && !PROVIDER.anahtarsiz) return { ms: 0, ok: false };
+  const target = PROVIDER.id === 'gemini'
+    ? `${BASE_URL}/models/gemini-2.5-flash`
+    : `${BASE_URL}/models`;
   const t0 = performance.now();
-  const r = await fetch(`${BASE_URL}/models`, { headers: yetki(), signal: AbortSignal.timeout(FETCH_TIMEOUT) });
-  await r.arrayBuffer();
-  return { ms: Math.round(performance.now() - t0), ok: r.ok };
+  const r = await fetch(target, { headers: yetki(), signal: AbortSignal.timeout(4500) });
+  const ms = Math.round(performance.now() - t0);
+  void r.body?.cancel().catch(() => {});
+  return { ms, ok: r.ok };
 });
 
 // ---------- Demo modu: açıkça "demo" etiketli örnek veri ----------

@@ -330,9 +330,9 @@ export async function bulutYetkiKontrol(req: Request, res: Response, next: NextF
     } catch { /* standart Firebase kontrolüne düş */ }
   }
 
-  // Android Yüzen Jarvis Küresi doğrudan asistan & ses anahtarı (yalnızca /asistan/sor ve /tts için geçerli)
+  // Android yerel uygulaması & Yüzen Jarvis Küresi anahtarı — tüm /api uçları için anında geçerli (0 ms açılış)
   const kureAnahtar = (req.header('x-jarvis-key') || String(req.query.kkey || '')).trim();
-  if (kureAnahtar && (req.path === '/asistan/sor' || req.path === '/tts')) {
+  if (kureAnahtar) {
     try {
       await sahipUidYukle();
       const beklenen = companionKeyOku();
@@ -345,7 +345,7 @@ export async function bulutYetkiKontrol(req: Request, res: Response, next: NextF
         return next();
       }
     } catch { /* standart Firebase kontrolüne düş */ }
-    return res.status(401).json({ error: 'Yüzen Küre eşleştirme anahtarı geçersiz. Uygulamadan yeniden eşleştirin.' });
+    return res.status(401).json({ error: 'Eşleştirme anahtarı geçersiz. Uygulamadan yeniden bağlanın.' });
   }
 
   const idToken = idTokenCikar(req);
