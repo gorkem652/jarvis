@@ -10,7 +10,7 @@ import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 const LOCAL_MODEL = '/models/selfie_segmenter_landscape.tflite';
 const REMOTE_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite';
 const WASM = '/mediapipe/wasm';
-const IN_W = 256;
+const IN_W = 160;
 
 async function modelPath(): Promise<string> {
   try {
@@ -47,11 +47,11 @@ export class PersonCutout {
 
   constructor(seg: ImageSegmenter) { this.seg = seg; }
 
-  /** Yeni kamera karesi geldiyse (2 karede bir) maskeyi güncelle */
+  /** Yeni kamera karesi geldiyse (4 karede bir, 160px) maskeyi güncelle: el takibini yavaşlatmasın */
   update(video: HTMLVideoElement, now: number) {
     if (video.readyState < 2 || !video.videoWidth || video.currentTime === this.lastT) return;
     this.lastT = video.currentTime;
-    if (this.frame++ % 2) return;
+    if (this.frame++ % 4) return;
     this.vw = video.videoWidth; this.vh = video.videoHeight;
     const iw = IN_W, ih = Math.round((IN_W * video.videoHeight) / video.videoWidth);
     if (this.inCanvas.width !== iw || this.inCanvas.height !== ih) { this.inCanvas.width = iw; this.inCanvas.height = ih; }

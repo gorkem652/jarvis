@@ -131,6 +131,23 @@ export async function routellm<T = any>(path: string, body?: unknown, method = b
   return JSON.parse(text) as T;
 }
 
+/** Çalışmayan/takılan modelleri 15 dakika soğumaya alır; her soruda 35 sn beklemeyi önler */
+const bozukModeller = new Map<string, number>();
+const BOZUK_SURE_MS = 15 * 60_000;
+export function modelBozukIsaretle(m: string) {
+  if (m) bozukModeller.set(m, Date.now() + BOZUK_SURE_MS);
+}
+export function modelBozukMu(m: string): boolean {
+  const son = bozukModeller.get(m);
+  if (!son) return false;
+  if (Date.now() > son) {
+    bozukModeller.delete(m);
+    return false;
+  }
+  return true;
+}
+beyinDinle(() => bozukModeller.clear());
+
 export interface StreamResult {
   content: string;
   tool_calls: NonNullable<ChatMessage['tool_calls']>;
@@ -147,15 +164,26 @@ export interface StreamResult {
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
   const t0 = performance.now();
-  const timeout = AbortSignal.timeout(35_000);
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const res = await fetch(BASE_URL + '/chat/completions', {
-    method: 'POST',
-    headers: { ...yetki(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, stream: true }),
-    signal: combined, // Toplantı Odası: kullanıcı araya girince iptal; genel sohbette 35 sn zaman aşımı
-  });
-  if (!res.ok || !res.body) throw new RouteLLMError(res.status, await res.text());
+  const ilkBaytAc = new AbortController();
+  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 7_500);
+  const timeout = AbortSignal.timeout(25_000);
+  const combined = signal ? AbortSignal.any([signal, timeout, ilkBaytAc.signal]) : AbortSignal.any([timeout, ilkBaytAc.signal]);
+  let res: Response;
+  try {
+    res = await fetch(BASE_URL + '/chat/completions', {
+      method: 'POST',
+      headers: { ...yetki(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, stream: true }),
+      signal: combined,
+    });
+  } catch (e) {
+    clearTimeout(ilkBaytTimer);
+    throw e;
+  }
+  if (!res.ok || !res.body) {
+    clearTimeout(ilkBaytTimer);
+    throw new RouteLLMError(res.status, await res.text());
+  }
   const dec = new TextDecoder();
   let buf = '';
   let content = '';
@@ -168,8 +196,10 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
     if (!t.startsWith('{') || !t.endsWith('}')) return false;
     try { JSON.parse(t); return true; } catch { return false; }
   };
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-    buf += dec.decode(chunk, { stream: true });
+  try {
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      clearTimeout(ilkBaytTimer);
+      buf += dec.decode(chunk, { stream: true });
     let nl: number;
     while ((nl = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, nl).trim();
@@ -225,6 +255,9 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
         onContent?.(d.content, content);
       }
     }
+    }
+  } finally {
+    clearTimeout(ilkBaytTimer);
   }
   return {
     content,

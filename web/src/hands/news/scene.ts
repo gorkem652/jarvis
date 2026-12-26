@@ -868,7 +868,7 @@ export class NewsScene implements SpaceScene {
   update(hands: TrackedHand[], now: number, dt: number): { mode: string; holds: HoldState[] } {
     const holds: HoldState[] = [];
     if (this.root.style.display === 'none') return { mode: 'haber', holds };
-    this.jest.kilitGerekli = !this.demo;
+    this.jest.kilitGerekli = false;
     for (const o of this.jest.update(hands, now, holds)) this.uygula(o, now);
     if (!hands.some(h => h.gesture === 'isaret')) this.karusel.hover = -1;
     this.karusel.update(dt, this.W, this.H);

@@ -168,7 +168,7 @@ export function modelSec(s: Saglayici, rol: Rol, liste: string[]): string | unde
   return s.varsayilan[rol];
 }
 
-const GEMINI_YEDEK = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
+const GEMINI_YEDEK = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
 const GEMINI_SOHBET_DISI = /embedding|imagen|image|nano-banana|veo|tts|audio|realtime|aqa|bison|learnlm|robotics|computer-use|deep-research|live|transcribe|decision/i;
 
 /** Birincil sohbet modeli yoğun (503) ya da erişilemezse denenebilecek yedek sohbet modelleri */

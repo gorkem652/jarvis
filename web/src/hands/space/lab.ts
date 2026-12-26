@@ -75,7 +75,7 @@ export function durumOf(g: Gezegen, Tc: number): YuzeyDurum {
 
 const ybMi = (r: number) => r >= YB_IC && r <= YB_DIS;
 /** Açılış animasyonu süresi (ms) */
-const INTRO_MS = 3200;
+const INTRO_MS = 1100;
 /** İç gezegenler görünümünün yakınlaştırma çarpanı (Mars yörüngesi ekrana sığar) */
 const ZOOM_IC = Math.sqrt(30.6 / 1.68);
 /** Kısa dokunuş: bu süreden kısa ve kıpırdamadan bırakılan çimdik (ms) */
@@ -435,9 +435,29 @@ export class LabBrain implements SpaceScene {
     for (const lp of this.planets) {
       if (lp.gone) continue;
       const d = Math.hypot(lp.sx - p.x, lp.sy - p.y);
-      if (d < Math.max(28, lp.rpx * lp.grow * 1.8) + pay && d < bd) { best = lp; bd = d; }
+      if (d < Math.max(54, lp.rpx * lp.grow * 2.4) + pay && d < bd) { best = lp; bd = d; }
     }
     return best;
+  }
+
+  /** Ekranda bir gezegene doğrudan dokunma: odaklanır/yakınlaşır */
+  dokunSec(p: P, now: number): boolean {
+    if (this.odak && this.odakK > 0.5) {
+      for (const q of this.odakPos) {
+        if (q.c === this.odak) continue;
+        if (Math.hypot(q.x - p.x, q.y - p.y) < Math.max(46, q.r * 1.7)) {
+          this.selected = q.c;
+          this.sfx.hover();
+          return true;
+        }
+      }
+      return false;
+    }
+    const lp = this.nearest(p, 20);
+    if (!lp) return false;
+    this.command({ tip: 'odak', govde: lp.g }, now);
+    this.sfx.hover();
+    return true;
   }
 
   private acquire(h: TrackedHand, s: HS, now: number) {
@@ -448,13 +468,13 @@ export class LabBrain implements SpaceScene {
       for (const q of this.odakPos) {
         if (q.c === this.odak) continue;
         const d = Math.hypot(q.x - h.shape.pinchPt.x, q.y - h.shape.pinchPt.y);
-        if (d < Math.max(30, q.r * 1.3) && (!best || d < best.d)) best = { c: q.c, d };
+        if (d < Math.max(46, q.r * 1.7) && (!best || d < best.d)) best = { c: q.c, d };
       }
       if (best) { this.selected = best.c; this.sfx.hover(); s.blocked = true; return; }
       s.bos = true;
       return;
     }
-    const lp = this.nearest(h.shape.pinchPt, 6);
+    const lp = this.nearest(h.shape.pinchPt, 16);
     if (lp && !lp.heldBy) {
       lp.heldBy = h.id; lp.detached = false; lp.grabPt = { ...h.shape.pinchPt };
       const sm = this.sim, i = lp.i;

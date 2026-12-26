@@ -37,24 +37,24 @@ export type JestOlay =
   | { tip: 'basparmak' }
   | { tip: 'mikrofon' };
 
-const HOLD_MS = 1000;
-const MIC_MS = 600;
+const HOLD_MS = 700;
+const MIC_MS = 500;
 /** Kilit: avuç bu kadar sabit durunca; kayıp bu kadar sürünce kilit açılır */
-export const KILIT_MS = 600;
-const KAYIP_MS = 400;
+export const KILIT_MS = 320;
+const KAYIP_MS = 450;
 /** Kilitlendikten hemen sonra eylem yok (kilitleyen el açıkken "aç" sayılmasın) */
-const KILIT_SONRASI = 350;
+const KILIT_SONRASI = 200;
 /** İki elle yakınlaştırma eşikleri (oran) ve bir seviyeden sonra bekleme */
-export const YAKIN = 1.45, UZAK = 0.7;
+export const YAKIN = 1.38, UZAK = 0.74;
 /** ✊→🖐 aç: yumruk en az YUMRUK_EN_AZ, en çok KAPAT_MS sürmüş; açılış ACILIS_MS içinde. ✊ KAPAT_MS tutulursa kapat */
-const YUMRUK_EN_AZ = 180, ACILIS_MS = 450;
-export const KAPAT_MS = 800;
+const YUMRUK_EN_AZ = 140, ACILIS_MS = 500;
+export const KAPAT_MS = 620;
 /** "KAPAT" halkası yumruk bu kadar sürünce görünür (kısa yumruk açmak içindir) */
-const KAPAT_HALKA = 300;
+const KAPAT_HALKA = 260;
 /** Kapattıktan sonra el gevşeyip açılınca kart yeniden açılmasın (ve tersi) */
-const AC_KAPAT_BEKLE = 1300;
+const AC_KAPAT_BEKLE = 850;
 /** Tutuşta bu kadar oynamadan "sürükleme" sayılmaz (çekmeyle karışmasın) */
-const SURUKLE_ESIK = 0.35;
+const SURUKLE_ESIK = 0.22;
 
 interface ElDurum {
   /** Kilit: dolmaya başladığı an (0: dolmuyor), kilitlendiği an (0: kilitli değil), kolun aşağıda olduğu an */
@@ -77,8 +77,8 @@ export class HaberJest {
   private acAt = -1e9;
   private kapatAt = -1e9;
   H = 1080;
-  /** Demo (sentetik eller): kilit adımı yok */
-  kilitGerekli = true;
+  /** Anında tepki: el kadraja girince beklemeden doğrudan kontrol */
+  kilitGerekli = false;
   /** Görünen ama kilitli olmayan el var mı (ekranda "avucunu göster" ipucu) */
   kilitBekleyen = false;
 

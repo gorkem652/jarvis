@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { buildSystemPrompt } from './prompt.js';
 import { yedekSohbetModelleri } from './providers.js';
 import { yogunlukHatasi } from './beyin.js';
-import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
+import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, modelBozukIsaretle, modelBozukMu, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
 import { TOOLS, runTool, type ToolProgress } from './tools.js';
 import { findNewsById } from './news.js';
 import { resolveFastPhoto, resolveSlowPhoto, type PhotoMode } from './photos.js';
@@ -379,12 +379,25 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   // Uzay Laboratuvarı: ekrandaki durum kullanıcı mesajına not olarak eklenir (sistem prompt'u değişmez, önbellek tutar)
   const LAB_NOTE = opts.lab ? `\n\n[Sistem notu: ${process.env.USER_NAME || 'Kullanıcı'} şu an El Kontrolü'nde Uzay Laboratuvarı'nı kullanıyor. Ekrandaki simülasyonun durumu (gerçek hesaplardan): ${opts.lab}\nSoru bu ekranla ilgiliyse cevabını bu verilere dayandır, sayıları buradan al, uydurma. Model basitleştirilmiş (sera etkisi sabit, mesafeler ölçekli, boyutlar büyütülmüş); gerekirse bunu kısaca belirt. Soru ekranla ilgili değilse bu notu yok say.]` : '';
   // Sistem prompt'u: değişmeyen kısım başta, tarih/saat/cihaz sonda (RouteLLM prompt önbelleği her turda tutsun).
+  // Brifing komutunda haber + hava + piyasa paralel ön-çekim (~30 ms) → 3 tur yerine TEK turda 2 sn'de yanıt!
+  let briefVeri = '';
+  if (isBrief && !opts.image) {
+    log('brifing verileri toplanıyor');
+    const [haberOut, havaOut, piyasaOut] = await Promise.all([
+      runTool('get_news', '{}', log).catch(() => ''),
+      runTool('get_weather', '{}', log).catch(() => ''),
+      runTool('get_markets', '{}', log).catch(() => ''),
+    ]);
+    briefVeri = [haberOut, havaOut, piyasaOut].filter(Boolean).join('\n\n');
+    toolText += '\n' + briefVeri;
+  }
+
   const userContent: string | ContentPart[] = opts.image
     ? [{ type: 'text', text: `${text || 'Bu ne?'}${fal ? `\n\n${FAL_NOTE}` : ''}` }, { type: 'image_url', image_url: { url: opts.image } }]
     : fal
       ? `${text}\n\n${FAL_NOTE}`
       : isBrief
-      ? `${text}\n\n[Sistem notu: Bu, gündem brifingi komutu. Gündem özeti protokolünü uygula.]`
+      ? `${text}\n\n[Sistem notu: Bu, gündem brifingi komutu. Gündem özeti protokolünü uygula. Güncel haber, hava ve piyasa verileri aşağıda hazır verildi; başka araç çağırmadan doğrudan şemaya uygun JSON sahnelerini üret.]\n\n${briefVeri}`
       : text + LAB_NOTE + (opts.gok ?? '') + (opts.kitapNotu ?? '');
   const messages: ChatMessage[] = [
     { role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice)) },
@@ -393,12 +406,19 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   ];
   let model = opts.image ? PHOTO_MODEL : CHAT_MODEL;
   const denenenModeller = new Set<string>([model]);
+  if (modelBozukMu(model)) {
+    const hizli = yedekSohbetModelleri(PROVIDER, model).find(m => !modelBozukMu(m));
+    if (hizli) {
+      model = hizli;
+      denenenModeller.add(hizli);
+    }
+  }
   let yogunTekrar = 0;
 
-  // Tüm araçlar her zaman açık (haber/gündem sorularında get_news doğal olarak çağrılabilir; brifing komutunda ilk tur zorunlu).
+  // Tüm araçlar her zaman açık; brifing verisi zaten ön-çekildiyse tek turda araçsız tamamla.
   const tools = TOOLS;
-  let forceNews = isBrief;
-  let noTools = false;
+  let forceNews = false;
+  let noTools = Boolean(isBrief && briefVeri);
   let retriedJson = false;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -437,9 +457,11 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
         round--;
         continue;
       }
-      const zamanAsimi = e?.name === 'TimeoutError' || e?.name === 'AbortError' || /timeout|aborted/i.test(String(e?.message || ''));
+      const zamanAsimi = e?.name === 'TimeoutError' || e?.name === 'AbortError' || /timeout|aborted|zaman aşımı/i.test(String(e?.message || ''));
       if ((zamanAsimi || (e instanceof RouteLLMError && (yogunlukHatasi(e.status, e.body) || e.status === 429 || e.status === 404))) && yogunTekrar < 4) {
-        const yedek = yedekSohbetModelleri(PROVIDER, model).find(m => !denenenModeller.has(m));
+        modelBozukIsaretle(model);
+        const yedek = yedekSohbetModelleri(PROVIDER, model).find(m => !denenenModeller.has(m) && !modelBozukMu(m))
+          ?? yedekSohbetModelleri(PROVIDER, model).find(m => !denenenModeller.has(m));
         if (yedek) {
           yogunTekrar++;
           denenenModeller.add(yedek);

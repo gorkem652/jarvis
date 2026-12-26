@@ -353,15 +353,29 @@ export default function HandControl(p: HandControlProps) {
   /** Açık kitap (el olmasa da: dokunarak açılan kitapta düğmeler görünsün) */
   const [kitapAcik, setKitapAcik] = useState(false);
   const dokunBasla = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, input, select, label, .el-ayar, .el-top, .el-komutlar, .lb-editor, .el-kitap-dokun')) { dokunus.current = null; return; }
+    if ((e.target as HTMLElement).closest('button, input, select, label, .el-ayar, .el-yuz-panel, .el-dock, .el-unknown-bar, .el-top, .el-komutlar, .lb-editor, .el-kitap-dokun')) { dokunus.current = null; return; }
     dokunus.current = { x: e.clientX, y: e.clientY, t: performance.now() };
   };
   const dokunBitir = (e: React.PointerEvent) => {
     const d = dokunus.current;
     dokunus.current = null;
-    const lib = libRef.current;
-    if (!d || !lib || modRef.current !== 'buyu' || editing) return;
+    if (!d || editing) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y, sure = performance.now() - d.t;
+    if (modRef.current === 'uzay' && sahneRef.current === 'lab') {
+      if (Math.hypot(dx, dy) < 18 && sure < 550) {
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        labRef.current?.dokunSec({ x: e.clientX - r.left, y: e.clientY - r.top }, performance.now());
+      }
+      return;
+    }
+    if (modRef.current === 'haber') {
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4 && sure < 800) {
+        void newsRef.current?.haber({ tip: dx < 0 ? 'sonraki' : 'onceki' });
+      }
+      return;
+    }
+    const lib = libRef.current;
+    if (!lib || modRef.current !== 'buyu') return;
     if (lib.kitapAcik) {
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && sure < 900) lib.dokunSayfa(dx < 0 ? 1 : -1); // sola kaydır = sonraki
       return;
@@ -675,17 +689,18 @@ export default function HandControl(p: HandControlProps) {
         }
         scene.listening = !!propsRef.current.listening;
       }
-      // Haber: kişi ayırma maskesi (arkadaki kartlar başınızın arkasında kalsın)
+      // Haber: kişi ayırma maskesi yalnızca masaüstünde (dokunmatik tabletlerde el takibini 30 FPS'te tutmak için kapalı)
       if (hb) {
-        // Açılış bitince yüz algılayıcı ve kişi ayırma kurulur (ikisi de birkaç saniye donduruyor)
         if (!news.acilisSurer) yuzBaslat();
-        if (!p.demo) {
+        if (!p.demo && !dokunmatik) {
           if (!cutout && !segLoading && !news.acilisSurer) {
             segLoading = true;
             loadSegmenter().then(sg => { if (!alive) { sg.close(); return; } cutout = new PersonCutout(sg); }).catch(e => console.warn('[haber] segmentasyon yüklenemedi', e));
           }
           cutout?.update(video, now);
           news.cutout = cutout; news.video = video;
+        } else {
+          news.cutout = null;
         }
         news.listening = !!propsRef.current.listening;
       }
@@ -1174,9 +1189,49 @@ export default function HandControl(p: HandControlProps) {
             </div>
           )}
 
-          {mod !== 'buyu' && !st.mode.includes('taraması') && (
-            <div className="el-legend">
-              {(mod === 'haber' ? LEGEND_HABER : sahne === 'lab' ? LEGEND_LAB : sahne === 'ekstra' ? LEGEND_EKSTRA : LEGEND_UZAY).map(([g, t]) => <span key={g + t}><b>{g}</b> {t}</span>)}
+          {mod === 'uzay' && !st.mode.includes('taraması') && (
+            <div className="el-dock" onPointerDown={e => e.stopPropagation()}>
+              <div className="el-hint-strip">
+                {(sahne === 'lab' ? LEGEND_LAB : sahne === 'ekstra' ? LEGEND_EKSTRA : LEGEND_UZAY).slice(0, 6).map(([g, t]) => <span key={g + t}><b>{g}</b>{t}</span>)}
+              </div>
+              <div className="el-stil-bar" role="toolbar" aria-label="Gezegen odaklama">
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'gorunum', ic: false }); }}>☀ Tüm Sistem</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'odak', govde: 'dunya' }); }}>🌍 Dünya</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'odak', govde: 'mars' }); }}>🔴 Mars</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'odak', govde: 'jupiter' }); }}>🟠 Jüpiter</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'odak', govde: 'saturn' }); }}>🪐 Satürn</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'odak', govde: 'venus' }); }}>🟡 Venüs</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'odak', govde: 'neptun' }); }}>🔵 Neptün</button>
+              </div>
+              <div className="el-stil-bar" role="toolbar" aria-label="Uzay laboratuvarı araçları">
+                <button className="el-stil-btn on" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'kesit', govde: null }); }}>✂️ İç Kesit</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'tara', hedef: null, hizli: true }); }}>🧬 Yaşam Tara</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); labRef.current?.command({ tip: 'yasanabilir', goster: !labRef.current.hz }, performance.now()); }}>🌱 Yaşanabilir</button>
+                <button className="el-stil-btn" onClick={() => { setSahne('lab'); void applySpaceCmd({ tip: 'karsilastir', a: 'dunya', b: 'mars' }); }}>⚖️ Karşılaştır</button>
+                <button className="el-stil-btn planet" onClick={() => void applySpaceCmd({ tip: 'karadelik' })}>🕳 Kara Delik</button>
+                <button className="el-stil-btn planet" onClick={() => void applySpaceCmd({ tip: 'theia' })}>💥 Çarpışma</button>
+                <button className="el-stil-btn planet" onClick={() => void applySpaceCmd({ tip: 'ekstra', numara: 'asteroit' })}>☄️ Asteroit</button>
+                <button className="el-stil-btn" onClick={() => { if (labRef.current) labRef.current.command({ tip: 'zaman', islem: labRef.current.paused ? 'devam' : 'durdur' }, performance.now()); }}>⏯ Duraklat</button>
+                <button className="el-stil-btn" onClick={() => void applySpaceCmd({ tip: 'sifirla' })}>↺ Sıfırla</button>
+              </div>
+            </div>
+          )}
+
+          {mod === 'haber' && !st.mode.includes('taraması') && (
+            <div className="el-dock" onPointerDown={e => e.stopPropagation()}>
+              <div className="el-hint-strip">
+                {LEGEND_HABER.slice(0, 6).map(([g, t]) => <span key={g + t}><b>{g}</b>{t}</span>)}
+              </div>
+              <div className="el-stil-bar" role="toolbar" aria-label="Haber kontrolleri">
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'onceki' })}>‹ Önceki</button>
+                <button className="el-stil-btn on" onClick={() => void newsRef.current?.haber({ tip: 'detay' })}>📰 Detay</button>
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'karsilastir' })}>⚖️ Karşılaştır</button>
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'kontrol' })}>🔍 İddia</button>
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'dunya' })}>🌍 Dünya Basını</button>
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'sabah' })}>☀ Sabah Özeti</button>
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'geri' })}>↩ Geri</button>
+                <button className="el-stil-btn" onClick={() => void newsRef.current?.haber({ tip: 'sonraki' })}>Sonraki ›</button>
+              </div>
             </div>
           )}
 
