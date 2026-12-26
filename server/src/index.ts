@@ -43,6 +43,7 @@ import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
+import { ekranEylemiPlanla } from './ekranKontrol.js';
 import { altAjanCalistir, hermesRouter, konusmadanOgren } from './hermes.js';
 import { BULUT_MODU, bulutBaslat, bulutDurumYaniti, bulutEslestirmeYaniti, bulutOturumKapat, bulutOturumKur, bulutUygulamaKontrol, bulutUygulamaOturum, bulutYetkiKontrol } from './bulut.js';
 
@@ -635,6 +636,26 @@ app.post('/api/asistan/sor', async (req, res) => {
     return res.json({ ok: true, yanit });
   } catch (e: any) {
     return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+// Android Erişilebilirlik Ekran Kontrol Ajanı: ekrandaki öğeleri okuyup bir sonraki dokunma/yazma/kaydırma/uygulama eylemini planlar
+app.post('/api/asistan/ekran-kontrol', async (req, res) => {
+  const gorev = hitapDuzelt(String(req.body?.gorev || '').trim().slice(0, 500));
+  if (!gorev) return res.status(400).json({ ok: false, error: 'Görev boş.' });
+  try {
+    const plan = await ekranEylemiPlanla({
+      gorev,
+      paket: String(req.body?.paket || ''),
+      ekranW: Number(req.body?.ekranW || 1200),
+      ekranH: Number(req.body?.ekranH || 1920),
+      ogeler: Array.isArray(req.body?.ogeler) ? req.body.ogeler : [],
+      gecmisAdimlar: Array.isArray(req.body?.gecmisAdimlar) ? req.body.gecmisAdimlar.map(String) : [],
+      adimNo: Math.max(1, Math.min(8, Number(req.body?.adimNo || 1))),
+    });
+    return res.json({ ok: true, ...plan });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, durum: 'hata', aciklama: String(e?.message || e).slice(0, 180) });
   }
 });
 

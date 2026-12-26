@@ -3,6 +3,7 @@ package com.gorkemyorulmaz.jarvis;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.role.RoleManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -602,7 +603,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void asistanAyarAc() {
             runOnUiThread(() -> {
-                Toast.makeText(MainActivity.this, "Dijital asistan uygulaması → Jarvis seç, sonra Ana Ekran tuşuna basılı tut!", Toast.LENGTH_LONG).show();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        RoleManager rm = getSystemService(RoleManager.class);
+                        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                            Toast.makeText(MainActivity.this, "Varsayılan Dijital Asistan olarak 'Jarvis Mark V' seç!", Toast.LENGTH_LONG).show();
+                            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 7011);
+                            return;
+                        }
+                    } catch (Exception ignored) {}
+                }
+                Toast.makeText(MainActivity.this, "Dijital asistan → Jarvis Mark V seç. Samsung'da Ana Ekran tuşu için 'Aramak için daire içine al'ı kapat!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
                 } catch (Exception e) {
@@ -610,6 +621,25 @@ public class MainActivity extends Activity {
                         startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
                     } catch (Exception ignored) {}
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean erisimAktifMi() {
+            return JarvisErisimServisi.aktif();
+        }
+
+        @JavascriptInterface
+        public void erisimAyarAc() {
+            runOnUiThread(() -> {
+                if (JarvisErisimServisi.aktif()) {
+                    Toast.makeText(MainActivity.this, "✓ Jarvis Ekran Kontrolü AKTİF! Yüzen Küre'den komut verebilirsin.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'Jarvis Mark V · Ekran Kontrolü'nü AÇ!", Toast.LENGTH_LONG).show();
+                try {
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                } catch (Exception ignored) {}
             });
         }
     }

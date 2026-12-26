@@ -157,6 +157,15 @@ export default function Mark2(p: Mark2Props) {
                 ⚡ ASİSTAN YAP
               </button>
             )}
+            {typeof (window as any).JarvisAndroid?.erisimAyarAc === 'function' && (
+              <button
+                className={`jx-hey-btn${(window as any).JarvisAndroid.erisimAktifMi?.() ? ' on' : ''}`}
+                onClick={() => (window as any).JarvisAndroid.erisimAyarAc()}
+                title="Jarvis'in ekranına dokunup uygulama açıp kontrol etmesi için Erişilebilirlik iznini aç"
+              >
+                {(window as any).JarvisAndroid.erisimAktifMi?.() ? '🤖 EKRAN KONTROL · AÇIK' : '🤖 EKRAN KONTROL'}
+              </button>
+            )}
             {p.onHermes && (
               <button className="jx-hey-btn" onClick={p.onHermes} title="Hermes Komuta Merkezi (Beceriler, Alt Ajanlar, Otomasyon, Telegram)">
                 ⚡ HERMES

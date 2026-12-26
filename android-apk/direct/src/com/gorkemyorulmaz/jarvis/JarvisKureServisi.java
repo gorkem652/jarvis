@@ -39,6 +39,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import android.provider.Settings;
+import android.widget.Toast;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -51,14 +54,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Mark V Küresi,
- * S-Pen Canlı Yazım & Akıllı Tahta Çözücü servisi (v5.0).
- * - "👁 Ekranı Çöz" ile soruyu doğrudan PDF üzerinde S-Pen ile yazıyormuş gibi veya Kara/Beyaz Tahtada adım adım çözer!
- * - Doğru şıkkı kırmızı S-Pen dairesiyle işaretler ve erkek Jarvis sesiyle anlatır.
+ * S-Pen Canlı Yazım & Akıllı Tahta Çözücü + Erişilebilirlik Ekran Kontrolü servisi (v5.3).
  */
 public class JarvisKureServisi extends Service {
     public static final String KANAL_ID = "jarvis_kure_kanal";
@@ -98,6 +100,7 @@ public class JarvisKureServisi extends Service {
     private Runnable kayitOtoDurdur;
     private boolean dinliyor = false;
     private boolean kayitModu = false;
+    private volatile boolean ekranKontrolDurdur = false;
     private MediaPlayer mediaPlayer;
 
     @Override
@@ -257,6 +260,7 @@ public class JarvisKureServisi extends Service {
                             jarvisTamEkranAc();
                         } else {
                             sonTiklama = simdi;
+                            ekranKontrolDurdur = true;
                             if (panelView != null) paneliKapat();
                             else paneliAc();
                         }
@@ -744,12 +748,28 @@ public class JarvisKureServisi extends Service {
             s1Lp.bottomMargin = dp(6);
             root.addView(satir1, s1Lp);
 
-            // 2. Satır: Ekran Ekle · Sustur · HUD
+            // 2. Satır: Kontrol Et · Ekran Ekle · Sustur · HUD
             LinearLayout satir2 = new LinearLayout(this);
             satir2.setOrientation(LinearLayout.HORIZONTAL);
             satir2.setGravity(Gravity.CENTER_VERTICAL);
 
-            ekranEkleBtn = stilButon("📸 Ekran Ekle", false, false, () -> {
+            satir2.addView(stilButon("🤖 Kontrol", JarvisErisimServisi.aktif(), false, () -> {
+                String yazilan = girisTxt != null ? girisTxt.getText().toString().trim() : "";
+                if (!JarvisErisimServisi.aktif()) {
+                    erisimAyariniAc();
+                    return;
+                }
+                if (yazilan.isEmpty()) {
+                    if (cevapTxt != null) {
+                        cevapTxt.setText("🤖 Ekran kontrolü hazır! Örn: 'YouTube'u aç ve Barış Özcan ara', 'Aşağı kaydır', 'Ayarları aç' yaz veya Konuş'a bas.");
+                    }
+                    return;
+                }
+                if (girisTxt != null) girisTxt.setText("");
+                ekraniKontrolEt(yazilan);
+            }), bLp);
+
+            ekranEkleBtn = stilButon("📸 Ekran", false, false, () -> {
                 if (ekranIleSor) {
                     ekranIleSor = false;
                     EkranYakalaYoneticisi.temizle();
@@ -760,7 +780,10 @@ public class JarvisKureServisi extends Service {
             });
             satir2.addView(ekranEkleBtn, bLp);
 
-            susturBtn = stilButon("⏹ Sustur", false, false, this::sesiDurdur);
+            susturBtn = stilButon("⏹ Sustur", false, false, () -> {
+                ekranKontrolDurdur = true;
+                sesiDurdur();
+            });
             satir2.addView(susturBtn, bLp);
 
             satir2.addView(stilButon("⚡ HUD", false, false, () -> {
@@ -860,8 +883,153 @@ public class JarvisKureServisi extends Service {
         startActivity(i);
     }
 
+    private boolean ekranKontrolKomutuMu(String low) {
+        return low.contains("ekranı kontrol")
+                || low.contains("ekrani kontrol")
+                || low.contains("aşağı kaydır")
+                || low.contains("asagi kaydir")
+                || low.contains("yukarı kaydır")
+                || low.contains("yukari kaydir")
+                || low.contains("sola kaydır")
+                || low.contains("sağa kaydır")
+                || low.contains("geri git")
+                || low.contains("ana ekrana")
+                || low.contains("bildirimleri aç")
+                || low.contains("son uygulamaları")
+                || low.contains("tıkla")
+                || low.contains("dokun")
+                || low.contains("youtube'u aç")
+                || low.contains("youtube aç")
+                || low.contains("youtube'da")
+                || low.contains("spotify'ı aç")
+                || low.contains("spotify aç")
+                || low.contains("whatsapp'ı aç")
+                || low.contains("whatsapp aç")
+                || low.contains("chrome'u aç")
+                || low.contains("chrome aç")
+                || low.contains("ayarları aç")
+                || low.contains("notları aç")
+                || low.contains("galeriyi aç")
+                || low.contains("kamerayı aç")
+                || low.contains("uygulamasını aç");
+    }
+
+    private void erisimAyariniAc() {
+        Toast.makeText(this, "Yüklü uygulamalar → 'Jarvis Mark V · Ekran Kontrolü'nü AÇ!", Toast.LENGTH_LONG).show();
+        Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(i); } catch (Exception ignored) {}
+    }
+
+    /** Erişilebilirlik Servisi ile çok adımlı canlı ekran kontrol döngüsü (en fazla 6 adım). */
+    private void ekraniKontrolEt(final String gorev) {
+        if (!JarvisErisimServisi.aktif()) {
+            erisimAyariniAc();
+            return;
+        }
+        final String key = eslesmeAnahtari();
+        if (key.isEmpty()) {
+            if (cevapTxt != null) cevapTxt.setText("Önce Jarvis uygulamasını açıp Google hesabını bağla.");
+            return;
+        }
+        ekranKontrolDurdur = false;
+        sesiDurdur();
+        paneliKapat();
+        durumHapiGoster("🤖 Ekran kontrolü: " + gorev + " (Durdurmak için küreye dokun)");
+
+        ag.execute(() -> {
+            List<String> gecmis = new ArrayList<>();
+            String sonAciklama = "Tamamlandı efendim.";
+            try {
+                for (int adim = 1; adim <= 6; adim++) {
+                    if (ekranKontrolDurdur) {
+                        sonAciklama = "Ekran kontrolü durduruldu.";
+                        break;
+                    }
+                    JarvisErisimServisi srv = JarvisErisimServisi.al();
+                    if (srv == null) {
+                        sonAciklama = "Ekran kontrol servisi kapandı.";
+                        break;
+                    }
+                    JSONObject ekran = srv.ekranDurumuJson();
+                    JSONObject body = new JSONObject();
+                    body.put("gorev", gorev);
+                    body.put("paket", ekran.optString("paket", ""));
+                    body.put("ekranW", ekran.optInt("ekranW", 1200));
+                    body.put("ekranH", ekran.optInt("ekranH", 1920));
+                    body.put("ogeler", ekran.optJSONArray("ogeler"));
+                    body.put("gecmisAdimlar", new JSONArray(gecmis));
+                    body.put("adimNo", adim);
+
+                    HttpURLConnection conn = null;
+                    JSONObject resp;
+                    try {
+                        URL url = new URL(MainActivity.JARVIS_URL + "/api/asistan/ekran-kontrol");
+                        conn = (HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("POST");
+                        conn.setConnectTimeout(12000);
+                        conn.setReadTimeout(20000);
+                        conn.setDoOutput(true);
+                        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        conn.setRequestProperty("X-Jarvis-Key", key);
+                        try (OutputStream os = conn.getOutputStream()) {
+                            os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                        }
+                        int code = conn.getResponseCode();
+                        InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                        StringBuilder sb = new StringBuilder();
+                        if (is != null) {
+                            try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                                String line;
+                                while ((line = br.readLine()) != null) sb.append(line);
+                            }
+                        }
+                        resp = new JSONObject(sb.toString());
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+
+                    String durum = resp.optString("durum", "bitti");
+                    sonAciklama = resp.optString("aciklama", sonAciklama);
+                    final String goster = "🤖 (" + adim + ") " + sonAciklama;
+                    mainHandler.post(() -> durumHapiGoster(goster));
+
+                    JSONObject eylem = resp.optJSONObject("eylem");
+                    if ("onay_gerekli".equals(durum)) {
+                        sonAciklama = "⚠️ Güvenlik onayı gerekli: " + sonAciklama;
+                        break;
+                    }
+                    if ("hata".equals(durum)) {
+                        break;
+                    }
+                    if (eylem != null && !ekranKontrolDurdur) {
+                        String uyg = srv.eylemUygula(eylem);
+                        gecmis.add(eylem.optString("tip", "") + ": " + uyg);
+                    }
+                    if ("bitti".equals(durum)) {
+                        break;
+                    }
+                    try { Thread.sleep(1150); } catch (InterruptedException ignored) { break; }
+                }
+            } catch (Exception e) {
+                sonAciklama = "Ekran kontrol hatası: " + e.getMessage();
+            }
+
+            final String finalMesaj = sonAciklama;
+            mainHandler.post(() -> {
+                durumHapiGizle();
+                Toast.makeText(JarvisKureServisi.this, "🤖 " + finalMesaj, Toast.LENGTH_LONG).show();
+                sesliOku(finalMesaj, key);
+            });
+        });
+    }
+
     private void soruYollaAkilli(String metin) {
         String low = metin.toLowerCase();
+        if (ekranKontrolKomutuMu(low)) {
+            ekraniKontrolEt(metin);
+            return;
+        }
         boolean ekranIstiyor = ekranIleSor
                 || low.contains("ekran")
                 || low.contains("bu soru")
