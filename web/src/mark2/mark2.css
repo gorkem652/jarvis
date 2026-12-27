@@ -640,4 +640,78 @@
   .m2-src-grid { grid-template-columns: 1fr; }
 }
 
+/* =================================================================== */
+/* Konsept 1 — PRİZM HUD (Obsidian Prism · Sıvı Prizma + Camgöbeği/Altın) */
+/* =================================================================== */
+.mk2.m2-prizm {
+  --m2: #62e3ff;
+  --m2-hi: #f4fbff;
+  background: radial-gradient(ellipse 74% 68% at 50% 48%, #0f1c2e 0%, #0a121e 52%, #060b14 100%);
+}
+.mk2.m2-prizm .m2-grid {
+  background-image:
+    linear-gradient(rgba(160, 210, 240, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160, 210, 240, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+.mk2.m2-prizm .m2-rings-bg {
+  background:
+    radial-gradient(circle at 46% 48%, rgba(82, 224, 255, 0.14) 0%, transparent 40%),
+    radial-gradient(circle at 56% 52%, rgba(255, 190, 82, 0.10) 0%, transparent 42%);
+}
+.mk2.m2-prizm .m2-box,
+.mk2.m2-prizm .m2-holo,
+.mk2.m2-prizm .m2-log,
+.mk2.m2-prizm .m2-datedial,
+.mk2.m2-prizm .m2-wx,
+.mk2.m2-prizm .m2-rings,
+.mk2.m2-prizm .panel {
+  border-radius: 16px;
+  border: 1px solid rgba(185, 214, 236, 0.16);
+  background: linear-gradient(160deg, rgba(24, 34, 48, 0.78), rgba(14, 21, 32, 0.74));
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(235, 246, 255, 0.12);
+}
+.mk2.m2-prizm .m2-notch {
+  background: linear-gradient(135deg, #62e3ff, #ffbf52);
+  box-shadow: 0 0 10px rgba(255, 191, 82, 0.65);
+}
+.mk2.m2-prizm .m2-title {
+  color: #cfe6f7;
+  letter-spacing: 0.16em;
+}
+.mk2.m2-prizm .m2-row .bar i {
+  background: linear-gradient(90deg, #4fd1ff, #9b8cff, #ffbf52);
+}
+.mk2.m2-prizm .m2-core-prism {
+  width: 49%;
+  filter: drop-shadow(0 0 32px rgba(98, 227, 255, 0.28)) drop-shadow(0 0 18px rgba(255, 191, 82, 0.16));
+}
+.mk2.m2-prizm .m2-orbit {
+  opacity: 0.56;
+}
+.mk2.m2-prizm .m2-caption p {
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(18, 28, 42, 0.88), rgba(12, 19, 30, 0.90)) padding-box,
+    linear-gradient(90deg, rgba(98, 227, 255, 0.65), rgba(164, 130, 255, 0.45), rgba(255, 191, 82, 0.72)) border-box;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+}
+.mk2.m2-prizm .m2-tema-btn {
+  border-color: rgba(255, 191, 82, 0.48);
+  background: linear-gradient(135deg, rgba(24, 42, 66, 0.78), rgba(46, 34, 18, 0.68));
+}
+.mk2.m2-prizm .m2-ruler-days span.today {
+  background: linear-gradient(135deg, #62e3ff, #ffbf52);
+  color: #060b14;
+}
+@media (max-aspect-ratio: 1/1) {
+  .mk2.m2-prizm .m2-core-prism {
+    width: 78%;
+  }
+}
+
+
 

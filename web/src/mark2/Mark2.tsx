@@ -11,6 +11,7 @@ import { Globe, type GlobeMarker } from './Globe';
 import { GyroCore3D } from './GyroCore3D';
 import { HudCore } from './HudCore';
 import { Orbit } from './Orbit';
+import { PrismCore3D } from './PrismCore3D';
 import { Box, DateDial, DayRuler, RingGauge, RoundButton, Row, WeatherDial } from './parts';
 import { pad2, useClientStats, useNow } from './stats';
 import type { HomeState } from '../components/HomePanel';
@@ -18,11 +19,19 @@ import type { PcSekme, PcState } from '../components/PcPanel';
 import { FinansSeridi, type FinansKalem } from '../components/JarvisEkstralar';
 import './mark2.css';
 
-type HudTema = 'obsidian' | 'klasik';
+type HudTema = 'obsidian' | 'prizm' | 'klasik';
 const HUD_TEMA_KEY = 'jarvis-hud-tema';
+const HUD_TEMA_SIRA: HudTema[] = ['obsidian', 'prizm', 'klasik'];
+const HUD_TEMA_ETIKET: Record<HudTema, string> = {
+  obsidian: '💠 3B HUD',
+  prizm: '🔮 PRİZM HUD',
+  klasik: '⚡ KLASİK',
+};
 function loadHudTema(): HudTema {
   try {
-    return localStorage.getItem(HUD_TEMA_KEY) === 'klasik' ? 'klasik' : 'obsidian';
+    const v = localStorage.getItem(HUD_TEMA_KEY);
+    if (v === 'prizm' || v === 'klasik' || v === 'obsidian') return v;
+    return 'obsidian';
   } catch {
     return 'obsidian';
   }
@@ -126,7 +135,7 @@ export default function Mark2(p: Mark2Props) {
   const [srcAra, setSrcAra] = useState('');
   const toggleHudTema = () => {
     setHudTema(prev => {
-      const next: HudTema = prev === 'obsidian' ? 'klasik' : 'obsidian';
+      const next = HUD_TEMA_SIRA[(HUD_TEMA_SIRA.indexOf(prev) + 1) % HUD_TEMA_SIRA.length];
       try { localStorage.setItem(HUD_TEMA_KEY, next); } catch {}
       return next;
     });
@@ -181,7 +190,7 @@ export default function Mark2(p: Mark2Props) {
   const acikGorevler = (p.pc?.gorevler ?? []).filter(g => !g.tamam);
 
   return (
-    <div className={`mk2${hudTema === 'obsidian' ? ' m2-obsidian' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
+    <div className={`mk2${hudTema === 'obsidian' ? ' m2-obsidian' : hudTema === 'prizm' ? ' m2-obsidian m2-prizm' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
       <div className="m2-bg"><div className="m2-grid" /><div className="m2-rings-bg" /><div className="m2-vig" /></div>
 
       <header className="m2-top">
@@ -203,9 +212,9 @@ export default function Mark2(p: Mark2Props) {
             <button
               className="m2-tema-btn"
               onClick={toggleHudTema}
-              title={hudTema === 'obsidian' ? 'Klasik HUD görünümüne dön' : 'Yeni 3B Obsidyen HUD görünümüne geç'}
+              title="HUD temasını değiştir: 3B HUD → Prizm HUD (Konsept 1) → Klasik HUD"
             >
-              {hudTema === 'obsidian' ? '💠 3B HUD' : '⚡ KLASİK'}
+              {HUD_TEMA_ETIKET[hudTema]}
             </button>
             <span className={'m2-link ' + (p.connected ? 'on' : 'off')}>{p.connected ? 'BAĞLI' : 'BAĞLANIYOR'}</span>
             {p.mock && <button className="m2-demo" onClick={p.onDemo} title="Ollama veya bulut beyin bağla">DEMO · OLLAMA / BEYİN BAĞLA</button>}
@@ -416,6 +425,8 @@ export default function Mark2(p: Mark2Props) {
             <Orbit d={d} hl={p.hl} dim={hasVisual || p.core === 'thinking'} />
             {hudTema === 'obsidian' ? (
               <GyroCore3D state={p.core} level={p.level} />
+            ) : hudTema === 'prizm' ? (
+              <PrismCore3D state={p.core} level={p.level} />
             ) : (
               <HudCore state={p.core} level={p.level} introAt={p.introAt} info={{ scene: p.speakingReply && p.reply ? [p.sceneIdx, p.reply.sahneler.length] : null }} />
             )}
