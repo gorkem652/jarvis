@@ -60,14 +60,15 @@ function sttTemizle(raw: string, baglam: string[]): string {
 
 /** Gemini yerel ucu audio/webm, ogg, mp4, wav biçimlerinin tamamını doğrudan destekler (OpenAI uyumlu uç webm'i reddeder) */
 async function geminiNativeStt(audio: Buffer, mimeType: string, baglam: string[]): Promise<{ raw: string; model: string }> {
-  const adaylar = [STT_MODEL, ...yedekSohbetModelleri(PROVIDER, STT_MODEL)].slice(0, 4);
+  const adaylar = [...new Set([STT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'].filter(Boolean))].slice(0, 4);
   let sonHata = 'Gemini STT hatası';
   for (const model of adaylar) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(8_500),
       body: JSON.stringify({
+        generationConfig: { temperature: 0 },
         contents: [
           {
             parts: [

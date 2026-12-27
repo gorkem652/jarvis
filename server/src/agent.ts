@@ -470,7 +470,8 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
         continue;
       }
       const zamanAsimi = e?.name === 'TimeoutError' || e?.name === 'AbortError' || /timeout|aborted|zaman aşımı/i.test(String(e?.message || ''));
-      if ((zamanAsimi || (e instanceof RouteLLMError && (yogunlukHatasi(e.status, e.body) || e.status === 429 || e.status === 404))) && yogunTekrar < 4) {
+      if ((zamanAsimi || (e instanceof RouteLLMError && (yogunlukHatasi(e.status, e.body) || e.status === 429 || e.status === 404))) && yogunTekrar < 5) {
+        console.warn(`[beyin] ${model} başarısız (${zamanAsimi ? 'zaman aşımı' : e instanceof RouteLLMError ? `HTTP ${e.status}` : 'hata'})`);
         modelBozukIsaretle(model);
         const yedek = yedekSohbetModelleri(PROVIDER, model).find(m => !denenenModeller.has(m) && !modelBozukMu(m))
           ?? yedekSohbetModelleri(PROVIDER, model).find(m => !denenenModeller.has(m));

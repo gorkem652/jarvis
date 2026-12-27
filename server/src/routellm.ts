@@ -72,7 +72,7 @@ export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   API_KEY = cfg?.anahtar?.trim() ?? '';
   BASE_URL = adresDuzelt(s.id, cfg?.adres?.trim() || s.baseUrl);
   const duzeltGemini = (ad: string) =>
-    s.id === 'gemini' && /^(gemini-4-neon|gemini-2\.5-flash|gemini-2\.0-flash|gemini-3\.5-flash-lite)$/i.test(ad) ? 'gemini-helium' : ad;
+    s.id === 'gemini' && /^(gemini-4-neon|gemini-4-hydrogen|gemini-helium|gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ad) ? 'gemini-3.5-flash-lite' : ad;
   const hamChat = m.chat || v.chat || '';
   CHAT_MODEL = duzeltGemini(hamChat);
   // Sohbet modeli görüntü de anlıyorsa (Gemini, OpenAI, Claude) seçilen sohbet modeli; ayrı görüntü modeli varsa (Groq, Abacus) o
@@ -168,18 +168,18 @@ export function geminiReasoningEffort(model: string, derinMi = false): 'minimal'
   return undefined;
 }
 
-/** Güncel aktif Gemini aday listesi: en yeni ve hızlı ücretsiz Gemini Helium'dan başlayarak otomatik yedeklenir. */
+/** Güncel aktif Gemini aday listesi: en hızlı ve yüksek kotalı flash-lite modellerinden başlayarak otomatik yedeklenir. */
 export function aktifSohbetAdaylari(tercih?: string): string[] {
-  const ilk = tercih || CHAT_MODEL || 'gemini-helium';
+  const ilk = tercih || CHAT_MODEL || 'gemini-3.5-flash-lite';
   if (PROVIDER.id !== 'gemini') return [ilk];
   const ham = [
-    /^(gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ilk) ? 'gemini-helium' : ilk,
+    /^(gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ilk) ? 'gemini-3.5-flash-lite' : ilk,
     CHAT_MODEL,
-    'gemini-helium',
-    'gemini-4-hydrogen',
-    'gemini-3.8-flash',
-    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-helium',
   ].filter(Boolean);
   const tekil = [...new Set(ham)];
   const saglam = tekil.filter(m => !modelBozukMu(m));
@@ -240,7 +240,7 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   const payload = geminiBodyHazirla(body as Record<string, unknown>);
   const t0 = performance.now();
   const ilkBaytAc = new AbortController();
-  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 8_000);
+  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 5_500);
   const timeout = AbortSignal.timeout(38_000);
   const combined = signal ? AbortSignal.any([signal, timeout, ilkBaytAc.signal]) : AbortSignal.any([timeout, ilkBaytAc.signal]);
   let res: Response;
