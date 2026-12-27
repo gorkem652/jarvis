@@ -109,32 +109,6 @@ function Hourly({ d, hl }: { d: Dashboard | null; hl: boolean }) {
   );
 }
 
-/** Haber kaynakları: çekirdekten çıkan kılavuz çizgileri, sağda durum noktası. */
-function Sources({ d }: { d: Dashboard | null }) {
-  const src = d?.news.sources ?? [];
-  const from = 48, to = 104;
-  const step = (to - from) / Math.max(1, src.length - 1);
-  const x2 = 470;
-  return (
-    <g className="o-sources">
-      <text x={x2} y={polar(R0, from)[1] - 30} className="o-label">KAYNAKLAR · {d?.news.sources_ok ?? 0}/{d?.news.sources_total ?? 0}</text>
-      {src.map((s, i) => {
-        const a = from + step * i;
-        const [x0, y0] = polar(R0, a), [x1, y1] = polar(R0 + 26, a);
-        const y = -150 + i * (300 / Math.max(1, src.length - 1));
-        return (
-          <g key={s.name} className={s.ok ? 'ok' : 'bad'}>
-            <path d={`M${x0} ${y0}L${x1} ${y1}L${x2 - 40} ${y}L${x2 - 8} ${y}`} className="o-lead" />
-            <circle cx={x2} cy={y} r={4.5} className="o-dot" />
-            <text x={x2 + 14} y={y} dominantBaseline="middle" className="o-src">{s.name}</text>
-            <text x={x2 + 200} y={y} dominantBaseline="middle" textAnchor="end" className="o-cnt">{s.ok ? s.count : 'yok'}</text>
-          </g>
-        );
-      })}
-    </g>
-  );
-}
-
 export const Orbit = memo(function Orbit({ d, hl, dim }: { d: Dashboard | null; hl: string[]; dim: boolean }) {
   return (
     <svg className={'m2-orbit' + (dim ? ' dim' : '')} viewBox="-700 -440 1400 880" aria-hidden="true">
@@ -143,7 +117,6 @@ export const Orbit = memo(function Orbit({ d, hl, dim }: { d: Dashboard | null; 
       <Markets d={d} hl={hl} />
       <Categories d={d} />
       <Hourly d={d} hl={hl.includes('weather')} />
-      <Sources d={d} />
     </svg>
   );
 });

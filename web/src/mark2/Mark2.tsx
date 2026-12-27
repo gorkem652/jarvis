@@ -121,6 +121,9 @@ export default function Mark2(p: Mark2Props) {
   const now = useNow(60_000);
   const st = useClientStats();
   const [hudTema, setHudTema] = useState<HudTema>(loadHudTema);
+  const [srcAcik, setSrcAcik] = useState(false);
+  const [srcFiltre, setSrcFiltre] = useState<'hepsi' | 'aktif' | 'kapali'>('hepsi');
+  const [srcAra, setSrcAra] = useState('');
   const toggleHudTema = () => {
     setHudTema(prev => {
       const next: HudTema = prev === 'obsidian' ? 'klasik' : 'obsidian';
@@ -143,6 +146,17 @@ export default function Mark2(p: Mark2Props) {
   const latTone = !sys?.routellm_ok || ms === null ? 'bad' : ms < 800 ? 'ok' : ms < 2000 ? 'warn' : 'bad';
   const src = d?.news;
   const curAgenda = p.agenda.findIndex(a => p.sceneIdx >= a.start && p.sceneIdx < a.end);
+  const kaynakListesi = useMemo(() => {
+    const q = srcAra.trim().toLocaleLowerCase('tr');
+    return [...(src?.sources ?? [])]
+      .sort((a, b) => Number(b.ok) - Number(a.ok) || b.count - a.count || a.name.localeCompare(b.name, 'tr'))
+      .filter(s => {
+        if (srcFiltre === 'aktif' && !s.ok) return false;
+        if (srcFiltre === 'kapali' && s.ok) return false;
+        if (q && !s.name.toLocaleLowerCase('tr').includes(q)) return false;
+        return true;
+      });
+  }, [src?.sources, srcFiltre, srcAra]);
 
   // Öncelik: 1) Android APK'dan gelen gerçek tablet donanımı (Tab S12 Ultra), 2) Gerçek yerel PC (Cloud Run konteyneri değilse)
   const tablet = st.tablet;
@@ -172,6 +186,18 @@ export default function Mark2(p: Mark2Props) {
 
       <header className="m2-top">
         <div className="m2-top-row">
+          <div className="m2-src-anchor">
+            <button
+              className={`m2-src-tab${srcAcik ? ' open' : ''}`}
+              onClick={() => setSrcAcik(v => !v)}
+              aria-expanded={srcAcik}
+              title="Tüm haber kaynaklarını ve canlı durumlarını göster"
+            >
+              <span className="m2-src-dot" />
+              <span>KAYNAKLAR</span>
+              <span className="m2-src-chev">{srcAcik ? '▴' : '▾'}</span>
+            </button>
+          </div>
           <DayRuler day={now.getDate()} month={now.getMonth()} year={now.getFullYear()} />
           <div className="m2-top-r">
             <button
@@ -186,6 +212,67 @@ export default function Mark2(p: Mark2Props) {
             {!p.mock && p.model && <button className="m2-brain m2-brain-btn" onClick={p.onDemo} title="Beyin ayarlarını aç">BEYİN · {p.model}</button>}
           </div>
         </div>
+
+        <AnimatePresence>
+          {srcAcik && (
+            <>
+              <motion.div
+                className="m2-src-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSrcAcik(false)}
+              />
+              <motion.section
+                className="m2-src-pop"
+                aria-label="Haber Kaynakları"
+                initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                transition={{ duration: 0.18 }}
+              >
+                <div className="m2-src-pop-h">
+                  <div>
+                    <b>HABER KAYNAKLARI</b>
+                    <span>{src ? `${src.sources_ok}/${src.sources_total} aktif · ${src.total} haber` : 'yükleniyor…'}</span>
+                  </div>
+                  <button className="m2-src-close" onClick={() => setSrcAcik(false)} aria-label="Kapat">✕</button>
+                </div>
+                <div className="m2-src-tools">
+                  <div className="m2-src-pills">
+                    <button className={srcFiltre === 'hepsi' ? 'on' : ''} onClick={() => setSrcFiltre('hepsi')}>
+                      Tümü ({src?.sources_total ?? 0})
+                    </button>
+                    <button className={srcFiltre === 'aktif' ? 'on' : ''} onClick={() => setSrcFiltre('aktif')}>
+                      Aktif ({src?.sources_ok ?? 0})
+                    </button>
+                    <button className={srcFiltre === 'kapali' ? 'on' : ''} onClick={() => setSrcFiltre('kapali')}>
+                      Kapalı ({Math.max(0, (src?.sources_total ?? 0) - (src?.sources_ok ?? 0))})
+                    </button>
+                  </div>
+                  <input
+                    className="m2-src-search"
+                    value={srcAra}
+                    onChange={e => setSrcAra(e.target.value)}
+                    placeholder="Kaynak ara…"
+                  />
+                </div>
+                <div className="m2-src-grid">
+                  {kaynakListesi.map(s => (
+                    <div key={s.name} className={`m2-src-item ${s.ok ? 'ok' : 'bad'}`}>
+                      <i />
+                      <span className="m2-src-name">{s.name}</span>
+                      <span className="m2-src-cnt">{s.ok ? `${s.count}` : 'yok'}</span>
+                    </div>
+                  ))}
+                  {!kaynakListesi.length && (
+                    <div className="m2-src-empty">{src ? 'Eşleşen kaynak bulunamadı' : 'Kaynaklar taranıyor…'}</div>
+                  )}
+                </div>
+              </motion.section>
+            </>
+          )}
+        </AnimatePresence>
         {((p.finans && p.finans.length > 0) || p.onHeyJarvis || typeof (window as any).JarvisAndroid?.kureyiDegistir === 'function') && (
           <div className="m2-top-sub">
             {p.finans && p.finans.length > 0 && <FinansSeridi kalemler={p.finans} onTikla={() => p.onHatirlatici?.('finans')} />}
@@ -260,7 +347,6 @@ export default function Mark2(p: Mark2Props) {
           {p.mock
             ? <Row k="beyin" v="demo · beyin seçilmedi" tone="dim" />
             : <Row k="gecikme" v={ms !== null && sys?.routellm_ok ? `${ms} ms` : 'hazır'} frac={ms !== null ? 1 - Math.min(1, ms / 2500) : 0.7} tone={ms === null ? 'ok' : latTone} />}
-          <Row k="kaynaklar" v={src ? `${src.sources_ok}/${src.sources_total}` : '—'} frac={src ? src.sources_ok / Math.max(1, src.sources_total) : null} tone={!src ? 'dim' : src.sources_ok === src.sources_total ? 'ok' : src.sources_ok ? 'warn' : 'bad'} />
           {tablet && tablet.pilYuzde != null && (
             <Row
               k="batarya"

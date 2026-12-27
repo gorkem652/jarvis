@@ -109,9 +109,43 @@ export const KAYNAKLAR: Kaynak[] = [
   { ad: 'Euronews Türkçe', cizgi: 'uluslararasi', beslemeler: tek('https://tr.euronews.com/rss') },
   { ad: 'Independent Türkçe', cizgi: 'uluslararasi', beslemeler: tek('https://www.indyturk.com/rss.xml') },
   { ad: 'Sputnik Türkiye', cizgi: 'uluslararasi', beslemeler: tek('https://sputniknews.com.tr/export/rss2/archive/index.xml') },
-  // Bilim ve teknoloji
+  // Ek Türkiye ajans, gündem ve bağımsız haber kaynakları
+  { ad: 'DHA', cizgi: 'ana-akim', beslemeler: tek('https://www.dha.com.tr/rss/son-dakika') },
+  { ad: 'İHA', cizgi: 'ana-akim', beslemeler: tek('https://www.iha.com.tr/rss/gundem.xml') },
+  { ad: 'TGRT Haber', cizgi: 'hukumete-yakin', beslemeler: tek('https://www.tgrthaber.com/rss/gundem') },
+  { ad: 'Mynet Haber', cizgi: 'ana-akim', beslemeler: tek('https://www.mynet.com/haber/rss/sondakika') },
+  { ad: 'Haberler.com', cizgi: 'ana-akim', beslemeler: tek('https://rss.haberler.com/rss.asp?kategori=sondakika') },
+  { ad: 'OdaTV', cizgi: 'muhalif', beslemeler: tek('https://www.odatv.com/rss.xml') },
+  { ad: 'Artı Gerçek', cizgi: 'bagimsiz', beslemeler: tek('https://artigercek.com/rss') },
+  // Ekonomi ve finans
+  { ad: 'Bloomberg HT', cizgi: 'ana-akim', beslemeler: tek('https://www.bloomberght.com/rss', 'ekonomi') },
+  { ad: 'Dünya Gazetesi', cizgi: 'bagimsiz', beslemeler: tek('https://www.dunya.com/rss', 'ekonomi') },
+  { ad: 'Ekonomim', cizgi: 'bagimsiz', beslemeler: tek('https://www.ekonomim.com/rss', 'ekonomi') },
+  { ad: 'Investing TR', cizgi: 'uluslararasi', beslemeler: tek('https://tr.investing.com/rss/news.rss', 'ekonomi') },
+  // Spor
+  { ad: 'TRT Spor', cizgi: 'kamu', beslemeler: tek('https://www.trtspor.com.tr/rss/manset.rss', 'spor') },
+  { ad: 'NTV Spor', cizgi: 'ana-akim', beslemeler: tek('https://www.ntvspor.net/rss/anasayfa', 'spor') },
+  { ad: 'Fanatik', cizgi: 'ana-akim', beslemeler: tek('https://www.fanatik.com.tr/rss/futbol', 'spor') },
+  { ad: 'Fotomaç', cizgi: 'hukumete-yakin', beslemeler: tek('https://www.fotomac.com.tr/rss/anasayfa.xml', 'spor') },
+  // Bilim ve teknoloji (TR + Küresel)
   { ad: 'Evrim Ağacı', cizgi: 'bilim-teknoloji', beslemeler: tek('https://evrimagaci.org/rss.xml', 'bilim') },
   { ad: 'Webtekno', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.webtekno.com/rss.xml', 'teknoloji') },
+  { ad: 'ShiftDelete', cizgi: 'bilim-teknoloji', beslemeler: tek('https://shiftdelete.net/feed', 'teknoloji') },
+  { ad: 'DonanımHaber', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.donanimhaber.com/rss/tum/', 'teknoloji') },
+  { ad: 'Technopat', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.technopat.net/feed/', 'teknoloji') },
+  { ad: 'Webrazzi', cizgi: 'bilim-teknoloji', beslemeler: tek('https://webrazzi.com/feed/', 'teknoloji') },
+  { ad: 'LOG', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.log.com.tr/feed/', 'teknoloji') },
+  { ad: 'Bilimfili', cizgi: 'bilim-teknoloji', beslemeler: tek('https://bilimfili.com/feed', 'bilim') },
+  { ad: 'NASA', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.nasa.gov/rss/dyn/breaking_news.rss', 'bilim') },
+  { ad: 'Space.com', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.space.com/feeds/all', 'bilim') },
+  { ad: 'ScienceDaily', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.sciencedaily.com/rss/top/science.xml', 'bilim') },
+  { ad: 'The Verge', cizgi: 'bilim-teknoloji', beslemeler: tek('https://www.theverge.com/rss/index.xml', 'teknoloji') },
+  { ad: 'TechCrunch', cizgi: 'bilim-teknoloji', beslemeler: tek('https://techcrunch.com/feed/', 'teknoloji') },
+  // Küresel ajanslar
+  { ad: 'BBC World', cizgi: 'uluslararasi', beslemeler: tek('https://feeds.bbci.co.uk/news/world/rss.xml', 'dunya') },
+  { ad: 'Al Jazeera', cizgi: 'uluslararasi', beslemeler: tek('https://www.aljazeera.com/xml/rss/all.xml', 'dunya') },
+  { ad: 'The Guardian', cizgi: 'uluslararasi', beslemeler: tek('https://www.theguardian.com/world/rss', 'dunya') },
+  { ad: 'CNBC', cizgi: 'uluslararasi', beslemeler: tek('https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114', 'ekonomi') },
 ];
 
 /** Bağımsız doğrulama kuruluşlarının beslemeleri (iddia kontrolünde ilgili analiz bağlantısı için) */
