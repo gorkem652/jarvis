@@ -71,14 +71,16 @@ export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   PROVIDER = s;
   API_KEY = cfg?.anahtar?.trim() ?? '';
   BASE_URL = adresDuzelt(s.id, cfg?.adres?.trim() || s.baseUrl);
+  const duzeltGemini = (ad: string) =>
+    s.id === 'gemini' && /^(gemini-4-neon|gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ad) ? 'gemini-3.5-flash-lite' : ad;
   const hamChat = m.chat || v.chat || '';
-  CHAT_MODEL = s.id === 'gemini' && /^gemini-4-neon$/i.test(hamChat) ? 'gemini-2.5-flash' : hamChat;
+  CHAT_MODEL = duzeltGemini(hamChat);
   // Sohbet modeli görüntü de anlıyorsa (Gemini, OpenAI, Claude) seçilen sohbet modeli; ayrı görüntü modeli varsa (Groq, Abacus) o
   const hamVis = m.vision || (v.vision && v.vision !== v.chat ? v.vision : CHAT_MODEL);
-  VISION_MODEL = s.id === 'gemini' && /^gemini-4-neon$/i.test(hamVis) ? 'gemini-2.5-flash' : hamVis;
+  VISION_MODEL = duzeltGemini(hamVis);
   PHOTO_MODEL = s.id === 'abacus' ? m.vision || CHAT_MODEL : VISION_MODEL;
   const hamStt = s.stt ? m.stt || v.stt || '' : '';
-  STT_MODEL = s.id === 'gemini' && /^gemini-4-neon$/i.test(hamStt) ? 'gemini-2.5-flash' : hamStt;
+  STT_MODEL = duzeltGemini(hamStt);
   TTS_MODEL = s.tts === 'speech' || s.tts === 'gemini-tts' ? m.tts || v.tts || '' : '';
   IMAGE_MODEL = s.gorselUretim ? process.env.IMAGE_MODEL ?? s.gorselUretim : '';
   MOCK = process.env.MOCK === '1' || (!API_KEY && !s.anahtarsiz) || !BASE_URL || !CHAT_MODEL;
@@ -150,6 +152,44 @@ export function modelBozukMu(m: string): boolean {
   return true;
 }
 beyinDinle(() => bozukModeller.clear());
+
+/** Güncel aktif Gemini aday listesi (eski/emekli 2.5-flash 404 verirse otomatik 3.5-flash-lite / 3.5-flash'a geçer). */
+export function aktifSohbetAdaylari(tercih?: string): string[] {
+  const ilk = tercih || CHAT_MODEL || 'gemini-3.5-flash-lite';
+  if (PROVIDER.id !== 'gemini') return [ilk];
+  const ham = [
+    ilk === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : ilk,
+    CHAT_MODEL,
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash',
+  ].filter(Boolean);
+  const tekil = [...new Set(ham)];
+  const saglam = tekil.filter(m => !modelBozukMu(m));
+  return saglam.length ? saglam : tekil;
+}
+
+/** Otomatik model yedekli /chat/completions çağrısı (Lens, Ekran Kontrol, Podcast, Ders, Zihin, Hermes). */
+export async function chatWithFallback(body: Record<string, unknown> & { model?: string }): Promise<ChatResponse> {
+  const adaylar = aktifSohbetAdaylari(body.model);
+  let sonHata: unknown = null;
+  for (const model of adaylar) {
+    try {
+      return await routellm<ChatResponse>('/chat/completions', { ...body, model });
+    } catch (e: any) {
+      sonHata = e;
+      const st = e instanceof RouteLLMError ? e.status : 0;
+      if (st === 404 || st === 429 || st === 503 || st === 400) {
+        modelBozukIsaretle(model);
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw sonHata ?? new Error('Uygun yapay zekâ modeli bulunamadı.');
+}
 
 export interface StreamResult {
   content: string;

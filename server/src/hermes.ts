@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router, type Request, type Response } from 'express';
-import { CHAT_MODEL, MOCK, PROVIDER, routellm, type ChatMessage, type ChatResponse } from './routellm.js';
+import { CHAT_MODEL, MOCK, PROVIDER, chatWithFallback, type ChatMessage } from './routellm.js';
 import { addMemory, getMemory, getProfile, memoryForPrompt } from './profile.js';
 import { getNews } from './news.js';
 import { getMarkets, getWeatherForCity } from './dashboard.js';
@@ -461,9 +461,8 @@ export function injectionTemizle(metin: string): { temiz: string; uyari: boolean
 
 async function hizliLlm(messages: ChatMessage[], maxTokens = 900): Promise<string> {
   if (MOCK) return '';
-  const model = PROVIDER.id === 'gemini' ? 'gemini-2.5-flash' : CHAT_MODEL;
-  const resp = await routellm<ChatResponse>('/chat/completions', {
-    model,
+  const resp = await chatWithFallback({
+    model: CHAT_MODEL,
     messages,
     max_tokens: maxTokens,
     temperature: 0.3,

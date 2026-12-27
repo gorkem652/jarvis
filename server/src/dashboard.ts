@@ -536,7 +536,7 @@ async function getNewsStats(): Promise<NewsStats> {
 const pingRouteLLM = cached<{ ms: number; ok: boolean }>(60_000, 15_000, 'RouteLLM gecikmesi', async () => {
   if (!API_KEY && !PROVIDER.anahtarsiz) return { ms: 0, ok: false };
   const target = PROVIDER.id === 'gemini'
-    ? `${BASE_URL}/models/gemini-2.5-flash`
+    ? `${BASE_URL}/models/gemini-3.5-flash-lite`
     : `${BASE_URL}/models`;
   const t0 = performance.now();
   const r = await fetch(target, { headers: yetki(), signal: AbortSignal.timeout(4500) });

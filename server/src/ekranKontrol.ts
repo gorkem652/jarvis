@@ -2,7 +2,7 @@
 // - POST /api/asistan/ekran-kontrol: Tam otonom tablet kontrolü + sıra tabanlı oyun oynatma + eFootball AI-Maç döngüsü + Silver Palace menü/dedektif rutini
 // - POST /api/asistan/lens: S-Pen "Daire İçine Al" (Tanımla / Çevir / Özetle / S-Pen Çöz)
 // - POST /api/asistan/ekran-cevir: Şeffaf canlı çeviri kutuları + video/oyun yorumu + Silver Palace Dedektif & Build Co-Pilot + eFootball Kadro Koçu
-import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, routellm, type ChatMessage, type ChatResponse, type ContentPart } from './routellm.js';
+import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, chatWithFallback, type ChatMessage, type ContentPart } from './routellm.js';
 import { tahtaCoz } from './tahtaCoz.js';
 
 export type EkranAjanMod = 'genel' | 'sira_tabanli' | 'efootball_ai' | 'silver_palace_rutin';
@@ -255,7 +255,7 @@ export async function ekranEylemiPlanla(istek: EkranKontrolIstek): Promise<Ekran
   const gecmis = (istek.gecmisAdimlar || []).slice(-8).join(' → ') || 'yok';
   const gorselVar = typeof istek.goruntu === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(istek.goruntu);
 
-  const model = PROVIDER.id === 'gemini' ? 'gemini-2.5-flash' : (gorselVar ? (PHOTO_MODEL || CHAT_MODEL) : CHAT_MODEL);
+  const model = gorselVar ? (PHOTO_MODEL || CHAT_MODEL) : CHAT_MODEL;
   const userText =
     `Görev: ${istek.gorev}\n` +
     `Adım: ${istek.adimNo}/${maxAdim} · Önceki adımlar: ${gecmis}\n` +
@@ -276,13 +276,13 @@ export async function ekranEylemiPlanla(istek: EkranKontrolIstek): Promise<Ekran
         'Sen Jarvis Mark VI Android Hibrit Ekran & Oyun Ajanısın. Samsung Galaxy Tab S12 Ultra tablette görevi tamamlamak için SADECE TEK bir sonraki adımı geçerli JSON olarak döndür (kod bloğu veya başka yazı yazma).\n' +
         modTalimati(mod) +
         '\nJSON ŞEMASI:\n' +
-        '{"durum":"devam"|"bitti"|"onay_gerekli"|"hata", "aciklama":"kısa Türkçe açıklama", "onerilenBeklemeMs":1200, "eylem":{"tip":"tap"|"double_tap"|"long_press"|"drag"|"type"|"swipe"|"open_app"|"back"|"home"|"recents"|"notifications"|"wait", "index":sayi, "x":0.5, "y":0.5, "x1":0.3, "y1":0.7, "x2":0.6, "y2":0.4, "hedef":"buton yazısı", "metin":"yazılacak yazı", "enter":true, "yon":"asagi"|"yukari"|"sola"|"saga", "uygulama":"Uygulama Adı", "ms":1500}}\n' +
+        '{"durum":"devam"|"bitti"|"onay_gerekli"|"hata", "aciklama":"kısa Türkçe açıklama", "onerilenBeklemeMs":1200, "eylem":{"tip":"tap"|"double_tap"|"long_press"|"drag"|"type"|"swipe"|"open_app"|"open_settings"|"back"|"home"|"recents"|"notifications"|"wait", "index":sayi, "x":0.5, "y":0.5, "x1":0.3, "y1":0.7, "x2":0.6, "y2":0.4, "hedef":"buton yazısı", "metin":"yazılacak yazı", "enter":true, "yon":"asagi"|"yukari"|"sola"|"saga", "uygulama":"Uygulama Adı", "ayar":"wifi", "ms":1500}}\n' +
         'KOORDİNAT KURALI: x, y, x1, y1, x2, y2 değerlerini 0.00 ile 1.00 arasında (ekran oranıyla) ver (ör. sol üst 0.1,0.1; merkez 0.5,0.5).',
     },
     { role: 'user', content: userContent },
   ];
 
-  const resp = await routellm<ChatResponse>('/chat/completions', {
+  const resp = await chatWithFallback({
     model,
     temperature: 0.12,
     max_tokens: 380,
@@ -343,9 +343,8 @@ export async function lensAnaliz(istek: LensIstek): Promise<LensYanit> {
       'Kullanıcı bir paragrafı, grafiği veya ders notunu daire içine aldı. En kritik noktaları 3-4 kısa maddede Türkçe özetle.',
   };
 
-  const model = PROVIDER.id === 'gemini' ? 'gemini-2.5-flash' : (PHOTO_MODEL || CHAT_MODEL);
-  const resp = await routellm<ChatResponse>('/chat/completions', {
-    model,
+  const resp = await chatWithFallback({
+    model: PHOTO_MODEL || CHAT_MODEL,
     temperature: 0.2,
     max_tokens: 700,
     messages: [
@@ -426,9 +425,8 @@ export async function ekranCanliCevirVeYorumla(istek: EkranCevirIstek): Promise<
       '{"baslik":"Canlı Ekran Yorumu","ozet":"2-3 cümlelik akıcı Türkçe yorum","kutular":[],"oneriler":["Öneri 1","Öneri 2"],"ipuclari":["Dikkat çeken detay"],"sesMetni":"Jarvis erkek sesiyle okunacak 2 kısa Türkçe cümle"}';
   }
 
-  const model = PROVIDER.id === 'gemini' ? 'gemini-2.5-flash' : (PHOTO_MODEL || CHAT_MODEL);
-  const resp = await routellm<ChatResponse>('/chat/completions', {
-    model,
+  const resp = await chatWithFallback({
+    model: PHOTO_MODEL || CHAT_MODEL,
     temperature: 0.2,
     max_tokens: 950,
     messages: [

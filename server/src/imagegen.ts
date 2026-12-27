@@ -18,10 +18,10 @@ const SYMBOLIC_PROMPT = (q: string) =>
 const FREEFORM_PROMPT = (q: string) =>
   `Create a high-resolution, visually stunning, clean image of: ${q}. Crisp lighting, detailed composition, no watermarks.`;
 
-/** Google Gemini yerel görsel üretim API'si (gemini-2.5-flash-image → gemini-2.0-flash-exp-image-generation). */
+/** Google Gemini yerel görsel üretim API'si (Gemini 3.x image → 2.5 fallback). */
 async function geminiGorselUret(prompt: string): Promise<{ buf: Buffer; ext: 'png' | 'jpg'; model: string } | null> {
   if (PROVIDER.id !== 'gemini' || !API_KEY) return null;
-  const adaylar = [...new Set([IMAGE_MODEL, 'gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'].filter(Boolean))];
+  const adaylar = [...new Set([IMAGE_MODEL, 'gemini-3.1-flash-image-preview', 'gemini-3-pro-image-preview', 'gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'].filter(Boolean))];
   for (const model of adaylar) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(API_KEY)}`;

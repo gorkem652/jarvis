@@ -950,7 +950,7 @@ app.post('/api/chat', async (req, res) => {
         id: replyId,
         sahneler: [sahne],
         detay: kayit.rapor,
-        model: 'hermes-swarm (3× gemini-2.5-flash)',
+        model: 'hermes-swarm (3× gemini-3.5)',
         router: 'hermes',
         tool_log: kayit.adimlar.map(a => `${a.baslik}: ${a.ms} ms`),
         device,

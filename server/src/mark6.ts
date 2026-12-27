@@ -13,7 +13,7 @@ import { canliFinansGetir } from './ekstralar.js';
 import { dogalOtomasyonOlustur, hermesOku, hermesYaz } from './hermes.js';
 import { webSayfaOku } from './mcp.js';
 import { getNews } from './news.js';
-import { API_KEY, CHAT_MODEL, MOCK, PROVIDER, routellm, type ChatResponse } from './routellm.js';
+import { API_KEY, CHAT_MODEL, MOCK, PROVIDER, aktifSohbetAdaylari, chatWithFallback, modelBozukIsaretle } from './routellm.js';
 import { synthesize, type VoiceSel } from './tts.js';
 
 const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -49,49 +49,59 @@ function jsonAyikla(text: string): any | null {
   }
 }
 
-/** PDF base64 verisini Gemini 2.5 Flash yerel multimodal API ile (sıfır harici bağımlılık!) doğrudan okur. */
+/** PDF base64 verisini aktif Gemini yerel multimodal API ile (otomatik model yedekli) doğrudan okur. */
 async function geminiPdfVeyaMetinIleJson(sistem: string, kullaniciMetin: string, pdfDataUrl?: string, maxTokens = 3200): Promise<any> {
   if (MOCK) throw new Error('Yapay zekâ beyni (Gemini) aktif değil.');
 
   const pdfVar = typeof pdfDataUrl === 'string' && pdfDataUrl.includes('base64,');
   if (pdfVar && PROVIDER.id === 'gemini' && API_KEY) {
     const b64 = pdfDataUrl!.slice(pdfDataUrl!.indexOf('base64,') + 7).trim();
-    const model = 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(API_KEY)}`;
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: sistem }] },
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { inline_data: { mime_type: 'application/pdf', data: b64 } },
-              { text: kullaniciMetin },
-            ],
+    const adaylar = aktifSohbetAdaylari();
+    let sonHata = 'Gemini PDF okuma hatası';
+    for (const model of adaylar) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: sistem }] },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { inline_data: { mime_type: 'application/pdf', data: b64 } },
+                { text: kullaniciMetin },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.35,
+            maxOutputTokens: maxTokens,
+            responseMimeType: 'application/json',
           },
-        ],
-        generationConfig: {
-          temperature: 0.35,
-          maxOutputTokens: maxTokens,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: AbortSignal.timeout(55_000),
-    });
-    const text = await r.text();
-    if (!r.ok) throw new Error(`Gemini PDF okuma hatası (${r.status}): ${text.slice(0, 180)}`);
-    const j = JSON.parse(text);
-    const out = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('\n') || '';
-    const parsed = jsonAyikla(out);
-    if (!parsed) throw new Error('PDF içeriğinden yapısal JSON çıkarılamadı.');
-    return parsed;
+        }),
+        signal: AbortSignal.timeout(55_000),
+      });
+      const text = await r.text();
+      if (!r.ok) {
+        sonHata = `Gemini PDF okuma hatası (${r.status}): ${text.slice(0, 180)}`;
+        if (r.status === 404 || r.status === 429 || r.status === 503) {
+          modelBozukIsaretle(model);
+          continue;
+        }
+        throw new Error(sonHata);
+      }
+      const j = JSON.parse(text);
+      const out = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('\n') || '';
+      const parsed = jsonAyikla(out);
+      if (!parsed) throw new Error('PDF içeriğinden yapısal JSON çıkarılamadı.');
+      return parsed;
+    }
+    throw new Error(sonHata);
   }
 
-  const model = PROVIDER.id === 'gemini' ? 'gemini-2.5-flash' : CHAT_MODEL;
-  const resp = await routellm<ChatResponse>('/chat/completions', {
-    model,
+  const resp = await chatWithFallback({
+    model: CHAT_MODEL,
     temperature: 0.35,
     max_tokens: maxTokens,
     messages: [

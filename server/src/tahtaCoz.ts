@@ -234,10 +234,10 @@ export async function tahtaCoz(opts: {
     };
   }
 
-  // Matematik doğruluğu için Gemini'de önce tam 'gemini-2.5-flash' modelini dene (flash-lite işlem hatası yapabiliyor)
+  // Matematik doğruluğu için güncel aktif Gemini 3.5 modellerini önceliklendir
   const baseModel = opts.image ? PHOTO_MODEL || CHAT_MODEL : CHAT_MODEL;
   const oncelik = PROVIDER.id === 'gemini'
-    ? ['gemini-2.5-flash', 'gemini-2.5-pro', baseModel, ...yedekSohbetModelleri(PROVIDER, baseModel)]
+    ? ['gemini-3.5-flash', 'gemini-3.5-flash-lite', baseModel, ...yedekSohbetModelleri(PROVIDER, baseModel)]
     : [baseModel, ...yedekSohbetModelleri(PROVIDER, baseModel)];
   const adaylar = oncelik.filter((m, i, a) => !!m && a.indexOf(m) === i);
   const sira = adaylar.filter(m => !modelBozukMu(m));

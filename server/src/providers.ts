@@ -73,7 +73,7 @@ export const SAGLAYICILAR: Saglayici[] = [
       stt: [/^gemini-\d+(\.\d+)?-flash$/],
       tts: [/^gemini-3\.1-flash-tts-preview$/, /^gemini-3\.8-flash-tts$/, /^gemini-3\.8-flash-lite-tts$/, /^gemini-2\.5-flash-preview-tts$/],
     },
-    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash', tts: 'gemini-3.1-flash-tts-preview' },
+    varsayilan: { chat: 'gemini-3.5-flash-lite', vision: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-flash-lite', tts: 'gemini-3.1-flash-tts-preview' },
     sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck', 'Kore', 'Aoede'],
     gorselUretim: 'gemini-2.5-flash-image',
   },
@@ -169,7 +169,7 @@ export function modelSec(s: Saglayici, rol: Rol, liste: string[]): string | unde
   return s.varsayilan[rol];
 }
 
-const GEMINI_YEDEK = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
+const GEMINI_YEDEK = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
 const GEMINI_SOHBET_DISI = /embedding|imagen|image|nano-banana|veo|tts|audio|realtime|aqa|bison|learnlm|robotics|computer-use|deep-research|live|transcribe|decision/i;
 
 /** Birincil sohbet modeli yoğun (503) ya da erişilemezse denenebilecek yedek sohbet modelleri */

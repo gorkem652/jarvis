@@ -453,8 +453,10 @@ public class MainActivity extends Activity {
             } else {
                 Toast.makeText(this, "Dijital asistan uygulaması → Jarvis Mark VI seç!", Toast.LENGTH_LONG).show();
                 try {
-                    startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
-                } catch (Exception ignored) {}
+                    startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)); } catch (Exception ignored) {}
+                }
             }
         }
     }
@@ -760,9 +762,9 @@ public class MainActivity extends Activity {
                                 } catch (Exception ignored) {}
                             }
                             try {
-                                startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+                                startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
                             } catch (Exception e) {
-                                try { startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)); } catch (Exception ignored) {}
+                                try { startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)); } catch (Exception ignored) {}
                             }
                         })
                         .setNeutralButton("2️⃣ Yan Tuş Ayarını Aç", (d, w) -> {
