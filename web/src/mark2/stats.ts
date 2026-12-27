@@ -1,6 +1,7 @@
 // Mark 2'nin istemci göstergeleri: hepsi bu cihazdan gerçek ölçüm. Tarayıcı bir değeri vermiyorsa null
 // döner ve gösterge "yok" der (tahmin yok).
 import { useEffect, useState } from 'react';
+import { headers } from '../lib/api';
 
 export interface TabletTelemetry {
   cihaz: string;
@@ -66,14 +67,31 @@ function readTabletTelemetry(): TabletTelemetry | null {
   }
 }
 
+let lastPushAt = 0;
+function pushTabletTelemetry(t: TabletTelemetry | null) {
+  if (!t) return;
+  const now = Date.now();
+  if (now - lastPushAt < 8_000) return;
+  lastPushAt = now;
+  fetch('/api/pc/cihaz-telemetri', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers() },
+    body: JSON.stringify(t),
+  }).catch(() => {});
+}
+
 const t0 = performance.now();
 
 export function useClientStats(): ClientStats {
-  const [s, setS] = useState<ClientStats>(() => ({
-    fps: null, heapMb: null, heapLimitMb: null, battery: null, charging: null, downlink: null, rtt: null, netType: null, uptime: 0,
-    screen: `${screen.width}×${screen.height}`,
-    tablet: readTabletTelemetry(),
-  }));
+  const [s, setS] = useState<ClientStats>(() => {
+    const tablet = readTabletTelemetry();
+    pushTabletTelemetry(tablet);
+    return {
+      fps: null, heapMb: null, heapLimitMb: null, battery: null, charging: null, downlink: null, rtt: null, netType: null, uptime: 0,
+      screen: `${screen.width}×${screen.height}`,
+      tablet,
+    };
+  });
 
   useEffect(() => {
     let frames = 0;
@@ -94,6 +112,7 @@ export function useClientStats(): ClientStats {
       const mem = (performance as Performance & { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
       const c = nav.connection;
       const tablet = ticks % 2 === 1 ? readTabletTelemetry() : undefined;
+      if (tablet) pushTabletTelemetry(tablet);
       setS(p => ({
         ...p,
         fps: document.visibilityState === 'visible' ? fps : p.fps,

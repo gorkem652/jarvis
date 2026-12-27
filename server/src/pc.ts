@@ -33,8 +33,62 @@ export interface SistemTelemetri {
   diskYuzde: number | null;
   diskKullanilanGb: number | null;
   diskToplamGb: number | null;
+  pilYuzde?: number | null;
+  sarjOluyor?: boolean;
+  sicaklikC?: number | null;
   surecler: SurecBilgi[];
   zaman: string;
+}
+
+interface CihazTelemetriGirdisi {
+  cihaz?: string;
+  android?: string;
+  cpuYuzde?: number;
+  cekirdek?: number;
+  ramKullanilanGb?: number;
+  ramToplamGb?: number;
+  ramYuzde?: number;
+  diskKullanilanGb?: number | null;
+  diskToplamGb?: number | null;
+  diskYuzde?: number | null;
+  pilYuzde?: number | null;
+  sarjOluyor?: boolean;
+  sicaklikC?: number | null;
+}
+
+let sonCihazTelemetri: { at: number; veri: SistemTelemetri } | null = null;
+const CIHAZ_TELEMETRI_TTL_MS = 180_000;
+
+/** Android APK'dan gelen gerçek tablet donanım verilerini (CPU/RAM/Depolama/Pil/Sıcaklık) saklar. */
+export function cihazTelemetriKaydet(g: CihazTelemetriGirdisi): SistemTelemetri | null {
+  const ramToplam = Number(g?.ramToplamGb);
+  if (!Number.isFinite(ramToplam) || ramToplam <= 0) return null;
+  const cihaz = String(g.cihaz || 'Android Tablet').trim();
+  const android = String(g.android || 'Android').trim();
+  const cekirdek = Math.max(1, Math.round(Number(g.cekirdek) || 8));
+  const veri: SistemTelemetri = {
+    hostname: cihaz,
+    platform: android,
+    surum: android,
+    mimari: 'arm64',
+    acikKalma: 'aktif',
+    cpuModel: `${cihaz} (${cekirdek} çekirdek)`,
+    cekirdek,
+    cpuYuzde: Math.max(0, Math.min(100, Math.round((Number(g.cpuYuzde) || 0) * 10) / 10)),
+    ramYuzde: Math.max(0, Math.min(100, Math.round((Number(g.ramYuzde) || 0) * 10) / 10)),
+    ramKullanilanGb: Math.round((Number(g.ramKullanilanGb) || 0) * 10) / 10,
+    ramToplamGb: Math.round(ramToplam * 10) / 10,
+    diskYuzde: typeof g.diskYuzde === 'number' ? Math.round(g.diskYuzde) : null,
+    diskKullanilanGb: typeof g.diskKullanilanGb === 'number' ? Math.round(g.diskKullanilanGb) : null,
+    diskToplamGb: typeof g.diskToplamGb === 'number' ? Math.round(g.diskToplamGb) : null,
+    pilYuzde: typeof g.pilYuzde === 'number' ? Math.round(g.pilYuzde) : null,
+    sarjOluyor: Boolean(g.sarjOluyor),
+    sicaklikC: typeof g.sicaklikC === 'number' ? Math.round(g.sicaklikC * 10) / 10 : null,
+    surecler: [],
+    zaman: new Date().toISOString(),
+  };
+  sonCihazTelemetri = { at: Date.now(), veri };
+  return veri;
 }
 
 function cpuAnlikToplam() {
@@ -110,6 +164,9 @@ async function ustSurecler(): Promise<SurecBilgi[]> {
 }
 
 export async function sistemDurumu(): Promise<SistemTelemetri> {
+  if (sonCihazTelemetri && Date.now() - sonCihazTelemetri.at < CIHAZ_TELEMETRI_TTL_MS) {
+    return sonCihazTelemetri.veri;
+  }
   const cpu = guncelCpuYuzde();
   const toplam = os.totalmem();
   const kullanilan = Math.max(0, toplam - os.freemem());
@@ -367,17 +424,15 @@ export interface Gorev {
 }
 
 function varsayilanGorevler(): Gorev[] {
-  const simdi = new Date().toISOString();
-  return [
-    { id: 'g1', baslik: 'Ayarlar → Beyin üzerinden yerel Ollama modelini bağla', oncelik: 'kritik', tamam: false, zaman: 'Bugün', eklendi: simdi },
-    { id: 'g2', baslik: '"Jarvis, sistem durumu nedir?" komutuyla telemetriyi test et', oncelik: 'normal', tamam: false, zaman: 'HUD', eklendi: simdi },
-  ];
+  return [];
 }
 
 let gorevler: Gorev[] = (() => {
   try {
     const ham = JSON.parse(fs.readFileSync(GOREV_DOSYA, 'utf8'));
-    if (Array.isArray(ham)) return ham;
+    if (Array.isArray(ham)) {
+      return ham.filter((g: any) => g?.id !== 'g1' && g?.id !== 'g2');
+    }
   } catch { /* ilk açılış */ }
   return varsayilanGorevler();
 })();
@@ -471,6 +526,12 @@ export function pcRouter() {
 
   r.get('/api/pc/sistem', async (_req, res) => {
     res.json(await sistemDurumu());
+  });
+
+  r.post('/api/pc/cihaz-telemetri', (req, res) => {
+    const kayit = cihazTelemetriKaydet(req.body ?? {});
+    if (!kayit) return res.status(400).json({ error: 'geçersiz cihaz telemetrisi' });
+    res.json({ ok: true, sistem: kayit });
   });
 
   r.post('/api/pc/uygulama', (req, res) => {
