@@ -845,9 +845,9 @@ public class CozumTahtaGorunumu extends View {
     public boolean onTouchEvent(MotionEvent ev) {
         float x = ev.getX();
         float y = ev.getY();
+        boolean stylusMi = ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS;
 
-        if (kullaniciCizimModu) {
-            boolean stylusMi = ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS;
+        if (kullaniciCizimModu || stylusMi) {
             switch (ev.getAction()) {
                 case MotionEvent.ACTION_DOWN:
                     aktifCizgi = new KullaniciCizgi();

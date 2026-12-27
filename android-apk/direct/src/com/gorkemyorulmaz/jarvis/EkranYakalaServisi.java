@@ -128,6 +128,66 @@ public class EkranYakalaServisi extends Service {
         return START_STICKY;
     }
 
+    private int[] gercekEkranBoyutu() {
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
+            if (wm != null && Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Rect b = wm.getMaximumWindowMetrics().getBounds();
+                if (b.width() > 100 && b.height() > 100) {
+                    return new int[]{b.width(), b.height()};
+                }
+            }
+        } catch (Exception ignored) {}
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return new int[]{Math.max(360, dm.widthPixels), Math.max(360, dm.heightPixels)};
+    }
+
+    private void sanalEkraniYenile() {
+        if (projection == null) return;
+        int[] boyut = gercekEkranBoyutu();
+        int rawW = boyut[0];
+        int rawH = boyut[1];
+        float scale = Math.min(1f, 1280f / Math.max(rawW, rawH));
+        int hedefW = Math.max(2, Math.round(rawW * scale));
+        int hedefH = Math.max(2, Math.round(rawH * scale));
+        if (virtualDisplay != null && imageReader != null && capW == hedefW && capH == hedefH) return;
+
+        try { if (virtualDisplay != null) virtualDisplay.release(); } catch (Exception ignored) {}
+        virtualDisplay = null;
+        try { if (imageReader != null) imageReader.close(); } catch (Exception ignored) {}
+        imageReader = null;
+        if (sonKare != null && !sonKare.isRecycled()) sonKare.recycle();
+        sonKare = null;
+
+        capW = hedefW;
+        capH = hedefH;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        imageReader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2);
+        imageReader.setOnImageAvailableListener(reader -> {
+            Image img = null;
+            try {
+                img = reader.acquireLatestImage();
+                if (img == null) return;
+                Bitmap b = imageToBitmap(img, capW, capH);
+                if (b != null) {
+                    Bitmap eski = sonKare;
+                    sonKare = b;
+                    if (eski != null && !eski.isRecycled()) eski.recycle();
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (img != null) img.close();
+            }
+        }, handler);
+
+        virtualDisplay = projection.createVirtualDisplay(
+                "JarvisEkran",
+                capW, capH, dm.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader.getSurface(), null, handler
+        );
+    }
+
     private void oturumuKurVeCek(int resultCode, Intent data, final String soru, final boolean otomatik, final String hedef) {
         temizle();
         try {
@@ -145,37 +205,7 @@ public class EkranYakalaServisi extends Service {
                 }
             }, handler);
 
-            DisplayMetrics dm = getResources().getDisplayMetrics();
-            int rawW = Math.max(360, dm.widthPixels);
-            int rawH = Math.max(360, dm.heightPixels);
-            float scale = Math.min(1f, 1152f / Math.max(rawW, rawH));
-            capW = Math.max(2, Math.round(rawW * scale));
-            capH = Math.max(2, Math.round(rawH * scale));
-
-            imageReader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2);
-            imageReader.setOnImageAvailableListener(reader -> {
-                Image img = null;
-                try {
-                    img = reader.acquireLatestImage();
-                    if (img == null) return;
-                    Bitmap b = imageToBitmap(img, capW, capH);
-                    if (b != null) {
-                        Bitmap eski = sonKare;
-                        sonKare = b;
-                        if (eski != null && !eski.isRecycled()) eski.recycle();
-                    }
-                } catch (Exception ignored) {
-                } finally {
-                    if (img != null) img.close();
-                }
-            }, handler);
-
-            virtualDisplay = projection.createVirtualDisplay(
-                    "JarvisEkran",
-                    capW, capH, dm.densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                    imageReader.getSurface(), null, handler
-            );
+            sanalEkraniYenile();
             hazir = true;
             handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, hedef, 0), 260);
         } catch (Exception e) {
@@ -186,6 +216,15 @@ public class EkranYakalaServisi extends Service {
     }
 
     private void kareyiTeslimEt(final String soru, final boolean otomatik, final String hedef, final int deneme) {
+        // Tablet yatay/dikey döndüyse VirtualDisplay'i yeni fiziksel boyuta göre yenile (siyah kenar boşluğu olmasın!)
+        if (deneme == 0 && projection != null) {
+            int eskiW = capW, eskiH = capH;
+            sanalEkraniYenile();
+            if (capW != eskiW || capH != eskiH) {
+                handler.postDelayed(() -> kareyiTeslimEt(soru, otomatik, hedef, 1), 240);
+                return;
+            }
+        }
         if (imageReader != null) {
             Image img = null;
             try {

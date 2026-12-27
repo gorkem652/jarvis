@@ -97,6 +97,7 @@ public class JarvisKureServisi extends Service {
     private WindowManager.LayoutParams tahtaParams;
     private CozumTahtaGorunumu tahtaGorunumu;
     private IsaretDaireGorunumu isaretView;
+    private LinearLayout notesHap;
     private CozumTahtaGorunumu.CozumVeri sonTahtaVeri;
     private String sonTahtaKonusma = "";
     private TextView durumHapiView;
@@ -425,6 +426,146 @@ public class JarvisKureServisi extends Service {
         try { wm.updateViewLayout(tahtaPencere, tahtaParams); } catch (Exception ignored) {}
     }
 
+    private int[] gercekEkranBoyutu() {
+        try {
+            if (wm != null && Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Rect b = wm.getMaximumWindowMetrics().getBounds();
+                if (b.width() > 100 && b.height() > 100) {
+                    return new int[]{b.width(), b.height()};
+                }
+            }
+        } catch (Exception ignored) {}
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        return new int[]{Math.max(360, dm.widthPixels), Math.max(360, dm.heightPixels)};
+    }
+
+    /** Doğru şıkkı 1:1 fiziksel ekran koordinatında (kenar/görev çubuğu kayması OLMADAN) kırmızı daireyle işaretler. */
+    private void isaretKatmaniAc(CozumTahtaGorunumu.CozumVeri veri) {
+        if (isaretView != null) {
+            try { wm.removeView(isaretView); } catch (Exception ignored) {}
+            isaretView = null;
+        }
+        if (veri == null || !veri.isaretVar) return;
+        int[] boyut = gercekEkranBoyutu();
+        IsaretDaireGorunumu iv = new IsaretDaireGorunumu(this);
+        iv.ayarla(veri.isaretX, veri.isaretY, veri.isaretEtiket);
+        WindowManager.LayoutParams ip = new WindowManager.LayoutParams(
+                boyut[0],
+                boyut[1],
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+        );
+        ip.gravity = Gravity.TOP | Gravity.START;
+        ip.x = 0;
+        ip.y = 0;
+        if (Build.VERSION.SDK_INT >= 28) {
+            ip.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        isaretView = iv;
+        try { wm.addView(iv, ip); } catch (Exception ignored) { isaretView = null; }
+    }
+
+    private void notesHapGizle() {
+        if (notesHap != null) {
+            try { wm.removeView(notesHap); } catch (Exception ignored) {}
+            notesHap = null;
+        }
+    }
+
+    private void notesHapiGoster(final CozumTahtaGorunumu.CozumVeri veri, final String konusmaMetni, final String key, String durumMetni) {
+        notesHapGizle();
+        LinearLayout hap = new LinearLayout(this);
+        hap.setOrientation(LinearLayout.HORIZONTAL);
+        hap.setGravity(Gravity.CENTER_VERTICAL);
+        hap.setPadding(dp(12), dp(6), dp(8), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(242, 6, 18, 35));
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), Color.rgb(56, 232, 255));
+        hap.setBackground(bg);
+
+        String kisaSonuc = (veri.sonuc != null && !veri.sonuc.isEmpty()) ? veri.sonuc : veri.baslik;
+        TextView tv = new TextView(this);
+        tv.setText("✍️ " + kisaSonuc + (durumMetni != null && !durumMetni.isEmpty() ? " · " + durumMetni : ""));
+        tv.setTextColor(Color.rgb(225, 248, 255));
+        tv.setTextSize(12.5f);
+        tv.setMaxWidth(dp(320));
+        tv.setSingleLine(true);
+        hap.addView(tv);
+
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bLp.leftMargin = dp(6);
+
+        hap.addView(stilButon("🖊 Notes'a Çiz", true, false, () -> {
+            JarvisErisimServisi srv = JarvisErisimServisi.al();
+            if (srv == null) {
+                erisimAyariniAc();
+                return;
+            }
+            Toast.makeText(this, "✍️ Samsung Notes üzerine çiziliyor…", Toast.LENGTH_SHORT).show();
+            srv.notlaraCozumCiz(veri, true, (ok, msg) -> {
+                Toast.makeText(JarvisKureServisi.this, (ok ? "✓ " : "⚠️ ") + msg, Toast.LENGTH_SHORT).show();
+            });
+        }), bLp);
+
+        hap.addView(stilButon("📋 Tahta", false, false, () -> {
+            notesHapGizle();
+            tahtaAc(veri, konusmaMetni, key);
+        }), bLp);
+
+        hap.addView(stilButon("✕", false, true, () -> {
+            sesiDurdur();
+            tahtaKapat();
+        }), bLp);
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+        );
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.y = dp(46);
+        notesHap = hap;
+        try { wm.addView(hap, lp); } catch (Exception ignored) { notesHap = null; }
+    }
+
+    /**
+     * Akıllı çözüm gösterici:
+     * - Samsung Notes açıksa Jarvis kendi tahtasını/penceresini AÇMAZ; doğrudan Notes üzerine çizer ve üstte ince 1 satırlık kontrol hapı gösterir!
+     * - Diğer uygulamalarda klasik S-Pen çözüm tahtasını açar.
+     */
+    private void cozumGoster(final CozumTahtaGorunumu.CozumVeri veri, final String konusmaMetni, final String key) {
+        if (JarvisErisimServisi.samsungNotesAcikMi()) {
+            tahtaKapat();
+            paneliKapat();
+            durumHapiGizle();
+            sonTahtaVeri = veri;
+            sonTahtaKonusma = konusmaMetni != null ? konusmaMetni : "";
+            isaretKatmaniAc(veri);
+            notesHapiGoster(veri, konusmaMetni, key, "Notes hazırlanıyor…");
+            JarvisErisimServisi srv = JarvisErisimServisi.al();
+            if (srv != null) {
+                srv.notlaraCozumCiz(veri, false, (cizildi, bilgi) -> {
+                    if (notesHap != null) {
+                        notesHapiGoster(veri, konusmaMetni, key,
+                                cizildi ? "Notes'a çizildi" : "Parmakla çizim açıksa 'Notes'a Çiz'e dokun");
+                    }
+                });
+            } else {
+                notesHapiGoster(veri, konusmaMetni, key, "Erişim izni kapalı");
+            }
+            return;
+        }
+        tahtaAc(veri, konusmaMetni, key);
+    }
+
     private void tahtaAc(CozumTahtaGorunumu.CozumVeri veri, String konusmaMetni, String key) {
         tahtaKapat();
         paneliKapat();
@@ -432,23 +573,8 @@ public class JarvisKureServisi extends Service {
         sonTahtaVeri = veri;
         sonTahtaKonusma = konusmaMetni != null ? konusmaMetni : "";
 
-        // 1) Doğru şık işareti: TAMAMEN DOKUNULMAZ (FLAG_NOT_TOUCHABLE) şeffaf katman — PDF'e dokunmayı ASLA engellemez!
-        if (veri.isaretVar) {
-            IsaretDaireGorunumu iv = new IsaretDaireGorunumu(this);
-            iv.ayarla(veri.isaretX, veri.isaretY, veri.isaretEtiket);
-            WindowManager.LayoutParams ip = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT
-            );
-            ip.gravity = Gravity.TOP | Gravity.START;
-            isaretView = iv;
-            try { wm.addView(iv, ip); } catch (Exception ignored) { isaretView = null; }
-        }
+        // 1) Doğru şık işareti: 1:1 fiziksel ekran koordinatlı TAMAMEN DOKUNULMAZ (FLAG_NOT_TOUCHABLE) katman!
+        isaretKatmaniAc(veri);
 
         // 2) Yüzen Çözüm Kartı / Tahta Penceresi (YALNIZCA kendi boyutu kadar alan kaplar — dışı %100 PDF'e gider!)
         LinearLayout disKart = new LinearLayout(this);
@@ -627,6 +753,7 @@ public class JarvisKureServisi extends Service {
     }
 
     private void tahtaKapat() {
+        notesHapGizle();
         if (tahtaPencere != null) {
             try { wm.removeView(tahtaPencere); } catch (Exception ignored) {}
             tahtaPencere = null;
@@ -1006,13 +1133,20 @@ public class JarvisKureServisi extends Service {
         altLp.bottomMargin = dp(36);
         kapsayici.addView(aksiyonBar, altLp);
 
+        int[] lensBoyut = gercekEkranBoyutu();
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                lensBoyut[0],
+                lensBoyut[1],
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
         );
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = 0;
+        lp.y = 0;
+        if (Build.VERSION.SDK_INT >= 28) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         lensKatman = kapsayici;
         try { wm.addView(kapsayici, lp); } catch (Exception ignored) { lensKatman = null; }
     }
@@ -1026,6 +1160,11 @@ public class JarvisKureServisi extends Service {
 
     private void lensGonder(final Bitmap bmp, final float[] kutu, final String mod) {
         final String key = eslesmeAnahtari();
+        final float pad = 0.025f;
+        final float cropL = Math.max(0f, Math.min(kutu[0], kutu[2]) - pad);
+        final float cropT = Math.max(0f, Math.min(kutu[1], kutu[3]) - pad);
+        final float cropR = Math.min(1f, Math.max(kutu[0], kutu[2]) + pad);
+        final float cropB = Math.min(1f, Math.max(kutu[1], kutu[3]) + pad);
         final String kirpik = EkranYakalaYoneticisi.kirpVeDataUrlAl(bmp, kutu[0], kutu[1], kutu[2], kutu[3]);
         lensKapat();
         if (key.isEmpty() || kirpik == null) {
@@ -1066,7 +1205,19 @@ public class JarvisKureServisi extends Service {
                         JSONObject tahtaJson = resp.optJSONObject("tahta");
                         String ses = resp.optString("sesMetni", resp.optString("ozet", ""));
                         if (tahtaJson != null) {
-                            tahtaAc(CozumTahtaGorunumu.CozumVeri.fromJson(tahtaJson), ses, key);
+                            CozumTahtaGorunumu.CozumVeri veri = CozumTahtaGorunumu.CozumVeri.fromJson(tahtaJson);
+                            // Kırpılan Lens kutusundaki (0..1) koordinatları tam ekran (0..1) koordinatına geri haritala!
+                            float cropW = Math.max(0.05f, cropR - cropL);
+                            float cropH = Math.max(0.05f, cropB - cropT);
+                            if (veri.isaretVar) {
+                                veri.isaretX = Math.max(0.02f, Math.min(0.98f, cropL + veri.isaretX * cropW));
+                                veri.isaretY = Math.max(0.04f, Math.min(0.96f, cropT + veri.isaretY * cropH));
+                            }
+                            veri.alanX = Math.max(0.02f, Math.min(0.88f, cropL + veri.alanX * cropW));
+                            veri.alanY = Math.max(0.08f, Math.min(0.86f, cropT + veri.alanY * cropH));
+                            veri.alanW = Math.max(0.14f, Math.min(0.96f - veri.alanX, veri.alanW * cropW));
+                            veri.alanH = Math.max(0.14f, Math.min(0.94f - veri.alanY, veri.alanH * cropH));
+                            cozumGoster(veri, ses, key);
                             sesliOku(ses, key);
                         } else {
                             paneliAc();
@@ -1603,8 +1754,15 @@ public class JarvisKureServisi extends Service {
                 || low.contains("cevabı ne")
                 || low.contains("burada ne")
                 || low.contains("bu uygulama")
-                || low.contains("bunu çöz");
-        if (ekranIstiyor && EkranYakalaYoneticisi.tazeGoruntuAl(35_000) == null) {
+                || low.contains("bunu çöz")
+                || low.contains("işaretle")
+                || low.contains("isaretle")
+                || low.contains("üzerine çiz")
+                || low.contains("uzerine ciz")
+                || low.contains("notlara çiz")
+                || low.contains("yuvarlak içine al");
+        long tazeSure = EkranYakalaServisi.hazir ? 4_000L : 35_000L;
+        if (ekranIstiyor && EkranYakalaYoneticisi.tazeGoruntuAl(tazeSure) == null) {
             ekraniGorVeSor(metin, true, "");
             return;
         }
@@ -1916,7 +2074,7 @@ public class JarvisKureServisi extends Service {
                         durumHapiGizle();
                         if (tahtaJson != null) {
                             CozumTahtaGorunumu.CozumVeri veri = CozumTahtaGorunumu.CozumVeri.fromJson(tahtaJson);
-                            tahtaAc(veri, yanit, key);
+                            cozumGoster(veri, yanit, key);
                             sesliOku(yanit, key);
                         } else {
                             if (panelView == null) paneliAc();

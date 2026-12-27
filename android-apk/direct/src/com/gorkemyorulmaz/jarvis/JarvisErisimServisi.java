@@ -43,6 +43,41 @@ public class JarvisErisimServisi extends AccessibilityService {
         return ornek != null;
     }
 
+    public static String aktifPaket() {
+        JarvisErisimServisi s = ornek;
+        if (s == null) return "";
+        try {
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root != null && root.getPackageName() != null) {
+                String p = root.getPackageName().toString();
+                if (!s.getPackageName().equals(p)) {
+                    s.sonPaket = p;
+                    return p;
+                }
+            }
+        } catch (Exception ignored) {}
+        return s.sonPaket != null ? s.sonPaket : "";
+    }
+
+    public static boolean samsungNotesAcikMi() {
+        String p = aktifPaket().toLowerCase(Locale.ROOT);
+        return p.contains("samsung.android.app.notes") || p.contains("app.notes");
+    }
+
+    public int[] gercekEkranBoyutu() {
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
+            if (wm != null && Build.VERSION.SDK_INT >= 30) {
+                Rect b = wm.getMaximumWindowMetrics().getBounds();
+                if (b.width() > 100 && b.height() > 100) {
+                    return new int[]{b.width(), b.height()};
+                }
+            }
+        } catch (Exception ignored) {}
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return new int[]{Math.max(360, dm.widthPixels), Math.max(360, dm.heightPixels)};
+    }
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
@@ -75,9 +110,9 @@ public class JarvisErisimServisi extends AccessibilityService {
     /** Ekrandaki güncel etkileşimli ve metinli öğeleri kompakt JSON olarak çıkarır. */
     public JSONObject ekranDurumuJson() {
         JSONObject sonuc = new JSONObject();
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int w = dm.widthPixels;
-        int h = dm.heightPixels;
+        int[] boyut = gercekEkranBoyutu();
+        int w = boyut[0];
+        int h = boyut[1];
         try {
             sonuc.put("ekranW", w);
             sonuc.put("ekranH", h);
@@ -289,6 +324,42 @@ public class JarvisErisimServisi extends AccessibilityService {
                 return "Sürükleme koordinatı eksik";
             }
 
+            case "draw_circle": {
+                int x = eylem.optInt("x", -1);
+                int y = eylem.optInt("y", -1);
+                int r = Math.max(26, Math.min(140, eylem.optInt("r", 42)));
+                if (x >= 0 && y >= 0) {
+                    int durum = samsungNotesHazirla();
+                    if (durum == 0 && samsungNotesAcikMi()) {
+                        return "Parmakla çizim kapalı görünüyor; sayfanın kaymaması için çizim atlandı";
+                    }
+                    List<Path> yollar = new ArrayList<>();
+                    yollar.add(ElYazisiVektor.daireYolu(x, y, r * 1.18f, r * 0.86f));
+                    yollariSiraylaCiz(yollar, 360, 40, null);
+                    return "Daire çizildi (" + x + "," + y + ")";
+                }
+                return "Daire koordinatı eksik";
+            }
+
+            case "draw_text": {
+                int x = eylem.optInt("x", -1);
+                int y = eylem.optInt("y", -1);
+                String metin = eylem.optString("metin", "").trim();
+                if (x >= 0 && y >= 0 && !metin.isEmpty()) {
+                    int durum = samsungNotesHazirla();
+                    if (durum == 0 && samsungNotesAcikMi()) {
+                        return "Parmakla çizim kapalı görünüyor; kaymayı önlemek için çizim atlandı";
+                    }
+                    int[] boyut = gercekEkranBoyutu();
+                    List<String> sat = new ArrayList<>();
+                    for (String p : metin.split("\n")) sat.add(p);
+                    List<Path> yollar = ElYazisiVektor.satirYollari(sat, x, y, Math.max(220, boyut[0] - x - 40), Math.max(180, boyut[1] - y - 60));
+                    yollariSiraylaCiz(yollar, 110, 28, null);
+                    return "Yazıldı: " + metin;
+                }
+                return "Yazı veya koordinat eksik";
+            }
+
             case "recents":
                 performGlobalAction(GLOBAL_ACTION_RECENTS);
                 return "Son uygulamalar açıldı";
@@ -305,6 +376,188 @@ public class JarvisErisimServisi extends AccessibilityService {
 
             default:
                 return "Bilinmeyen eylem: " + tip;
+        }
+    }
+
+    public interface OnNotesCizimSonuc {
+        void onSonuc(boolean cizildi, String bilgi);
+    }
+
+    /**
+     * Samsung Notes araç çubuğunu inceleyip çizime hazırlar:
+     * - Salt okunur moddaysa "Düzenle / Edit" butonuna dokunur
+     * - "Kalem / Pen" aracı seçili değilse seçer
+     * - "Parmakla çizim / Finger drawing" kapalıysa açar (böylece çizim yaparken sayfa KAYMAZ!)
+     * Dönüş: 1 = zaten hazır, 2 = şimdi açıldı, 0 = parmakla çizim düğmesi bulunamadı (kaydırma riski!)
+     */
+    public int samsungNotesHazirla() {
+        if (!samsungNotesAcikMi()) return 0;
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return 0;
+
+            // 1) Okuma modundaysa Düzenle'ye bas
+            AccessibilityNodeInfo duzenle = dugumBulAnahtar(root, new String[]{"notu düzenle", "edit note", "düzenle", "edit"}, true);
+            if (duzenle != null && duzenle.isClickable()) {
+                duzenle.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                try { Thread.sleep(320); } catch (InterruptedException ignored) {}
+                root = getRootInActiveWindow();
+                if (root == null) return 0;
+            }
+
+            // 2) Kalem aracını seç (silgi/kement aktifse kaleme dön)
+            AccessibilityNodeInfo kalem = dugumBulAnahtar(root, new String[]{"kalem", "pen"}, true);
+            if (kalem != null && !kalem.isSelected() && !kalem.isChecked()) {
+                String d = dugumEtiket(kalem);
+                if (!d.contains("s pen") && !d.contains("parmak") && !d.contains("finger") && !d.contains("ayar")) {
+                    kalem.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+                }
+            }
+
+            // 3) Parmakla çizim düğmesini bul ve kapalıysa aç!
+            AccessibilityNodeInfo parmak = dugumBulAnahtar(root, new String[]{"parmakla çizim", "parmakla cizim", "finger drawing", "draw with finger"}, false);
+            if (parmak != null) {
+                String etiket = dugumEtiket(parmak);
+                boolean acik = parmak.isSelected() || parmak.isChecked()
+                        || etiket.contains("açık") || etiket.contains("acik") || etiket.contains(" on");
+                boolean kapali = etiket.contains("kapalı") || etiket.contains("kapali") || etiket.contains(" off");
+                if (acik && !kapali) return 1;
+                if (parmak.isClickable()) {
+                    parmak.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                } else {
+                    Rect r = new Rect();
+                    parmak.getBoundsInScreen(r);
+                    if (r.width() > 4 && r.height() > 4) dokun(r.centerX(), r.centerY());
+                }
+                try { Thread.sleep(280); } catch (InterruptedException ignored) {}
+                return 2;
+            }
+        } catch (Exception ignored) {}
+        return 0;
+    }
+
+    private static String dugumEtiket(AccessibilityNodeInfo n) {
+        if (n == null) return "";
+        String t = n.getText() != null ? n.getText().toString() : "";
+        String d = n.getContentDescription() != null ? n.getContentDescription().toString() : "";
+        return (t + " " + d).toLowerCase(Locale.ROOT).trim();
+    }
+
+    private AccessibilityNodeInfo dugumBulAnahtar(AccessibilityNodeInfo node, String[] anahtarlar, boolean tamVeyaBas) {
+        if (node == null) return null;
+        if (node.isVisibleToUser()) {
+            String et = dugumEtiket(node);
+            if (!et.isEmpty()) {
+                for (String k : anahtarlar) {
+                    if (tamVeyaBas ? (et.equals(k) || et.startsWith(k + " ") || et.endsWith(" " + k)) : et.contains(k)) {
+                        return node;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo res = dugumBulAnahtar(node.getChild(i), anahtarlar, tamVeyaBas);
+            if (res != null) return res;
+        }
+        return null;
+    }
+
+    /**
+     * Samsung Notes üzerine doğrudan gerçek mürekkeple doğru şıkkı daire içine alır ve
+     * boş alana (yazimAlani) kısa çözüm adımlarını el yazısıyla yazar.
+     * zorla=false ise yalnızca "Parmakla çizim" doğrulandığında çizer (asla sayfayı kaydırmaz!).
+     */
+    public void notlaraCozumCiz(final CozumTahtaGorunumu.CozumVeri veri, final boolean zorla, final OnNotesCizimSonuc cb) {
+        if (veri == null) {
+            if (cb != null) mainHandler.post(() -> cb.onSonuc(false, "Çözüm verisi yok"));
+            return;
+        }
+        new Thread(() -> {
+            int durum = samsungNotesHazirla();
+            if (durum == 0 && !zorla) {
+                if (cb != null) {
+                    mainHandler.post(() -> cb.onSonuc(false, "Notes araç çubuğunda 'Parmakla çizim' görülmedi (kaydırma olmaması için bekleniyor)"));
+                }
+                return;
+            }
+            int[] boyut = gercekEkranBoyutu();
+            int w = boyut[0];
+            int h = boyut[1];
+            float dpOlcek = getResources().getDisplayMetrics().density;
+
+            List<Path> yollar = new ArrayList<>();
+            // 1) Doğru şıkkı tam merkezinden yuvarlak içine al
+            if (veri.isaretVar) {
+                float cx = veri.isaretX * w;
+                float cy = veri.isaretY * h;
+                float rx = Math.max(26f * dpOlcek, Math.min(48f * dpOlcek, w * 0.032f));
+                float ry = Math.max(18f * dpOlcek, Math.min(34f * dpOlcek, h * 0.028f));
+                yollar.add(ElYazisiVektor.daireYolu(cx, cy, rx, ry));
+            }
+
+            // 2) Kısa ve net çözüm adımlarını boş alana (yazimAlani) el yazısıyla yaz
+            List<String> satirlar = new ArrayList<>();
+            for (int i = 0; i < Math.min(3, veri.adimlar.size()); i++) {
+                CozumTahtaGorunumu.Adim a = veri.adimlar.get(i);
+                String f = (a.formul != null && !a.formul.trim().isEmpty()) ? a.formul.trim() : a.aciklama;
+                if (f != null && !f.trim().isEmpty()) {
+                    String ilkSatir = f.split("\n")[0].trim();
+                    satirlar.add((i + 1) + ") " + ilkSatir);
+                }
+            }
+            if (veri.sonuc != null && !veri.sonuc.trim().isEmpty()) {
+                satirlar.add("=> " + veri.sonuc.trim());
+            }
+
+            float kutuX = Math.max(24f, veri.alanX * w);
+            float kutuY = Math.max(110f * dpOlcek, veri.alanY * h); // Üst Notes araç çubuğuna dokunmasın!
+            float kutuW = Math.max(180f * dpOlcek, Math.min(w - kutuX - 24f, veri.alanW * w));
+            float kutuH = Math.max(140f * dpOlcek, Math.min(h - kutuY - 40f, veri.alanH * h));
+            yollar.addAll(ElYazisiVektor.satirYollari(satirlar, kutuX, kutuY, kutuW, kutuH));
+
+            if (yollar.isEmpty()) {
+                if (cb != null) mainHandler.post(() -> cb.onSonuc(false, "Çizilecek öğe yok"));
+                return;
+            }
+            yollariSiraylaCiz(yollar, 105, 28, () -> {
+                if (cb != null) {
+                    cb.onSonuc(true, durum == 2 ? "Parmakla çizim açıldı ve Samsung Notes'a çizildi!" : "Samsung Notes üzerine çizildi!");
+                }
+            });
+        }).start();
+    }
+
+    /** Birden fazla kalem vuruşunu birbirine çarpmadan sırayla (GestureResultCallback ile) uygular. */
+    public void yollariSiraylaCiz(final List<Path> yollar, final long vurusMs, final long aralikMs, final Runnable bittiCb) {
+        if (yollar == null || yollar.isEmpty()) {
+            if (bittiCb != null) mainHandler.post(bittiCb);
+            return;
+        }
+        mainHandler.post(() -> tekYolCiz(yollar, 0, vurusMs, aralikMs, bittiCb));
+    }
+
+    private void tekYolCiz(final List<Path> yollar, final int idx, final long vurusMs, final long aralikMs, final Runnable bittiCb) {
+        if (idx >= yollar.size()) {
+            if (bittiCb != null) bittiCb.run();
+            return;
+        }
+        long sure = (idx == 0 && yollar.size() > 1) ? Math.max(vurusMs, 320L) : vurusMs;
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(yollar.get(idx), 0, sure));
+        boolean gonderildi = dispatchGesture(b.build(), new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                mainHandler.postDelayed(() -> tekYolCiz(yollar, idx + 1, vurusMs, aralikMs, bittiCb), aralikMs);
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                if (bittiCb != null) bittiCb.run();
+            }
+        }, mainHandler);
+        if (!gonderildi && bittiCb != null) {
+            bittiCb.run();
         }
     }
 

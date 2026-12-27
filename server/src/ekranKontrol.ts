@@ -25,6 +25,8 @@ export interface EkranKontrolEylem {
     | 'double_tap'
     | 'long_press'
     | 'drag'
+    | 'draw_circle'
+    | 'draw_text'
     | 'type'
     | 'swipe'
     | 'open_app'
@@ -37,6 +39,7 @@ export interface EkranKontrolEylem {
   index?: number;
   x?: number;
   y?: number;
+  r?: number;
   x1?: number;
   y1?: number;
   x2?: number;
@@ -120,7 +123,7 @@ function clamp01(v: unknown, def = 0.5): number {
   return Math.max(0.01, Math.min(0.99, n));
 }
 
-/** 0..1 normalize koordinat gelirse gerçek ekran pikseline çevirir. */
+/** 0..1 veya 0..1000 normalize koordinat gelirse gerçek ekran pikseline çevirir. */
 function koordinePiksel(v: unknown, boyut: number): number | undefined {
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0) return undefined;
@@ -131,8 +134,25 @@ function koordinePiksel(v: unknown, boyut: number): number | undefined {
 function eylemNormalize(raw: any, ekranW: number, ekranH: number): EkranKontrolEylem | undefined {
   if (!raw || typeof raw !== 'object' || typeof raw.tip !== 'string') return undefined;
   const e: EkranKontrolEylem = { ...raw };
-  if (raw.x != null) e.x = koordinePiksel(raw.x, ekranW);
-  if (raw.y != null) e.y = koordinePiksel(raw.y, ekranH);
+  if (Array.isArray(raw.box_2d) && raw.box_2d.length === 4) {
+    const b = raw.box_2d.map(Number);
+    if (b.every(Number.isFinite)) {
+      const olcek = b.some((n: number) => n > 1.0) ? 1000 : 1;
+      const ymin = Math.min(b[0], b[2]) / olcek;
+      const ymax = Math.max(b[0], b[2]) / olcek;
+      const xmin = Math.min(b[1], b[3]) / olcek;
+      const xmax = Math.max(b[1], b[3]) / olcek;
+      e.x = Math.round(((xmin + xmax) / 2) * ekranW);
+      e.y = Math.round(((ymin + ymax) / 2) * ekranH);
+      if (raw.tip === 'draw_circle' && e.r == null) {
+        e.r = Math.max(24, Math.round((Math.max(xmax - xmin, ymax - ymin) / 2) * Math.min(ekranW, ekranH)));
+      }
+    }
+  }
+  if (raw.x != null && e.x == null) e.x = koordinePiksel(raw.x, ekranW);
+  else if (raw.x != null && !Array.isArray(raw.box_2d)) e.x = koordinePiksel(raw.x, ekranW);
+  if (raw.y != null && e.y == null) e.y = koordinePiksel(raw.y, ekranH);
+  else if (raw.y != null && !Array.isArray(raw.box_2d)) e.y = koordinePiksel(raw.y, ekranH);
   if (raw.x1 != null) e.x1 = koordinePiksel(raw.x1, ekranW);
   if (raw.y1 != null) e.y1 = koordinePiksel(raw.y1, ekranH);
   if (raw.x2 != null) e.x2 = koordinePiksel(raw.x2, ekranW);
@@ -230,7 +250,8 @@ function modTalimati(mod: EkranAjanMod): string {
   return (
     'MOD: TAM OTONOM TABLET EKRAN AJANI.\n' +
     '- Kullanıcının tablette istediği çok adımlı işlemi (uygulama aç, ara, video başlat, ayar değiştir, not oluştur vb.) adım adım tamamla.\n' +
-    '- Ekrandaki öğelerde ("ogeler") uygun öğe varsa "index" ver; oyun/görsel buton varsa ekran görüntüsünden 0.0–1.0 arası normalize x,y ver.\n' +
+    '- Ekrandaki öğelerde ("ogeler") uygun öğe varsa "index" ver; görsel hedef varsa ekran görüntüsünden 0–1000 arası box_2d veya 0.0–1.0 arası x,y ver.\n' +
+    '- SAMSUNG NOTES KESİN KURALI: Aktif paket "com.samsung.android.app.notes" ise kullanıcı açıkça "kaydır" demedikçe ASLA "swipe" veya "drag" kullanma! İşaretleme/yuvarlak içine alma için {"tip":"draw_circle","x":...,"y":...}, yazı/çözüm yazmak için {"tip":"draw_text","x":...,"y":...,"metin":"..."} kullan.\n' +
     '- GÜVENLİK: Ödeme, satın alma, para gönderme, hesap silme veya başkasına mesajı nihai olarak gönderme aşamasında eylem yapma, durum:"onay_gerekli" dön.'
   );
 }
@@ -276,8 +297,8 @@ export async function ekranEylemiPlanla(istek: EkranKontrolIstek): Promise<Ekran
         'Sen Jarvis Mark VI Android Hibrit Ekran & Oyun Ajanısın. Samsung Galaxy Tab S12 Ultra tablette görevi tamamlamak için SADECE TEK bir sonraki adımı geçerli JSON olarak döndür (kod bloğu veya başka yazı yazma).\n' +
         modTalimati(mod) +
         '\nJSON ŞEMASI:\n' +
-        '{"durum":"devam"|"bitti"|"onay_gerekli"|"hata", "aciklama":"kısa Türkçe açıklama", "onerilenBeklemeMs":1200, "eylem":{"tip":"tap"|"double_tap"|"long_press"|"drag"|"type"|"swipe"|"open_app"|"open_settings"|"back"|"home"|"recents"|"notifications"|"wait", "index":sayi, "x":0.5, "y":0.5, "x1":0.3, "y1":0.7, "x2":0.6, "y2":0.4, "hedef":"buton yazısı", "metin":"yazılacak yazı", "enter":true, "yon":"asagi"|"yukari"|"sola"|"saga", "uygulama":"Uygulama Adı", "ayar":"wifi", "ms":1500}}\n' +
-        'KOORDİNAT KURALI: x, y, x1, y1, x2, y2 değerlerini 0.00 ile 1.00 arasında (ekran oranıyla) ver (ör. sol üst 0.1,0.1; merkez 0.5,0.5).',
+        '{"durum":"devam"|"bitti"|"onay_gerekli"|"hata", "aciklama":"kısa Türkçe açıklama", "onerilenBeklemeMs":1200, "eylem":{"tip":"tap"|"double_tap"|"long_press"|"drag"|"draw_circle"|"draw_text"|"type"|"swipe"|"open_app"|"open_settings"|"back"|"home"|"recents"|"notifications"|"wait", "index":sayi, "box_2d":[ymin,xmin,ymax,xmax], "x":0.5, "y":0.5, "x1":0.3, "y1":0.7, "x2":0.6, "y2":0.4, "hedef":"buton yazısı", "metin":"yazılacak yazı", "enter":true, "yon":"asagi"|"yukari"|"sola"|"saga", "uygulama":"Uygulama Adı", "ayar":"wifi", "ms":1500}}\n' +
+        'KOORDİNAT KURALI: Görsel hedefler için tercihen 0–1000 arası box_2d:[ymin,xmin,ymax,xmax] ver (veya 0.00–1.00 arası x,y; sol boşluklar dahil tüm ekran genişliğine göre!).',
     },
     { role: 'user', content: userContent },
   ];

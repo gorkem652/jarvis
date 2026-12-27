@@ -44,7 +44,7 @@ export interface TahtaCozum {
   yazimAlani: TahtaYazimAlani;
 }
 
-const SISTEM_PROMPTU = `Sen Jarvis Mark VI'nın Görsel Matematik & S-Pen Tahta Öğretmenisin. Kullanıcın Görkem Yorulmaz Samsung Galaxy Tab S12 Ultra tabletinde soru bankası veya ders notu çözerken ekranını sana gösteriyor.
+const SISTEM_PROMPTU = `Sen Jarvis Mark VI'nın Görsel Matematik & S-Pen Tahta Öğretmenisin. Kullanıcın Görkem Yorulmaz Samsung Galaxy Tab S12 Ultra tabletinde Samsung Notes veya PDF üzerinde soru çözerken ekranını sana gösteriyor.
 
 GÖREVİN:
 1. Görüntüdeki soruyu TÜM işaretleri, üsleri, kesirleri ve şıklarıyla (A, B, C, D, E) dikkatlice oku.
@@ -69,28 +69,49 @@ JSON ŞEMASI:
   "sonuc": "Kesin sonuç (ör. C) 110)",
   "konusma": "Jarvis erkek sesiyle okunacak 2-3 kısa doğal Türkçe cümle ('efendim' hitabıyla; içinde hiçbir formül kodu olmasın).",
   "isaret": {
-    "x": 0.56,
-    "y": 0.88,
+    "box_2d": [760, 480, 805, 560],
     "etiket": "C"
   },
   "yazimAlani": {
-    "x": 0.56,
-    "y": 0.14,
-    "w": 0.40,
-    "h": 0.72
+    "box_2d": [180, 560, 720, 940]
   }
 }
+
+KRİTİK KOORDİNAT KURALI (box_2d = [ymin, xmin, ymax, xmax], 0–1000 tamsayı):
+- TÜM görüntünün en sol kenarı xmin=0, en sağ kenarı xmax=1000, en üstü ymin=0, en altı ymax=1000'dir.
+- Solda araç çubuğu, sayfa boşluğu veya kenar boşluğu varsa BUNU DAHİL ET! Şıkkın yatay konumunu (xmin..xmax) sol kenar boşluğunu hesaba katarak milimetrik ölç.
+- "isaret.box_2d": YALNIZCA doğru şıkkın harfini ve değerini (örneğin "C) 110") sıkıca saran [ymin, xmin, ymax, xmax] kutusu olsun (şık yoksa "isaret": null).
+- "yazimAlani.box_2d": Sorunun metnini ve şıkları KAPATMAYAN, çözüm adımlarını elle yazabileceğimiz en geniş boş beyaz alanın [ymin, xmin, ymax, xmax] kutusu olsun.
 
 KESİN YASAKLAR (ASLA YAPMA):
 - "formul" içine ASLA \\quad, \\text, \\implies, \\dots, \\ldots, \\mathrm, \\mathbf, \\left, \\right, \\boxed, $ veya ham LaTeX komutu YAZMA!
 - "formul" içine ASLA "Bekle", "Dur", "Tekrar bakalım" gibi kendi kendine konuşma yazma — tüm hesapları "kontrol" alanında bitirip buraya SADECE tertemiz son adımları koy!
-- Bir satıra 3 denklem sıkıştırma! Her eşitliği yeni satıra (\\n) yaz ki defter gibi ferah okunsun.
-- "isaret": Doğru şıkkın (A/B/C/D/E) ekrandaki merkez koordinatını 0.0–1.0 arasında ver (şık yoksa null).`;
+- Bir satıra 3 denklem sıkıştırma! Her eşitliği yeni satıra (\\n) yaz ki defter gibi ferah okunsun.`;
 
 function clamp01(v: unknown, def: number): number {
   const n = Number(v);
   if (!Number.isFinite(n)) return def;
-  return Math.max(0.02, Math.min(0.98, n));
+  const norm = n > 1.0 && n <= 1000 ? n / 1000 : n;
+  return Math.max(0.02, Math.min(0.98, norm));
+}
+
+function box2dCoz(box: unknown): { x: number; y: number; w: number; h: number; cx: number; cy: number } | null {
+  if (!Array.isArray(box) || box.length !== 4) return null;
+  const nums = box.map(Number);
+  if (!nums.every(Number.isFinite)) return null;
+  const olcek = nums.some(n => n > 1.0) ? 1000 : 1;
+  const ymin = Math.max(0.01, Math.min(0.99, Math.min(nums[0], nums[2]) / olcek));
+  const ymax = Math.max(0.01, Math.min(0.99, Math.max(nums[0], nums[2]) / olcek));
+  const xmin = Math.max(0.01, Math.min(0.99, Math.min(nums[1], nums[3]) / olcek));
+  const xmax = Math.max(0.01, Math.min(0.99, Math.max(nums[1], nums[3]) / olcek));
+  return {
+    x: xmin,
+    y: ymin,
+    w: Math.max(0.02, xmax - xmin),
+    h: Math.max(0.02, ymax - ymin),
+    cx: (xmin + xmax) / 2,
+    cy: (ymin + ymax) / 2,
+  };
 }
 
 function temizleRenk(v: unknown, sonMu: boolean): TahtaAdim['renk'] {
@@ -145,7 +166,7 @@ function duzeltTahtaJson(ham: any, fallbackMetin: string): TahtaCozum {
       ? temizleFormul(ham.konusma).slice(0, 700)
       : sonuc
         ? `Soruyu adım adım çözdüm efendim. Doğru cevap ${sonuc}.`
-        : fallbackMetin.slice(0, 500) || 'Çözümü tahtaya yazdım efendim.';
+        : fallbackMetin.slice(0, 500) || 'Çözümü hazırladım efendim.';
 
   const hamAdimlar = Array.isArray(ham?.adimlar) ? ham.adimlar : [];
   const adimlar: TahtaAdim[] = [];
@@ -183,19 +204,31 @@ function duzeltTahtaJson(ham: any, fallbackMetin: string): TahtaCozum {
   }
 
   let isaret: TahtaIsaret | null = null;
-  if (ham?.isaret && typeof ham.isaret === 'object' && Number.isFinite(Number(ham.isaret.x)) && Number.isFinite(Number(ham.isaret.y))) {
-    isaret = {
-      x: clamp01(ham.isaret.x, 0.25),
-      y: clamp01(ham.isaret.y, 0.72),
-      etiket: typeof ham.isaret.etiket === 'string' ? ham.isaret.etiket.trim().slice(0, 16) : '✓',
-    };
+  if (ham?.isaret && typeof ham.isaret === 'object') {
+    const b = box2dCoz(ham.isaret.box_2d);
+    if (b) {
+      isaret = {
+        x: clamp01(b.cx, 0.5),
+        y: clamp01(b.cy, 0.72),
+        etiket: typeof ham.isaret.etiket === 'string' ? ham.isaret.etiket.trim().slice(0, 16) : '✓',
+      };
+    } else if (Number.isFinite(Number(ham.isaret.x)) && Number.isFinite(Number(ham.isaret.y))) {
+      isaret = {
+        x: clamp01(ham.isaret.x, 0.5),
+        y: clamp01(ham.isaret.y, 0.72),
+        etiket: typeof ham.isaret.etiket === 'string' ? ham.isaret.etiket.trim().slice(0, 16) : '✓',
+      };
+    }
   }
 
   const ya = ham?.yazimAlani && typeof ham.yazimAlani === 'object' ? ham.yazimAlani : null;
-  const x = clamp01(ya?.x, 0.54);
-  const y = clamp01(ya?.y, 0.14);
-  const w = Math.max(0.28, Math.min(0.92 - x, Number(ya?.w) || 0.42));
-  const h = Math.max(0.32, Math.min(0.92 - y, Number(ya?.h) || 0.74));
+  const yaBox = ya ? box2dCoz(ya.box_2d) : null;
+  const x = yaBox ? yaBox.x : clamp01(ya?.x, 0.54);
+  const y = yaBox ? yaBox.y : clamp01(ya?.y, 0.16);
+  const rawW = yaBox ? yaBox.w : (Number(ya?.w) > 1 ? Number(ya?.w) / 1000 : Number(ya?.w) || 0.38);
+  const rawH = yaBox ? yaBox.h : (Number(ya?.h) > 1 ? Number(ya?.h) / 1000 : Number(ya?.h) || 0.62);
+  const w = Math.max(0.22, Math.min(0.95 - x, rawW));
+  const h = Math.max(0.22, Math.min(0.94 - y, rawH));
 
   return {
     baslik,
