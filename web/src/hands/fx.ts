@@ -159,13 +159,17 @@ const RING_N = 1500;
 
 // ------------------------------------------------------------------ Efekt stilleri & Gezegen türleri
 
-export type EfektStil = 'repulsor' | 'ates' | 'buz' | 'kuantum' | 'plazma' | 'neon';
+export type EfektStil = 'repulsor' | 'thor' | 'wanda' | 'strange' | 'wakanda' | 'ates' | 'buz' | 'kuantum' | 'plazma' | 'neon';
 export const EFEKT_STILLERI: { id: EfektStil; ad: string; ikon: string; renk: string }[] = [
-  { id: 'repulsor', ad: 'Repulsor', ikon: '⚡', renk: '80,235,255' },
+  { id: 'repulsor', ad: 'Iron Man', ikon: '⚡', renk: '80,235,255' },
+  { id: 'thor', ad: 'Thor', ikon: '🌩️', renk: '130,220,255' },
+  { id: 'wanda', ad: 'Scarlet Witch', ikon: '🔮', renk: '255,40,85' },
+  { id: 'strange', ad: 'Dr. Strange', ikon: '🌀', renk: '255,165,45' },
+  { id: 'wakanda', ad: 'Black Panther', ikon: '🐆', renk: '185,75,255' },
   { id: 'ates', ad: 'Ateş', ikon: '🔥', renk: '255,175,70' },
   { id: 'buz', ad: 'Buz', ikon: '❄️', renk: '150,235,255' },
   { id: 'kuantum', ad: 'Kuantum', ikon: '🌌', renk: '195,90,255' },
-  { id: 'plazma', ad: 'Plazma', ikon: '⚔️', renk: '70,255,180' },
+  { id: 'plazma', ad: 'Işın Kılıcı', ikon: '⚔️', renk: '70,255,180' },
   { id: 'neon', ad: 'Siber Neon', ikon: '🌈', renk: '255,95,210' },
 ];
 
@@ -293,6 +297,20 @@ export class Fx {
   private popups: { x: number; y: number; text: string; color: string; life: number; max: number }[] = [];
   private repulsors: { x: number; y: number; r: number; k: number }[] = [];
   private blades: { a: P; b: P; color: string; k: number }[] = [];
+  /** 🤟 Spider-Man ekrana yapışan geometrik örümcek ağları */
+  private webs: { x: number; y: number; r: number; rot: number; life: number; max: number }[] = [];
+  private webLines: { a: P; b: P; life: number; max: number }[] = [];
+  /** 3️⃣ Wolverine Adamantium pençeleri ve hızlı kesik izleri */
+  private claws: { a: P; b: P; k: number }[] = [];
+  private slashes: { a: P; b: P; life: number; max: number }[] = [];
+  /** 🫰 Thanos 6 Sonsuzluk Taşı parıltıları */
+  private stones: { x: number; y: number; rgb: RGB; r: number }[] = [];
+  /** 🔮 Scarlet Witch kıvrımlı kaos büyüsü kurdeleleri */
+  private ribbons: { pts: P[]; k: number }[] = [];
+  /** ❌ Wakanda / Kaptan Amerika Vibranyum Kalkanı */
+  private shields: { x: number; y: number; r: number; k: number; cap: boolean }[] = [];
+  /** 🌀 Dr. Strange tek el rün halkaları */
+  private extraSigils: SigilState[] = [];
   private fire: HTMLCanvasElement[];
   private pal: Record<Exclude<Pal, 'fire'>, HTMLCanvasElement>;
   private sigil: HTMLCanvasElement[];
@@ -342,6 +360,10 @@ export class Fx {
   private stilRgb(now = performance.now()): RGB {
     switch (this.stil) {
       case 'repulsor': return [70, 232, 255];
+      case 'thor': return [130, 220, 255];
+      case 'wanda': return [255, 35, 82];
+      case 'strange': return [255, 165, 45];
+      case 'wakanda': return [185, 70, 255];
       case 'buz': return [150, 238, 255];
       case 'kuantum': return [190, 85, 255];
       case 'plazma': return [65, 255, 175];
@@ -389,6 +411,113 @@ export class Fx {
       if (Math.random() < 18 * k * dt) {
         const tip = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
         this.bolts.push({ pts: this.jag({ x: cx, y: cy }, tip, 4, size * 0.16), life: 0, max: rnd(0.05, 0.1), color: '90,240,255', width: rnd(1.3, 2.3) });
+      }
+      return;
+    }
+
+    if (this.stil === 'thor') {
+      // 🌩️ Thor Yıldırım Çağrısı: gökyüzünden avuca inen Asgard yıldırımları + fırtına çekirdeği!
+      const boltSpr = this.sprite([135, 225, 255], 0.25);
+      this.halos.push({ x: cx, y: cy, r: size * 2.15, a: 0.65 * k, rgb: [120, 210, 255] });
+      // Gökyüzünden direkt elin merkezine çakan devasa yıldırımlar
+      if (Math.random() < 9.5 * k * dt) {
+        const skyX = cx + rnd(-size * 1.4, size * 1.4);
+        this.bolts.push({
+          pts: this.jag({ x: skyX, y: -20 }, { x: cx, y: cy }, 6, Math.max(45, size * 0.55)),
+          life: 0, max: rnd(0.09, 0.18), color: '165,232,255', width: rnd(2.8, 4.6),
+        });
+        this.rings.push({ x: cx, y: cy, r0: size * 0.15, r1: size * 1.35, life: 0, max: 0.28, color: '170,235,255', width: 4 });
+      }
+      // Parmaklardan fışkıran elektrik arkları
+      if (Math.random() < 26 * k * dt) {
+        const t1 = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
+        const ang = Math.random() * TAU;
+        const len = rnd(size * 0.6, size * 1.6);
+        this.bolts.push({ pts: this.jag(t1, { x: t1.x + Math.cos(ang) * len, y: t1.y + Math.sin(ang) * len }, 4, 24 * s), life: 0, max: 0.08, color: '190,242,255', width: 1.9 });
+      }
+      const rate = 1300 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = Math.random() * TAU, sp = rnd(90, 340) * s;
+        this.add({
+          x: cx + rnd(-size * 0.5, size * 0.5), y: cy + rnd(-size * 0.5, size * 0.5),
+          vx: Math.cos(a) * sp + vel.x * 0.25, vy: Math.sin(a) * sp + vel.y * 0.25,
+          life: 0, max: rnd(0.16, 0.42), size: rnd(5, 13) * s,
+          pal: 'cyan', spr: Math.random() < 0.35 ? this.pal.white : boltSpr, drag: 2.0, rise: -50 * s, wobble: 3,
+        });
+      }
+      return;
+    }
+
+    if (this.stil === 'wanda') {
+      // 🔮 Scarlet Witch Kızıl Kaos Büyüsü: 5 parmak ucundan kıvrılarak akan kızıl enerji kurdeleleri + mistik hex
+      const redSpr = this.sprite([255, 28, 72], 0.18);
+      const darkRed = this.sprite([195, 12, 55], 0.12);
+      const t = performance.now() * 0.006;
+      this.halos.push({ x: cx, y: cy, r: size * 2.05, a: 0.62 * k, rgb: [245, 22, 65] });
+      const tips = [4, 8, 12, 16, 20];
+      for (let idx = 0; idx < tips.length; idx++) {
+        const tp = pts[tips[idx]];
+        const rPts: P[] = [];
+        const dx = tp.x - cx, dy = tp.y - cy;
+        const baseAng = Math.atan2(dy, dx);
+        for (let step = 0; step <= 8; step++) {
+          const u = step / 8;
+          const wave = Math.sin(t * 2.4 + idx * 1.4 + u * 5.2) * size * 0.22 * u;
+          const dist = u * size * 1.55;
+          rPts.push({
+            x: tp.x + Math.cos(baseAng) * dist - Math.sin(baseAng) * wave,
+            y: tp.y + Math.sin(baseAng) * dist + Math.cos(baseAng) * wave,
+          });
+        }
+        this.ribbons.push({ pts: rPts, k });
+      }
+      const rate = 1500 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = pts[sources[Math.floor(Math.random() * sources.length)]];
+        const ang = Math.random() * TAU, sp = rnd(40, 180) * s;
+        this.add({
+          x: a.x + rnd(-10, 10) * s, y: a.y + rnd(-10, 10) * s,
+          vx: Math.cos(ang) * sp + vel.x * 0.22, vy: Math.sin(ang) * sp - 45 * s + vel.y * 0.22,
+          life: 0, max: rnd(0.32, 0.78), size: rnd(9, 21) * s,
+          pal: 'ember', spr: Math.random() < 0.65 ? redSpr : darkRed, drag: 1.3, rise: -90 * s, wobble: rnd(3, 6),
+        });
+      }
+      return;
+    }
+
+    if (this.stil === 'strange') {
+      // 🌀 Dr. Strange: tek elde bile dönen Eldritch rün kalkanı + yeşil Zaman Taşı halkası!
+      const roll = Math.atan2(pts[9].x - pts[0].x, -(pts[9].y - pts[0].y));
+      const face = Math.min(1, Math.hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y) / (size * 0.78));
+      const sg: SigilState = { x: cx, y: cy, r: size * 1.55, roll, squash: Math.max(0.45, face), k };
+      this.extraSigils.push(sg);
+      this.sigilSparks(sg, dt);
+      // Yeşil Zaman Taşı (Eye of Agamotto) merkez parıltısı
+      this.halos.push({ x: cx, y: cy, r: size * 0.72, a: 0.45 * k, rgb: [55, 255, 130] });
+      return;
+    }
+
+    if (this.stil === 'wakanda') {
+      // 🐆 Black Panther: mor Vibranyum kinetik enerji halkaları + mor enerji kıvılcımları
+      const vSpr = this.sprite([190, 75, 255], 0.22);
+      const dSpr = this.sprite([120, 40, 235], 0.14);
+      this.shields.push({ x: cx, y: cy, r: size * 1.18, k, cap: false });
+      this.halos.push({ x: cx, y: cy, r: size * 1.85, a: 0.56 * k, rgb: [165, 55, 255] });
+      const rate = 1300 * k * dt;
+      for (let n = 0; n < rate; n++) {
+        const a = Math.random() * TAU, dist = rnd(size * 0.65, size * 1.55);
+        const px = cx + Math.cos(a) * dist, py = cy + Math.sin(a) * dist;
+        const pull = rnd(120, 290) * s;
+        this.add({
+          x: px, y: py,
+          vx: -Math.cos(a) * pull + vel.x * 0.2, vy: -Math.sin(a) * pull + vel.y * 0.2,
+          life: 0, max: rnd(0.2, 0.48), size: rnd(6, 15) * s,
+          pal: 'cyan', spr: Math.random() < 0.6 ? vSpr : dSpr, drag: 1.4, rise: 0, wobble: 1,
+        });
+      }
+      if (Math.random() < 16 * k * dt) {
+        const tip = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
+        this.bolts.push({ pts: this.jag({ x: cx, y: cy }, tip, 4, size * 0.2), life: 0, max: 0.08, color: '205,110,255', width: 2.0 });
       }
       return;
     }
@@ -520,6 +649,150 @@ export class Fx {
       const end = { x: a.x + rnd(-40, 40) * s, y: a.y - rnd(60, 140) * s };
       this.bolts.push({ pts: this.jag(a, end, 4, 22 * s), life: 0, max: rnd(0.05, 0.1), color: '255,226,170', width: 1.2 });
     }
+  }
+
+  /** 🤟 Spider-Man: bilekten ekrana yapışan gerçek geometrik örümcek ağı fırlatır! */
+  shootWeb(pts: P[], size: number): P {
+    const start = { x: (pts[0].x + pts[9].x) * 0.5, y: (pts[0].y + pts[9].y) * 0.5 };
+    const dx = pts[8].x - pts[0].x, dy = pts[8].y - pts[0].y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len, ny = dy / len;
+    const reach = Math.max(size * 2.8, Math.min(this.W, this.H) * 0.42);
+    const tx = clamp(start.x + nx * reach, 70, Math.max(80, this.W - 70));
+    const ty = clamp(start.y + ny * reach, 80, Math.max(90, this.H - 80));
+    this.webLines.push({ a: start, b: { x: tx, y: ty }, life: 0, max: 0.65 });
+    this.webs.push({ x: tx, y: ty, r: clamp(size * 0.95, 58, 130), rot: Math.random() * TAU, life: 0, max: 4.2 });
+    if (this.webs.length > 7) this.webs.shift();
+    const webSpr = this.sprite([235, 248, 255], 0.35);
+    for (let i = 0; i < 36; i++) {
+      const a = Math.random() * TAU, sp = rnd(60, 260);
+      this.add({ x: tx, y: ty, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rnd(0.22, 0.55), size: rnd(4, 10), pal: 'white', spr: webSpr, drag: 3.2, rise: 0, wobble: 0 });
+    }
+    this.popups.push({ x: tx, y: ty - 18, text: '🕸️ THWIP!', color: '#f1f5f9', life: 0, max: 0.7 });
+    return { x: tx, y: ty };
+  }
+
+  /** 3️⃣ Wolverine: işaret, orta ve yüzük eklemlerinden 3 paralel Adamantium pençesi çıkarır! */
+  wolverineClaws(pts: P[], size: number, vel: P, k: number, dt: number): P[] {
+    if (k <= 0) return [];
+    const dx = pts[12].x - pts[0].x, dy = pts[12].y - pts[0].y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len, ny = dy / len;
+    const clawLen = size * 2.45;
+    const speed = Math.hypot(vel.x, vel.y);
+    const hitPts: P[] = [];
+    const bases = [5, 9, 13];
+    for (const bi of bases) {
+      const a = { x: pts[bi].x + nx * size * 0.12, y: pts[bi].y + ny * size * 0.12 };
+      const b = { x: a.x + nx * clawLen, y: a.y + ny * clawLen };
+      this.claws.push({ a, b, k });
+      hitPts.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 }, b);
+      // Hızlı savuruşta havada 3'lü parlayan kesik izi bırak
+      if (speed > 420 && Math.random() < 26 * dt) {
+        const tail = { x: b.x - vel.x * 0.09, y: b.y - vel.y * 0.09 };
+        this.slashes.push({ a: tail, b, life: 0, max: 0.32 });
+      }
+    }
+    const sparkSpr = this.sprite([205, 240, 255], 0.25);
+    const rate = (speed > 350 ? 600 : 180) * k * dt;
+    for (let n = 0; n < rate; n++) {
+      const bi = bases[Math.floor(Math.random() * 3)];
+      const t = rnd(0.25, 1);
+      const px = pts[bi].x + nx * clawLen * t, py = pts[bi].y + ny * clawLen * t;
+      this.add({
+        x: px, y: py,
+        vx: rnd(-75, 75) + vel.x * 0.25, vy: rnd(-75, 75) + vel.y * 0.25,
+        life: 0, max: rnd(0.14, 0.35), size: rnd(4, 9), pal: 'white', spr: sparkSpr, drag: 2.5, rise: 0, wobble: 0,
+      });
+    }
+    return hitPts;
+  }
+
+  /** 🫰 Thanos Sonsuzluk Eldiveni: şıklatma hazırlığında 6 Sonsuzluk Taşı eklemlerde parlar! */
+  infinityGauntlet(pts: P[], size: number, k: number, dt: number) {
+    const stoneDefs: [number, RGB][] = [
+      [5, [190, 65, 255]],   // Güç (Mor)
+      [9, [55, 165, 255]],   // Uzay (Mavi)
+      [13, [255, 45, 55]],   // Gerçeklik (Kırmızı)
+      [17, [255, 145, 35]],  // Ruh (Turuncu)
+      [2, [55, 235, 110]],   // Zaman (Yeşil)
+      [0, [255, 225, 55]],   // Zihin (Sarı)
+    ];
+    const r = Math.max(9, size * 0.14) * k;
+    for (const [idx, rgb] of stoneDefs) {
+      const p = pts[idx];
+      this.stones.push({ x: p.x, y: p.y, rgb, r });
+      if (Math.random() < 12 * k * dt) {
+        const spr = this.sprite(rgb, 0.22);
+        const a = Math.random() * TAU, sp = rnd(25, 95);
+        this.add({ x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 25, life: 0, max: rnd(0.25, 0.6), size: rnd(5, 12), pal: 'gold', spr, drag: 1.8, rise: -30, wobble: 2 });
+      }
+    }
+    // Altın eldiven enerjisi
+    const cx = pts[9].x * 0.55 + pts[0].x * 0.45, cy = pts[9].y * 0.55 + pts[0].y * 0.45;
+    this.halos.push({ x: cx, y: cy, r: size * 1.45, a: 0.48 * k, rgb: [255, 200, 65] });
+  }
+
+  /** 🫰💥 THE THANOS SNAP: 6 renkli Sonsuzluk Taşı şok dalgası + tüm ekranı toza çeviren "BLIP!" efekti */
+  thanosSnap(x: number, y: number, size: number) {
+    const colors: [RGB, string][] = [
+      [[190, 65, 255], '190,65,255'],
+      [[55, 165, 255], '55,165,255'],
+      [[255, 45, 55], '255,45,55'],
+      [[255, 145, 35], '255,145,35'],
+      [[55, 235, 110], '55,235,110'],
+      [[255, 225, 55], '255,225,55'],
+    ];
+    colors.forEach(([rgb, col], idx) => {
+      this.rings.push({ x, y, r0: size * 0.2, r1: Math.max(this.W, this.H) * (0.55 + idx * 0.11), life: 0, max: 0.65 + idx * 0.11, color: col, width: 7.5 - idx * 0.6 });
+      const spr = this.sprite(rgb, 0.22);
+      for (let n = 0; n < 55; n++) {
+        const a = Math.random() * TAU, sp = rnd(180, 1250);
+        this.add({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rnd(0.65, 1.8), size: rnd(6, 15), pal: 'gold', spr, drag: 1.5, rise: -25, wobble: 3 });
+      }
+    });
+    // Ekrandaki her yerden yükselen "Blip" kül/toz parçacıkları
+    const dustSpr = this.sprite([235, 210, 165], 0.12);
+    for (let n = 0; n < 180; n++) {
+      this.add({
+        x: rnd(0, this.W), y: rnd(0, this.H),
+        vx: rnd(45, 180), vy: rnd(-140, -30),
+        life: 0, max: rnd(0.8, 2.0), size: rnd(3, 8), pal: 'gold', spr: dustSpr, drag: 0.6, rise: -40, wobble: 2.5,
+      });
+    }
+    this.popups.push({ x, y: Math.max(95, y - 35), text: '🫰 INFINITY SNAP!', color: '#ffd54f', life: 0, max: 1.35 });
+    this.flash = 1.15;
+    this.shake = 1.25;
+  }
+
+  /** ❌ Wakanda Forever / Kaptan Amerika Vibranyum Kalkanı (iki el göğüste çapraz X yapınca) */
+  vibraniumShield(cx: number, cy: number, r: number, k: number, dt: number) {
+    this.shields.push({ x: cx, y: cy, r, k, cap: true });
+    this.halos.push({ x: cx, y: cy, r: r * 1.45, a: 0.52 * k, rgb: [165, 85, 255] });
+    const spr = this.sprite([185, 95, 255], 0.2);
+    const rate = 240 * k * dt;
+    for (let n = 0; n < rate; n++) {
+      const a = Math.random() * TAU;
+      this.add({
+        x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r,
+        vx: Math.cos(a) * rnd(30, 120), vy: Math.sin(a) * rnd(30, 120),
+        life: 0, max: rnd(0.22, 0.55), size: rnd(5, 11), pal: 'cyan', spr, drag: 2.2, rise: 0, wobble: 0,
+      });
+    }
+  }
+
+  /** ❌→✋ Wakanda Kinetik Patlama Dalgası (çapraz kollar açılınca biriken mor enerji patlar!) */
+  kineticBlast(cx: number, cy: number, r: number) {
+    const spr = this.sprite([190, 80, 255], 0.22);
+    this.rings.push({ x: cx, y: cy, r0: r * 0.4, r1: r * 5.8, life: 0, max: 0.72, color: '185,80,255', width: 12 });
+    this.rings.push({ x: cx, y: cy, r0: r * 0.25, r1: r * 3.8, life: 0, max: 0.52, color: '240,210,255', width: 5 });
+    for (let n = 0; n < 240; n++) {
+      const a = Math.random() * TAU, sp = rnd(280, 1100);
+      this.add({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rnd(0.45, 1.15), size: rnd(6, 15), pal: 'cyan', spr, drag: 2.1, rise: 0, wobble: 1.5 });
+    }
+    this.popups.push({ x: cx, y: Math.max(95, cy - 30), text: '🐆 WAKANDA KİNETİK DARBE!', color: '#d8b4fe', life: 0, max: 1.1 });
+    this.flash = 0.9;
+    this.shake = 1.0;
   }
 
   /** 🎯 Hedef Avı mini-oyunu: parlayan holografik hedefleri elinle / patlatmayla vur! */
@@ -746,8 +1019,10 @@ export class Fx {
     }
     g.globalCompositeOperation = 'lighter';
 
-    // Mühür halkaları (arkada)
+    // Mühür halkaları (arkada) + Dr. Strange tek el halkaları
     for (const s of sigils) this.drawSigil(g, s, now);
+    for (const s of this.extraSigils) this.drawSigil(g, s, now);
+    this.extraSigils.length = 0;
 
     // Gezegen
     if (this.planet) this.drawPlanet(g, this.planet, dt, now);
@@ -786,6 +1061,154 @@ export class Fx {
       g.restore();
     }
     this.repulsors.length = 0;
+
+    // ❌ Wakanda Forever / Kaptan Amerika Vibranyum Kalkanı
+    for (const sh of this.shields) {
+      g.save();
+      g.translate(sh.x, sh.y);
+      g.globalAlpha = 0.9 * sh.k;
+      const r = sh.r;
+      // Dış mor-kinetik / Kaptan halkaları
+      g.lineWidth = sh.cap ? 5.5 : 3.6;
+      g.strokeStyle = sh.cap ? 'rgba(195,95,255,0.95)' : 'rgba(185,75,255,0.92)';
+      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+      g.lineWidth = 2.4;
+      g.strokeStyle = sh.cap ? 'rgba(90,210,255,0.9)' : 'rgba(235,175,255,0.8)';
+      g.beginPath(); g.arc(0, 0, r * 0.78, rt, rt + Math.PI * 1.65); g.stroke();
+      g.beginPath(); g.arc(0, 0, r * 0.56, -rt * 1.4, -rt * 1.4 + Math.PI * 1.5); g.stroke();
+      // Dönen altıgen Wakanda peteği
+      g.lineWidth = 1.6;
+      g.strokeStyle = 'rgba(215,140,255,0.75)';
+      g.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = rt * 0.6 + (i / 6) * TAU;
+        const px = Math.cos(a) * r * 0.9, py = Math.sin(a) * r * 0.9;
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.stroke();
+      if (sh.cap) {
+        // Merkezdeki 5 köşeli Kaptan/Wakanda enerji yıldızı
+        g.strokeStyle = 'rgba(240,248,255,0.98)';
+        g.lineWidth = 2.6;
+        g.beginPath();
+        for (let i = 0; i <= 10; i++) {
+          const a = -Math.PI / 2 + rt * 0.35 + (i / 10) * TAU;
+          const sr = i % 2 === 0 ? r * 0.44 : r * 0.19;
+          const px = Math.cos(a) * sr, py = Math.sin(a) * sr;
+          if (i) g.lineTo(px, py); else g.moveTo(px, py);
+        }
+        g.closePath();
+        g.stroke();
+      }
+      g.restore();
+    }
+    this.shields.length = 0;
+
+    // 🔮 Scarlet Witch Kızıl Kaos Büyüsü kurdeleleri
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const rb of this.ribbons) {
+      if (rb.pts.length < 2) continue;
+      for (const [wd, al, clr] of [[16, 0.2, 'rgba(255,20,65,1)'], [7, 0.62, 'rgba(255,48,92,1)'], [2.5, 0.95, 'rgba(255,220,230,1)']] as const) {
+        g.globalAlpha = al * rb.k;
+        g.strokeStyle = clr;
+        g.lineWidth = wd;
+        g.beginPath();
+        rb.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+        g.stroke();
+      }
+    }
+    this.ribbons.length = 0;
+
+    // 🤟 Spider-Man: fırlatılan ağ ipliği + ekrana yapışan 8-kollu geometrik örümcek ağları
+    let wlw = 0;
+    for (const wl of this.webLines) {
+      wl.life += dt;
+      if (wl.life >= wl.max) continue;
+      const al = 1 - wl.life / wl.max;
+      for (const [wd, a, clr] of [[9, 0.25, 'rgba(180,235,255,1)'], [2.8, 0.95, 'rgba(255,255,255,1)']] as const) {
+        g.globalAlpha = a * al;
+        g.strokeStyle = clr;
+        g.lineWidth = wd;
+        g.beginPath(); g.moveTo(wl.a.x, wl.a.y); g.lineTo(wl.b.x, wl.b.y); g.stroke();
+      }
+      this.webLines[wlw++] = wl;
+    }
+    this.webLines.length = wlw;
+
+    let ww = 0;
+    for (const wb of this.webs) {
+      wb.life += dt;
+      if (wb.life >= wb.max) continue;
+      const u = wb.life / wb.max;
+      const pop = easeBack(Math.min(1, wb.life / 0.18));
+      const al = u > 0.75 ? (1 - u) / 0.25 : 1;
+      const r = wb.r * pop;
+      g.save();
+      g.translate(wb.x, wb.y);
+      g.rotate(wb.rot);
+      g.globalAlpha = al * 0.92;
+      g.strokeStyle = 'rgba(240,248,255,0.95)';
+      g.lineWidth = 2.1;
+      // 8 radyal örümcek ağı kolu
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); g.stroke();
+      }
+      // 4 iç içe kavisli örümcek ağı halkası
+      g.lineWidth = 1.5;
+      for (const fr of [0.24, 0.48, 0.72, 0.94]) {
+        g.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const a0 = ((i % 8) / 8) * TAU;
+          const a1 = (((i + 1) % 8) / 8) * TAU;
+          const x0 = Math.cos(a0) * r * fr, y0 = Math.sin(a0) * r * fr;
+          const xm = Math.cos((a0 + a1) * 0.5) * r * fr * 0.84, ym = Math.sin((a0 + a1) * 0.5) * r * fr * 0.84;
+          const x1 = Math.cos(a1) * r * fr, y1 = Math.sin(a1) * r * fr;
+          if (i === 0) g.moveTo(x0, y0);
+          if (i < 8) g.quadraticCurveTo(xm, ym, x1, y1);
+        }
+        g.stroke();
+      }
+      g.restore();
+      this.webs[ww++] = wb;
+    }
+    this.webs.length = ww;
+
+    // 3️⃣ Wolverine Adamantium pençeleri + hızlı 3'lü kesik izleri
+    let slw = 0;
+    for (const sl of this.slashes) {
+      sl.life += dt;
+      if (sl.life >= sl.max) continue;
+      const al = 1 - sl.life / sl.max;
+      for (const [wd, a, clr] of [[12, 0.25, 'rgba(130,225,255,1)'], [3.2, 0.95, 'rgba(255,255,255,1)']] as const) {
+        g.globalAlpha = a * al;
+        g.strokeStyle = clr;
+        g.lineWidth = wd;
+        g.beginPath(); g.moveTo(sl.a.x, sl.a.y); g.lineTo(sl.b.x, sl.b.y); g.stroke();
+      }
+      this.slashes[slw++] = sl;
+    }
+    this.slashes.length = slw;
+
+    for (const cl of this.claws) {
+      for (const [wd, al, clr] of [[14, 0.22, 'rgba(140,220,255,1)'], [6.5, 0.72, 'rgba(210,235,250,1)'], [2.6, 1, 'rgba(255,255,255,1)']] as const) {
+        g.globalAlpha = al * cl.k;
+        g.strokeStyle = clr;
+        g.lineWidth = wd;
+        g.beginPath(); g.moveTo(cl.a.x, cl.a.y); g.lineTo(cl.b.x, cl.b.y); g.stroke();
+      }
+    }
+    this.claws.length = 0;
+
+    // 🫰 Thanos 6 Sonsuzluk Taşı parıltıları
+    for (const st of this.stones) {
+      const spr = this.sprite(st.rgb, 0.28);
+      g.globalAlpha = 0.95;
+      g.drawImage(spr, st.x - st.r * 2.2, st.y - st.r * 2.2, st.r * 4.4, st.r * 4.4);
+      g.drawImage(this.pal.white, st.x - st.r * 0.7, st.y - st.r * 0.7, st.r * 1.4, st.r * 1.4);
+    }
+    this.stones.length = 0;
 
     // Plazma Işın Kılıcı bıçakları
     g.lineCap = 'round';

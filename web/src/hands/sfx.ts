@@ -177,6 +177,43 @@ export class Sfx {
   form() { this.tone(110, 1.3, 0.18, 'sine', 330); this.burst(1.1, 3000, 600, 0.18, 'bandpass', 3); [523, 659, 784].forEach((f, i) => this.tone(f, 0.9, 0.04, 'sine', undefined, 0.25 + i * 0.07)); }
   /** Patlama */
   boom() { this.tone(140, 1.2, 0.8, 'sine', 32); this.burst(1.4, 1800, 120, 0.9, 'lowpass', 0.6); this.burst(0.25, 4000, 1500, 0.4, 'highpass', 0.6); }
+  /** 🤟 Spider-Man: basınçlı ağ fırlatma (THWIP!) */
+  webThwip() {
+    this.burst(0.14, 1400, 7200, 0.45, 'bandpass', 1.8);
+    this.tone(420, 0.14, 0.14, 'sawtooth', 1650);
+    this.burst(0.18, 4800, 1800, 0.2, 'highpass', 1.2, 0.06);
+  }
+  /** 3️⃣ Wolverine: metalik Adamantium pençe çıkışı (SNIKT!) */
+  snikt() {
+    this.burst(0.16, 5500, 11000, 0.35, 'highpass', 2.4);
+    [2200, 3100, 4400].forEach((f, i) => this.tone(f, 0.24, 0.09, 'triangle', f * 0.72, i * 0.018));
+    this.tone(820, 0.18, 0.12, 'sawtooth', 2600);
+  }
+  /** 🫰 Thanos: parmak şıklatma (SNAP!) + 6 taş kozmik bas yankısı */
+  snap() {
+    this.burst(0.055, 3200, 8500, 0.75, 'bandpass', 2.5);
+    this.tone(1900, 0.045, 0.35, 'triangle', 620);
+    this.tone(95, 1.8, 0.85, 'sine', 26, 0.04);
+    this.burst(1.6, 2200, 140, 0.65, 'lowpass', 0.7, 0.05);
+    [523.3, 659.3, 784, 987.8, 1174.7, 1568].forEach((f, i) => this.tone(f, 1.1, 0.045, 'sine', f * 1.03, 0.06 + i * 0.045));
+  }
+  /** ❌ Wakanda / Black Panther: Vibranyum kalkan rezonansı + kinetik darbe */
+  vibranium(blast = false) {
+    if (blast) {
+      this.tone(120, 1.1, 0.75, 'sine', 34);
+      this.tone(360, 0.7, 0.25, 'sawtooth', 90);
+      this.burst(1.0, 2600, 180, 0.7, 'bandpass', 1.1);
+    } else {
+      [180, 270, 540].forEach((f, i) => this.tone(f, 0.65, 0.08, 'triangle', f * 1.08, i * 0.04));
+      this.burst(0.35, 1800, 4200, 0.16, 'bandpass', 2.2);
+    }
+  }
+  /** ⚡ Thor: gökyüzü yıldırımı */
+  thunder() {
+    this.burst(0.18, 6500, 1800, 0.55, 'highpass', 1.1);
+    this.tone(95, 0.9, 0.55, 'sawtooth', 32, 0.03);
+    this.burst(0.95, 900, 90, 0.65, 'lowpass', 0.6, 0.05);
+  }
   /** Basılı tutma tamamlandı: HUD onayı */
   // Haber Modu
   /** Kanal jeneriği: iki akor ve parıltı */

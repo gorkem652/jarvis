@@ -11,10 +11,22 @@ export type Gesture =
   | 'isaret' // ☝️ yalnızca işaret
   | 'zafer' // ✌️ işaret + orta
   | 'basparmak' // 👍
+  | 'orumcek' // 🤟 Örümcek Adam (işaret + serçe açık, orta + yüzük kapalı)
+  | 'ucparmak' // 3️⃣ Wolverine pençeleri (işaret + orta + yüzük açık, serçe kapalı)
+  | 'siklat' // 🫰 Thanos şıklatma (başparmak + orta parmak ucu birleşik)
   | 'diger';
 
 export const GESTURE_LABEL: Record<Gesture, string> = {
-  acik: 'açık el', yumruk: 'yumruk', cimdik: 'çimdik', isaret: 'işaret', zafer: 'zafer', basparmak: 'başparmak', diger: '—',
+  acik: 'açık el',
+  yumruk: 'yumruk',
+  cimdik: 'çimdik',
+  isaret: 'işaret',
+  zafer: 'zafer',
+  basparmak: 'başparmak',
+  orumcek: '🤟 örümcek ağı',
+  ucparmak: '3️⃣ wolverine',
+  siklat: '🫰 şıklatma',
+  diger: '—',
 };
 
 export interface HandShape {
@@ -44,7 +56,7 @@ function extended(p: P[], mcp: number, pip: number, tip: number): boolean {
   return d(p[tip], w) > d(p[pip], w) * 1.07 && d(p[tip], w) > d(p[mcp], w) * 1.18;
 }
 
-export function analyze(p: P[], wasPinching = false): HandShape {
+export function analyze(p: P[], wasPinching = false, wasSnapReady = false): HandShape {
   const size = Math.max(1, d(p[0], p[9]));
   const palm: P = {
     x: (p[0].x + p[5].x + p[9].x + p[13].x + p[17].x) / 5,
@@ -57,6 +69,7 @@ export function analyze(p: P[], wasPinching = false): HandShape {
   // Başparmak: ucu serçe kökünden ve işaret kökünden uzaksa açık
   const thumb = d(p[4], p[17]) > d(p[3], p[17]) * 1.05 && d(p[4], p[5]) > size * 0.36;
   const pinch = d(p[4], p[8]) / size;
+  const snapDist = d(p[4], p[12]) / size;
   const roll = Math.atan2(p[9].x - p[0].x, -(p[9].y - p[0].y));
   const face = Math.min(1, d(p[5], p[17]) / (size * 0.78));
   const fingers: HandShape['fingers'] = [thumb, idx, midF, ring, pinky];
@@ -72,9 +85,16 @@ export function analyze(p: P[], wasPinching = false): HandShape {
   // 🤏: başparmak ile işaret ucu yakın (histerezis ile gezegen bırakılmaz)
   const pinchLimit = wasPinching ? 0.52 : 0.43;
   const pinching = pinch < pinchLimit && d(p[8], p[0]) > size * 0.76 && (midF || ring || pinky || d(p[8], p[5]) > size * 0.32);
+  // 🫰: başparmak ile orta parmak ucu birleşik, işaret ucu ayrı (Thanos parmak şıklatma)
+  const snapLimit = wasSnapReady ? 0.48 : 0.38;
+  const snapReady = !pinching && snapDist < snapLimit && pinch > 0.48 && d(p[12], p[0]) > size * 0.78;
+
   if (thumbUp) gesture = 'basparmak';
   else if (pinching) gesture = 'cimdik';
+  else if (snapReady) gesture = 'siklat';
   else if (idx && midF && ring && pinky) gesture = 'acik';
+  else if (idx && pinky && !midF && !ring) gesture = 'orumcek';
+  else if (idx && midF && ring && !pinky) gesture = 'ucparmak';
   else if (idx && midF && !ring && !pinky) gesture = 'zafer';
   else if (idx && !midF && !ring && !pinky) gesture = 'isaret';
   else if (folded4) gesture = 'yumruk';
@@ -124,6 +144,8 @@ export class TrackedHand {
   lastFist = -1e9;
   /** Yumruğun başladığı an */
   fistSince?: number;
+  /** Son şıklatma hazırlığı anı (🫰 → ayrılma = Thanos SNAP!) */
+  lastSnapReady = -1e9;
   vel: P = { x: 0, y: 0 };
   lastSeen = 0;
   private cand: Gesture = 'diger';
@@ -137,7 +159,7 @@ export class TrackedHand {
   update(raw: P[], now: number, dt: number): { changed: boolean } {
     if (!this.filters.length) this.filters = Array.from({ length: raw.length * 2 }, () => new OneEuro());
     this.pts = raw.map((q, i) => ({ x: this.filters[i * 2].filter(q.x, dt), y: this.filters[i * 2 + 1].filter(q.y, dt), z: q.z }));
-    this.shape = analyze(this.pts, this.gesture === 'cimdik');
+    this.shape = analyze(this.pts, this.gesture === 'cimdik', this.gesture === 'siklat');
     const pp = this.shape.palm;
     if (this.prevPalm && dt > 0) {
       const k = 0.38;
@@ -152,6 +174,7 @@ export class TrackedHand {
     const need = 2;
     if (this.cand !== this.gesture && this.candN >= need) {
       if (this.gesture === 'yumruk') this.lastFist = now;
+      if (this.gesture === 'siklat') this.lastSnapReady = now;
       this.prevGesture = this.gesture;
       this.gesture = this.cand;
       this.since = now;
