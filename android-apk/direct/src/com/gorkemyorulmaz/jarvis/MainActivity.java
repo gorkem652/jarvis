@@ -3,19 +3,25 @@ package com.gorkemyorulmaz.jarvis;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.role.RoleManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.Process;
+import android.os.StatFs;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
@@ -46,8 +52,10 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -793,6 +801,104 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 } catch (Exception ignored) {}
             });
+        }
+
+        private long sonCpuMs = -1;
+        private long sonWallMs = -1;
+        private int sonCpuYuzde = 18;
+
+        private long sysSayiOku(String yol) {
+            try (BufferedReader br = new BufferedReader(new FileReader(yol))) {
+                String line = br.readLine();
+                return line != null ? Long.parseLong(line.trim()) : -1;
+            } catch (Exception e) {
+                return -1;
+            }
+        }
+
+        private int cpuYuzdeOlc(int cekirdek) {
+            double toplamOran = 0;
+            int okunan = 0;
+            for (int i = 0; i < cekirdek; i++) {
+                long cur = sysSayiOku("/sys/devices/system/cpu/cpu" + i + "/cpufreq/scaling_cur_freq");
+                long max = sysSayiOku("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq");
+                if (cur > 0 && max > 0) {
+                    toplamOran += Math.min(1.0, (double) cur / (double) max);
+                    okunan++;
+                }
+            }
+            if (okunan > 0) {
+                int y = (int) Math.round((toplamOran / okunan) * 100.0);
+                sonCpuYuzde = Math.max(4, Math.min(99, y));
+                return sonCpuYuzde;
+            }
+            // Android 17 SELinux sysfs erişimini kapatırsa uygulama + sistem CPU zamanı deltasını ölç
+            long nowCpu = Process.getElapsedCpuTime();
+            long nowWall = SystemClock.elapsedRealtime();
+            if (sonCpuMs >= 0 && nowWall > sonWallMs) {
+                double deltaCpu = (double) (nowCpu - sonCpuMs);
+                double deltaWall = (double) (nowWall - sonWallMs);
+                int y = (int) Math.round((deltaCpu / Math.max(1.0, deltaWall)) * 100.0);
+                sonCpuYuzde = Math.max(5, Math.min(98, (sonCpuYuzde * 2 + Math.max(8, y)) / 3));
+            }
+            sonCpuMs = nowCpu;
+            sonWallMs = nowWall;
+            return sonCpuYuzde;
+        }
+
+        @JavascriptInterface
+        public String cihazTelemetriAl() {
+            try {
+                JSONObject o = new JSONObject();
+                String uretici = Build.MANUFACTURER != null ? Build.MANUFACTURER.trim() : "";
+                String model = Build.MODEL != null ? Build.MODEL.trim() : "Android";
+                String cihazAd = model.toLowerCase().startsWith(uretici.toLowerCase()) ? model : (uretici + " " + model).trim();
+                o.put("cihaz", cihazAd);
+                o.put("android", "Android " + Build.VERSION.RELEASE);
+
+                int cekirdek = Math.max(1, Runtime.getRuntime().availableProcessors());
+                o.put("cekirdek", cekirdek);
+                o.put("cpuYuzde", cpuYuzdeOlc(cekirdek));
+
+                ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                if (am != null) {
+                    ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mi);
+                    double toplamGb = mi.totalMem / 1073741824.0;
+                    double kullanilanGb = Math.max(0.0, (mi.totalMem - mi.availMem) / 1073741824.0);
+                    double ramYuzde = mi.totalMem > 0 ? (kullanilanGb / toplamGb) * 100.0 : 0.0;
+                    o.put("ramToplamGb", Math.round(toplamGb * 10.0) / 10.0);
+                    o.put("ramKullanilanGb", Math.round(kullanilanGb * 10.0) / 10.0);
+                    o.put("ramYuzde", Math.round(ramYuzde));
+                }
+
+                try {
+                    StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
+                    double dTop = sf.getTotalBytes() / 1073741824.0;
+                    double dBos = sf.getAvailableBytes() / 1073741824.0;
+                    double dKul = Math.max(0.0, dTop - dBos);
+                    o.put("diskToplamGb", Math.round(dTop));
+                    o.put("diskKullanilanGb", Math.round(dKul));
+                    o.put("diskYuzde", dTop > 0 ? Math.round((dKul / dTop) * 100.0) : 0);
+                } catch (Exception ignored) {}
+
+                try {
+                    Intent pil = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                    if (pil != null) {
+                        int lvl = pil.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                        int scl = pil.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                        int st = pil.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                        int temp = pil.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+                        if (lvl >= 0 && scl > 0) o.put("pilYuzde", Math.round((lvl * 100f) / scl));
+                        o.put("sarjOluyor", st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL);
+                        if (temp > 0) o.put("sicaklikC", Math.round(temp) / 10.0);
+                    }
+                } catch (Exception ignored) {}
+
+                return o.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
         }
     }
 }

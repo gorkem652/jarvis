@@ -290,3 +290,170 @@
 /* Görsel açıkken: üst etiket ve kaynak listesi çekilir (görsel ve çerçevelerle çakışmasın) */
 .with-visual .m2-statelabel, .with-visual .o-sources { opacity: 0; }
 .m2-statelabel { transition: opacity 0.4s; }
+
+/* ---------- Tema geçiş düğmesi ---------- */
+.m2-tema-btn {
+  color: #e6f7ff;
+  border: 1px solid rgba(110, 215, 255, 0.34);
+  background: rgba(14, 30, 48, 0.58);
+  padding: 2px 9px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.m2-tema-btn:hover {
+  border-color: #62e3ff;
+  background: rgba(24, 54, 84, 0.78);
+  box-shadow: 0 0 12px rgba(63, 184, 255, 0.32);
+}
+
+/* =================================================================== */
+/* Obsidian 3B HUD Teması — Düz Buzlu Cam Paneller + 3B Hareketli Çekirdek */
+/* =================================================================== */
+.mk2.m2-obsidian {
+  --m2: #58dcff;
+  --m2-hi: #eefaff;
+  --m2-dim: rgba(148, 224, 255, 0.22);
+  --m2-faint: rgba(148, 224, 255, 0.09);
+  background: radial-gradient(ellipse 80% 70% at 50% 48%, #091526 0%, #050a14 55%, #02050a 100%);
+  color: #e3f4ff;
+}
+.mk2.m2-obsidian::after {
+  display: none; /* Eski CRT tarama çizgileri obsidyen camda kalkar */
+}
+.mk2.m2-obsidian .m2-grid {
+  background-image:
+    linear-gradient(rgba(110, 210, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(110, 210, 255, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+  opacity: 0.7;
+}
+.mk2.m2-obsidian .m2-rings-bg {
+  background: radial-gradient(circle, rgba(56, 200, 255, 0.14) 0%, rgba(30, 90, 210, 0.06) 32%, transparent 64%);
+}
+
+/* Temiz, düz hizalı Obsidyen Buzlu Cam paneller (Konsept 1 tarzı) */
+.mk2.m2-obsidian .m2-box,
+.mk2.m2-obsidian .m2-holo,
+.mk2.m2-obsidian .m2-log,
+.mk2.m2-obsidian .panel {
+  clip-path: none;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 224, 255, 0.16);
+  background: linear-gradient(165deg, rgba(16, 26, 42, 0.72), rgba(7, 13, 24, 0.62));
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(215, 244, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 9px 13px 10px;
+}
+.mk2.m2-obsidian .m2-box > header,
+.mk2.m2-obsidian .m2-holo-h {
+  border-bottom: 1px solid rgba(148, 224, 255, 0.12);
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+}
+.mk2.m2-obsidian .m2-notch {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6ee7ff;
+  box-shadow: 0 0 10px rgba(110, 231, 255, 0.85);
+}
+.mk2.m2-obsidian .m2-title {
+  color: #b8ecff;
+  letter-spacing: 0.18em;
+  font-size: 12.5px;
+}
+.mk2.m2-obsidian .m2-row .bar {
+  height: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(148, 224, 255, 0.11);
+}
+.mk2.m2-obsidian .m2-row .bar i {
+  border-radius: 99px;
+  background: linear-gradient(90deg, #38bdf8, #7ef2ff);
+}
+.mk2.m2-obsidian .m2-rings {
+  background: linear-gradient(165deg, rgba(16, 26, 42, 0.68), rgba(7, 13, 24, 0.56));
+  border: 1px solid rgba(148, 224, 255, 0.15);
+  border-radius: 14px;
+  padding: 8px 6px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(215, 244, 255, 0.12);
+  backdrop-filter: blur(14px);
+}
+.mk2.m2-obsidian .m2-datedial,
+.mk2.m2-obsidian .m2-wx {
+  background: linear-gradient(165deg, rgba(16, 26, 42, 0.72), rgba(7, 13, 24, 0.62));
+  border: 1px solid rgba(148, 224, 255, 0.16);
+  border-radius: 14px;
+  padding: 8px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(215, 244, 255, 0.13);
+  backdrop-filter: blur(14px);
+}
+.mk2.m2-obsidian .m2-ruler-days {
+  border-bottom-color: rgba(148, 224, 255, 0.16);
+}
+.mk2.m2-obsidian .m2-ruler-days span.today {
+  border-radius: 6px;
+  background: linear-gradient(135deg, #5ee7ff, #38bdf8);
+}
+.mk2.m2-obsidian .m2-brain {
+  border-radius: 999px;
+  border-color: rgba(148, 224, 255, 0.22);
+  background: rgba(12, 24, 40, 0.62);
+}
+
+/* 3B Hareketli Çekirdek sahne yerleşimi */
+.m2-core-3d {
+  width: 46%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 28px rgba(72, 220, 255, 0.32));
+}
+.m2-core-3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.mk2.m2-obsidian .m2-orbit {
+  opacity: 0.78;
+}
+.mk2.m2-obsidian .o-sector {
+  fill: rgba(16, 36, 62, 0.22);
+  stroke: rgba(148, 224, 255, 0.16);
+}
+.mk2.m2-obsidian .m2-caption p {
+  border: 1px solid rgba(148, 224, 255, 0.24);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(14, 26, 44, 0.84), rgba(6, 12, 22, 0.86));
+  backdrop-filter: blur(16px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(220, 248, 255, 0.15);
+  padding: 8px 18px;
+}
+.mk2.m2-obsidian .m2-cmd {
+  clip-path: none;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 224, 255, 0.2);
+  background: rgba(12, 22, 36, 0.72);
+  backdrop-filter: blur(14px);
+}
+.mk2.m2-obsidian .m2-btn {
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, rgba(28, 48, 76, 0.68), rgba(8, 16, 28, 0.78));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(210, 244, 255, 0.16);
+}
+.mk2.m2-obsidian .m2-btn-ring .ln.dim {
+  stroke: rgba(148, 224, 255, 0.24);
+}
+@media (max-aspect-ratio: 1/1) {
+  .mk2.m2-obsidian .m2-core-3d {
+    width: 76%;
+  }
+}
+

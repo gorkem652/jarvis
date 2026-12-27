@@ -1,13 +1,14 @@
 // Mark 2: yoğun HUD ekranı. Mark 1 ile aynı durum ve veriyi kullanır, yalnızca görünüş farklıdır.
 // İlke: ekrandaki her sayı gerçek bir kaynaktan gelir (TCMB, Open-Meteo, haber kaynakları, RouteLLM, bu cihaz).
 import { AnimatePresence, motion } from 'framer-motion';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Visual } from '../components/Visuals';
 import type { AgendaItem } from '../components/dashboard/agenda';
 import { cityCoord } from '../data/cities';
 import { DEVICE_LABEL, type CoreState, type Dashboard, type Device, type Gorsel, type JarvisReply, type Photo, type Sahne } from '../lib/types';
 import { clockInfo } from '../lib/wake';
 import { Globe, type GlobeMarker } from './Globe';
+import { GyroCore3D } from './GyroCore3D';
 import { HudCore } from './HudCore';
 import { Orbit } from './Orbit';
 import { Box, DateDial, DayRuler, RingGauge, RoundButton, Row, WeatherDial } from './parts';
@@ -16,6 +17,16 @@ import type { HomeState } from '../components/HomePanel';
 import type { PcSekme, PcState } from '../components/PcPanel';
 import { FinansSeridi, type FinansKalem } from '../components/JarvisEkstralar';
 import './mark2.css';
+
+type HudTema = 'obsidian' | 'klasik';
+const HUD_TEMA_KEY = 'jarvis-hud-tema';
+function loadHudTema(): HudTema {
+  try {
+    return localStorage.getItem(HUD_TEMA_KEY) === 'klasik' ? 'klasik' : 'obsidian';
+  } catch {
+    return 'obsidian';
+  }
+}
 
 export interface Mark2Props {
   device: Device;
@@ -109,6 +120,14 @@ const hhmm = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.g
 export default function Mark2(p: Mark2Props) {
   const now = useNow(60_000);
   const st = useClientStats();
+  const [hudTema, setHudTema] = useState<HudTema>(loadHudTema);
+  const toggleHudTema = () => {
+    setHudTema(prev => {
+      const next: HudTema = prev === 'obsidian' ? 'klasik' : 'obsidian';
+      try { localStorage.setItem(HUD_TEMA_KEY, next); } catch {}
+      return next;
+    });
+  };
   const d = p.dash;
   const sys = d?.system;
   const clock = clockInfo();
@@ -125,17 +144,43 @@ export default function Mark2(p: Mark2Props) {
   const src = d?.news;
   const curAgenda = p.agenda.findIndex(a => p.sceneIdx >= a.start && p.sceneIdx < a.end);
 
-  const hw = p.pc?.sistem ?? null;
+  // Öncelik: 1) Android APK'dan gelen gerçek tablet donanımı (Tab S12 Ultra), 2) Gerçek yerel PC (Cloud Run konteyneri değilse)
+  const tablet = st.tablet;
+  const sunucuHw = p.pc?.sistem ?? null;
+  const bulutKonteyneriMi = !!sunucuHw && sunucuHw.platform === 'linux' && sunucuHw.ramToplamGb <= 4.5;
+  const hw = tablet
+    ? {
+        platform: tablet.cihaz,
+        acikKalma: tablet.android,
+        cpuYuzde: tablet.cpuYuzde,
+        cekirdek: tablet.cekirdek,
+        ramYuzde: tablet.ramYuzde,
+        ramKullanilanGb: tablet.ramKullanilanGb,
+        ramToplamGb: tablet.ramToplamGb,
+        diskYuzde: tablet.diskYuzde,
+        diskKullanilanGb: tablet.diskKullanilanGb,
+        diskToplamGb: tablet.diskToplamGb,
+      }
+    : bulutKonteyneriMi
+      ? null
+      : sunucuHw;
   const acikGorevler = (p.pc?.gorevler ?? []).filter(g => !g.tamam);
 
   return (
-    <div className={`mk2 m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
+    <div className={`mk2${hudTema === 'obsidian' ? ' m2-obsidian' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
       <div className="m2-bg"><div className="m2-grid" /><div className="m2-rings-bg" /><div className="m2-vig" /></div>
 
       <header className="m2-top">
         <div className="m2-top-row">
           <DayRuler day={now.getDate()} month={now.getMonth()} year={now.getFullYear()} />
           <div className="m2-top-r">
+            <button
+              className="m2-tema-btn"
+              onClick={toggleHudTema}
+              title={hudTema === 'obsidian' ? 'Klasik HUD görünümüne dön' : 'Yeni 3B Obsidyen HUD görünümüne geç'}
+            >
+              {hudTema === 'obsidian' ? '💠 3B HUD' : '⚡ KLASİK'}
+            </button>
             <span className={'m2-link ' + (p.connected ? 'on' : 'off')}>{p.connected ? 'BAĞLI' : 'BAĞLANIYOR'}</span>
             {p.mock && <button className="m2-demo" onClick={p.onDemo} title="Ollama veya bulut beyin bağla">DEMO · OLLAMA / BEYİN BAĞLA</button>}
             {!p.mock && p.model && <button className="m2-brain m2-brain-btn" onClick={p.onDemo} title="Beyin ayarlarını aç">BEYİN · {p.model}</button>}
@@ -216,8 +261,16 @@ export default function Mark2(p: Mark2Props) {
             ? <Row k="beyin" v="demo · beyin seçilmedi" tone="dim" />
             : <Row k="gecikme" v={ms !== null && sys?.routellm_ok ? `${ms} ms` : 'hazır'} frac={ms !== null ? 1 - Math.min(1, ms / 2500) : 0.7} tone={ms === null ? 'ok' : latTone} />}
           <Row k="kaynaklar" v={src ? `${src.sources_ok}/${src.sources_total}` : '—'} frac={src ? src.sources_ok / Math.max(1, src.sources_total) : null} tone={!src ? 'dim' : src.sources_ok === src.sources_total ? 'ok' : src.sources_ok ? 'warn' : 'bad'} />
+          {tablet && tablet.pilYuzde != null && (
+            <Row
+              k="batarya"
+              v={`%${tablet.pilYuzde}${tablet.sarjOluyor ? ' ⚡' : ''}${tablet.sicaklikC != null ? ` · ${tablet.sicaklikC.toFixed(1)}°C` : ''}`}
+              frac={tablet.pilYuzde / 100}
+              tone={tablet.pilYuzde < 20 && !tablet.sarjOluyor ? 'bad' : tablet.sicaklikC != null && tablet.sicaklikC >= 42 ? 'warn' : 'ok'}
+            />
+          )}
           {hw?.diskYuzde != null && (
-            <Row k="disk" v={`%${Math.round(hw.diskYuzde)} · ${hw.diskKullanilanGb}/${hw.diskToplamGb} GB`} frac={hw.diskYuzde / 100} tone={hw.diskYuzde > 88 ? 'bad' : hw.diskYuzde > 72 ? 'warn' : 'ok'} />
+            <Row k="depolama" v={`%${Math.round(hw.diskYuzde)} · ${hw.diskKullanilanGb}/${hw.diskToplamGb} GB`} frac={hw.diskYuzde / 100} tone={hw.diskYuzde > 88 ? 'bad' : hw.diskYuzde > 72 ? 'warn' : 'ok'} />
           )}
           <Row k="cihazlar" v={`${p.online.length}/3 · ${p.online.map(o => DEVICE_LABEL[o]).join(', ') || '—'}`} frac={p.online.length / 3} />
           <Row k="akış" v={p.connected ? 'canlı' : 'kopuk'} tone={p.connected ? 'ok' : 'bad'} />
@@ -275,7 +328,11 @@ export default function Mark2(p: Mark2Props) {
         <div className="m2-stagewrap">
           <div className="m2-orbitwrap">
             <Orbit d={d} hl={p.hl} dim={hasVisual || p.core === 'thinking'} />
-            <HudCore state={p.core} level={p.level} introAt={p.introAt} info={{ scene: p.speakingReply && p.reply ? [p.sceneIdx, p.reply.sahneler.length] : null }} />
+            {hudTema === 'obsidian' ? (
+              <GyroCore3D state={p.core} level={p.level} />
+            ) : (
+              <HudCore state={p.core} level={p.level} introAt={p.introAt} info={{ scene: p.speakingReply && p.reply ? [p.sceneIdx, p.reply.sahneler.length] : null }} />
+            )}
             <div className="m2-statelabel">
               <b>{STATE_LABEL[p.core]}</b>
               <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK VI · GÖRKEM YORULMAZ'}</span>
