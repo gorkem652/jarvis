@@ -12,7 +12,6 @@ export type Gesture =
   | 'zafer' // ✌️ işaret + orta
   | 'basparmak' // 👍
   | 'orumcek' // 🤟 Örümcek Adam (işaret + serçe açık, orta + yüzük kapalı)
-  | 'ucparmak' // 3️⃣ Wolverine pençeleri (işaret + orta + yüzük açık, serçe kapalı)
   | 'siklat' // 🫰 Thanos şıklatma (başparmak + orta parmak ucu birleşik)
   | 'shaka' // 🤙 Thor yıldırımı (başparmak + serçe açık, diğer 3 parmak kapalı)
   | 'tabanca' // 🔫 Iron Man lazeri (başparmak dışa açık + işaret parmağı L şeklinde)
@@ -27,7 +26,6 @@ export const GESTURE_LABEL: Record<Gesture, string> = {
   zafer: 'zafer',
   basparmak: 'başparmak',
   orumcek: '🤟 örümcek ağı',
-  ucparmak: '3️⃣ wolverine',
   siklat: '🫰 şıklatma',
   shaka: '🤙 thor yıldırım',
   tabanca: '🔫 iron man lazer',
@@ -104,7 +102,6 @@ export function analyze(p: P[], wasPinching = false, wasSnapReady = false): Hand
   else if (idx && midF && ring && pinky) gesture = thumbTucked ? 'dortparmak' : 'acik';
   else if (idx && pinky && !midF && !ring) gesture = 'orumcek';
   else if (thumb && pinky && !idx && !midF && !ring) gesture = 'shaka';
-  else if (idx && midF && ring && !pinky) gesture = 'ucparmak';
   else if (idx && midF && !ring && !pinky) gesture = 'zafer';
   else if (fingerGun) gesture = 'tabanca';
   else if (idx && !midF && !ring && !pinky) gesture = 'isaret';

@@ -27,7 +27,6 @@ export const KONTROLLER: Kontrol[] = [
 interface HandFx {
   fire: number;
   sigil: number;
-  claw: number;
   gauntlet: number;
   thor: number;
   laser: number;
@@ -77,7 +76,7 @@ export class Controller {
     this.heldBy = null;
     this.shieldK = 0;
     for (const f of this.hfx.values()) {
-      f.fire = 0; f.sigil = 0; f.claw = 0; f.gauntlet = 0; f.thor = 0; f.laser = 0; f.chaos = 0; f.sigilPos = null;
+      f.fire = 0; f.sigil = 0; f.gauntlet = 0; f.thor = 0; f.laser = 0; f.chaos = 0; f.sigilPos = null;
     }
     this.sfx.setRoar(0);
     this.space?.reset();
@@ -123,7 +122,7 @@ export class Controller {
     let f = this.hfx.get(id);
     if (!f) {
       f = {
-        fire: 0, sigil: 0, claw: 0, gauntlet: 0, thor: 0, laser: 0, chaos: 0,
+        fire: 0, sigil: 0, gauntlet: 0, thor: 0, laser: 0, chaos: 0,
         lastWeb: -1e9, sigilPos: null, holdDone: 0, holdFired: -1, holdTick: 0,
       };
       this.hfx.set(id, f);
@@ -174,7 +173,7 @@ export class Controller {
       && both.every(h => (h.gesture === 'yumruk' || h.gesture === 'diger') && !quiet(h))
       && (palmDist < avgSize * 4.2 || wristDist < avgSize * 4.2);
     const crossedWrists = !!both
-      && both.every(h => h.gesture !== 'isaret' && h.gesture !== 'cimdik' && h.gesture !== 'orumcek' && h.gesture !== 'ucparmak' && !quiet(h))
+      && both.every(h => h.gesture !== 'isaret' && h.gesture !== 'cimdik' && h.gesture !== 'orumcek' && !quiet(h))
       && (wristDist < avgSize * 2.5 || palmDist < avgSize * 2.3);
     const crossedArms = !cap && (twoFistsShield || crossedWrists);
 
@@ -204,7 +203,7 @@ export class Controller {
       extraHits.push({ x: this.shieldLastCenter.x, y: this.shieldLastCenter.y, r: this.shieldLastR * 4.2 });
     }
 
-    // 2) Ateş, mühür ve 7 Marvel el hareketi (🤟 Spider-Man, 3️⃣ Wolverine, 🫰 Thanos, 🤙 Thor, 🔫 Iron Man Lazer, 🔮 Scarlet Witch, ✊✊ Wakanda)
+    // 2) Ateş, mühür ve 6 Marvel el hareketi (🤟 Spider-Man, 🫰 Thanos, 🤙 Thor, 🔫 Iron Man Lazer, 🔮 Scarlet Witch, ✊✊ Wakanda)
     const sigils: SigilState[] = [];
     let roar = 0;
     for (const id of new Set([...this.hfx.keys(), ...live.map(h => h.id)])) {
@@ -212,7 +211,6 @@ export class Controller {
       const f = this.fxOf(id);
       const wantFire = A.ates && !!h && h.gesture === 'acik' && !twoOpen && !crossedArms && !cap && !quiet(h);
       const wantSigil = !!h && twoOpen;
-      const wantClaw = !!h && h.gesture === 'ucparmak' && !cap && !quiet(h);
       const wantGauntlet = !!h && h.gesture === 'siklat' && !cap && !quiet(h);
       const wantThor = !!h && h.gesture === 'shaka' && !cap && !quiet(h);
       const wantLaser = !!h && h.gesture === 'tabanca' && !cap && !quiet(h);
@@ -235,15 +233,6 @@ export class Controller {
         f.sigilPos.k = f.sigil;
         sigils.push(f.sigilPos);
         fx.sigilSparks(f.sigilPos, dt);
-      }
-
-      // 3️⃣ Wolverine Adamantium Pençeleri
-      const cb = f.claw;
-      f.claw = Math.max(0, Math.min(1, f.claw + (wantClaw ? dt * 7 : -dt * 6)));
-      if (cb === 0 && f.claw > 0) this.sfx.snikt();
-      if (h && f.claw > 0) {
-        const ptsHit = fx.wolverineClaws(h.pts, h.shape.size, h.vel, f.claw, dt);
-        for (const hp of ptsHit) extraHits.push({ x: hp.x, y: hp.y, r: 36 });
       }
 
       // 🫰 Thanos 6 Sonsuzluk Taşı parıltısı
@@ -289,7 +278,7 @@ export class Controller {
         extraHits.push({ x: hit.x, y: hit.y, r: Math.max(85, h.shape.size * 1.1) });
       }
 
-      if (!h && f.fire === 0 && f.sigil === 0 && f.claw === 0 && f.gauntlet === 0 && f.thor === 0 && f.laser === 0 && f.chaos === 0) {
+      if (!h && f.fire === 0 && f.sigil === 0 && f.gauntlet === 0 && f.thor === 0 && f.laser === 0 && f.chaos === 0) {
         this.hfx.delete(id);
       }
     }
@@ -398,9 +387,7 @@ export class Controller {
           ? '🛡️ wakanda kalkanı'
           : live.some(h => h.gesture === 'orumcek')
             ? '🕸️ spider-man ağ'
-            : live.some(h => h.gesture === 'ucparmak')
-              ? '🐺 wolverine pençe'
-              : live.some(h => h.gesture === 'siklat')
+            : live.some(h => h.gesture === 'siklat')
                 ? '🫰 sonsuzluk eldiveni'
                 : live.some(h => h.gesture === 'shaka')
                   ? '🤙 thor yıldırımı'

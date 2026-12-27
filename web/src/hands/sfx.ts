@@ -183,12 +183,6 @@ export class Sfx {
     this.tone(420, 0.14, 0.14, 'sawtooth', 1650);
     this.burst(0.18, 4800, 1800, 0.2, 'highpass', 1.2, 0.06);
   }
-  /** 3️⃣ Wolverine: metalik Adamantium pençe çıkışı (SNIKT!) */
-  snikt() {
-    this.burst(0.16, 5500, 11000, 0.35, 'highpass', 2.4);
-    [2200, 3100, 4400].forEach((f, i) => this.tone(f, 0.24, 0.09, 'triangle', f * 0.72, i * 0.018));
-    this.tone(820, 0.18, 0.12, 'sawtooth', 2600);
-  }
   /** 🫰 Thanos: parmak şıklatma (SNAP!) + 6 taş kozmik bas yankısı */
   snap() {
     this.burst(0.055, 3200, 8500, 0.75, 'bandpass', 2.5);

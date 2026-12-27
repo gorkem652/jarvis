@@ -296,9 +296,6 @@ export class Fx {
   /** 🤟 Spider-Man ekrana yapışan geometrik örümcek ağları */
   private webs: { x: number; y: number; r: number; rot: number; life: number; max: number }[] = [];
   private webLines: { a: P; b: P; life: number; max: number }[] = [];
-  /** 3️⃣ Wolverine Adamantium pençeleri ve hızlı kesik izleri */
-  private claws: { a: P; b: P; k: number }[] = [];
-  private slashes: { a: P; b: P; life: number; max: number }[] = [];
   /** 🫰 Thanos 6 Sonsuzluk Taşı parıltıları */
   private stones: { x: number; y: number; rgb: RGB; r: number }[] = [];
   /** 🔮 Scarlet Witch kıvrımlı kaos büyüsü kurdeleleri */
@@ -555,42 +552,6 @@ export class Fx {
     }
     this.popups.push({ x: tx, y: ty - 18, text: '🕸️ THWIP!', color: '#f1f5f9', life: 0, max: 0.7 });
     return { x: tx, y: ty };
-  }
-
-  /** 3️⃣ Wolverine: işaret, orta ve yüzük eklemlerinden 3 paralel Adamantium pençesi çıkarır! */
-  wolverineClaws(pts: P[], size: number, vel: P, k: number, dt: number): P[] {
-    if (k <= 0) return [];
-    const dx = pts[12].x - pts[0].x, dy = pts[12].y - pts[0].y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = dx / len, ny = dy / len;
-    const clawLen = size * 2.45;
-    const speed = Math.hypot(vel.x, vel.y);
-    const hitPts: P[] = [];
-    const bases = [5, 9, 13];
-    for (const bi of bases) {
-      const a = { x: pts[bi].x + nx * size * 0.12, y: pts[bi].y + ny * size * 0.12 };
-      const b = { x: a.x + nx * clawLen, y: a.y + ny * clawLen };
-      this.claws.push({ a, b, k });
-      hitPts.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 }, b);
-      // Hızlı savuruşta havada 3'lü parlayan kesik izi bırak
-      if (speed > 420 && Math.random() < 26 * dt) {
-        const tail = { x: b.x - vel.x * 0.09, y: b.y - vel.y * 0.09 };
-        this.slashes.push({ a: tail, b, life: 0, max: 0.32 });
-      }
-    }
-    const sparkSpr = this.sprite([205, 240, 255], 0.25);
-    const rate = (speed > 350 ? 600 : 180) * k * dt;
-    for (let n = 0; n < rate; n++) {
-      const bi = bases[Math.floor(Math.random() * 3)];
-      const t = rnd(0.25, 1);
-      const px = pts[bi].x + nx * clawLen * t, py = pts[bi].y + ny * clawLen * t;
-      this.add({
-        x: px, y: py,
-        vx: rnd(-75, 75) + vel.x * 0.25, vy: rnd(-75, 75) + vel.y * 0.25,
-        life: 0, max: rnd(0.14, 0.35), size: rnd(4, 9), pal: 'white', spr: sparkSpr, drag: 2.5, rise: 0, wobble: 0,
-      });
-    }
-    return hitPts;
   }
 
   /** 🫰 Thanos Sonsuzluk Eldiveni: şıklatma hazırlığında 6 Sonsuzluk Taşı eklemlerde parlar! */
@@ -1172,32 +1133,6 @@ export class Fx {
       this.webs[ww++] = wb;
     }
     this.webs.length = ww;
-
-    // 3️⃣ Wolverine Adamantium pençeleri + hızlı 3'lü kesik izleri
-    let slw = 0;
-    for (const sl of this.slashes) {
-      sl.life += dt;
-      if (sl.life >= sl.max) continue;
-      const al = 1 - sl.life / sl.max;
-      for (const [wd, a, clr] of [[12, 0.25, 'rgba(130,225,255,1)'], [3.2, 0.95, 'rgba(255,255,255,1)']] as const) {
-        g.globalAlpha = a * al;
-        g.strokeStyle = clr;
-        g.lineWidth = wd;
-        g.beginPath(); g.moveTo(sl.a.x, sl.a.y); g.lineTo(sl.b.x, sl.b.y); g.stroke();
-      }
-      this.slashes[slw++] = sl;
-    }
-    this.slashes.length = slw;
-
-    for (const cl of this.claws) {
-      for (const [wd, al, clr] of [[14, 0.22, 'rgba(140,220,255,1)'], [6.5, 0.72, 'rgba(210,235,250,1)'], [2.6, 1, 'rgba(255,255,255,1)']] as const) {
-        g.globalAlpha = al * cl.k;
-        g.strokeStyle = clr;
-        g.lineWidth = wd;
-        g.beginPath(); g.moveTo(cl.a.x, cl.a.y); g.lineTo(cl.b.x, cl.b.y); g.stroke();
-      }
-    }
-    this.claws.length = 0;
 
     // 🫰 Thanos 6 Sonsuzluk Taşı parıltıları
     for (const st of this.stones) {

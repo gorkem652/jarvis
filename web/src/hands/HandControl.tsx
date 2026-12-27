@@ -1054,7 +1054,6 @@ export default function HandControl(p: HandControlProps) {
           <div className="el-hint-strip">
             {(st.mode.startsWith('kitap') ? LEGEND_KITAP : [
               ['🤟', 'Örümcek Ağı'],
-              ['3️⃣', 'Wolverine'],
               ['🫰', 'Thanos Snap'],
               ['🤙', 'Thor Yıldırım'],
               ['🔫', 'Iron Man Lazer'],
