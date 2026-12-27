@@ -214,6 +214,17 @@ export class Sfx {
     this.tone(95, 0.9, 0.55, 'sawtooth', 32, 0.03);
     this.burst(0.95, 900, 90, 0.65, 'lowpass', 0.6, 0.05);
   }
+  /** 🔫 Iron Man: Repulsor lazer atışı */
+  laser() {
+    this.tone(1850, 0.28, 0.18, 'sawtooth', 420);
+    this.tone(920, 0.22, 0.12, 'square', 280, 0.02);
+    this.burst(0.24, 5200, 1600, 0.22, 'bandpass', 2.2);
+  }
+  /** 🔮 Scarlet Witch: Kızıl Kaos Büyüsü uğultusu */
+  chaos() {
+    [165, 247.5, 311.1].forEach((f, i) => this.tone(f, 0.7, 0.07, 'sine', f * 0.94, i * 0.04));
+    this.burst(0.55, 900, 2600, 0.16, 'bandpass', 2.6);
+  }
   /** Basılı tutma tamamlandı: HUD onayı */
   // Haber Modu
   /** Kanal jeneriği: iki akor ve parıltı */

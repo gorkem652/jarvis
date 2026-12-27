@@ -159,17 +159,13 @@ const RING_N = 1500;
 
 // ------------------------------------------------------------------ Efekt stilleri & Gezegen türleri
 
-export type EfektStil = 'repulsor' | 'thor' | 'wanda' | 'strange' | 'wakanda' | 'ates' | 'buz' | 'kuantum' | 'plazma' | 'neon';
+export type EfektStil = 'repulsor' | 'ates' | 'buz' | 'kuantum' | 'plazma' | 'neon';
 export const EFEKT_STILLERI: { id: EfektStil; ad: string; ikon: string; renk: string }[] = [
-  { id: 'repulsor', ad: 'Iron Man', ikon: '⚡', renk: '80,235,255' },
-  { id: 'thor', ad: 'Thor', ikon: '🌩️', renk: '130,220,255' },
-  { id: 'wanda', ad: 'Scarlet Witch', ikon: '🔮', renk: '255,40,85' },
-  { id: 'strange', ad: 'Dr. Strange', ikon: '🌀', renk: '255,165,45' },
-  { id: 'wakanda', ad: 'Black Panther', ikon: '🐆', renk: '185,75,255' },
+  { id: 'repulsor', ad: 'Repulsor', ikon: '⚡', renk: '80,235,255' },
   { id: 'ates', ad: 'Ateş', ikon: '🔥', renk: '255,175,70' },
   { id: 'buz', ad: 'Buz', ikon: '❄️', renk: '150,235,255' },
   { id: 'kuantum', ad: 'Kuantum', ikon: '🌌', renk: '195,90,255' },
-  { id: 'plazma', ad: 'Işın Kılıcı', ikon: '⚔️', renk: '70,255,180' },
+  { id: 'plazma', ad: 'Plazma', ikon: '⚔️', renk: '70,255,180' },
   { id: 'neon', ad: 'Siber Neon', ikon: '🌈', renk: '255,95,210' },
 ];
 
@@ -360,10 +356,6 @@ export class Fx {
   private stilRgb(now = performance.now()): RGB {
     switch (this.stil) {
       case 'repulsor': return [70, 232, 255];
-      case 'thor': return [130, 220, 255];
-      case 'wanda': return [255, 35, 82];
-      case 'strange': return [255, 165, 45];
-      case 'wakanda': return [185, 70, 255];
       case 'buz': return [150, 238, 255];
       case 'kuantum': return [190, 85, 255];
       case 'plazma': return [65, 255, 175];
@@ -411,113 +403,6 @@ export class Fx {
       if (Math.random() < 18 * k * dt) {
         const tip = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
         this.bolts.push({ pts: this.jag({ x: cx, y: cy }, tip, 4, size * 0.16), life: 0, max: rnd(0.05, 0.1), color: '90,240,255', width: rnd(1.3, 2.3) });
-      }
-      return;
-    }
-
-    if (this.stil === 'thor') {
-      // 🌩️ Thor Yıldırım Çağrısı: gökyüzünden avuca inen Asgard yıldırımları + fırtına çekirdeği!
-      const boltSpr = this.sprite([135, 225, 255], 0.25);
-      this.halos.push({ x: cx, y: cy, r: size * 2.15, a: 0.65 * k, rgb: [120, 210, 255] });
-      // Gökyüzünden direkt elin merkezine çakan devasa yıldırımlar
-      if (Math.random() < 9.5 * k * dt) {
-        const skyX = cx + rnd(-size * 1.4, size * 1.4);
-        this.bolts.push({
-          pts: this.jag({ x: skyX, y: -20 }, { x: cx, y: cy }, 6, Math.max(45, size * 0.55)),
-          life: 0, max: rnd(0.09, 0.18), color: '165,232,255', width: rnd(2.8, 4.6),
-        });
-        this.rings.push({ x: cx, y: cy, r0: size * 0.15, r1: size * 1.35, life: 0, max: 0.28, color: '170,235,255', width: 4 });
-      }
-      // Parmaklardan fışkıran elektrik arkları
-      if (Math.random() < 26 * k * dt) {
-        const t1 = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
-        const ang = Math.random() * TAU;
-        const len = rnd(size * 0.6, size * 1.6);
-        this.bolts.push({ pts: this.jag(t1, { x: t1.x + Math.cos(ang) * len, y: t1.y + Math.sin(ang) * len }, 4, 24 * s), life: 0, max: 0.08, color: '190,242,255', width: 1.9 });
-      }
-      const rate = 1300 * k * dt;
-      for (let n = 0; n < rate; n++) {
-        const a = Math.random() * TAU, sp = rnd(90, 340) * s;
-        this.add({
-          x: cx + rnd(-size * 0.5, size * 0.5), y: cy + rnd(-size * 0.5, size * 0.5),
-          vx: Math.cos(a) * sp + vel.x * 0.25, vy: Math.sin(a) * sp + vel.y * 0.25,
-          life: 0, max: rnd(0.16, 0.42), size: rnd(5, 13) * s,
-          pal: 'cyan', spr: Math.random() < 0.35 ? this.pal.white : boltSpr, drag: 2.0, rise: -50 * s, wobble: 3,
-        });
-      }
-      return;
-    }
-
-    if (this.stil === 'wanda') {
-      // 🔮 Scarlet Witch Kızıl Kaos Büyüsü: 5 parmak ucundan kıvrılarak akan kızıl enerji kurdeleleri + mistik hex
-      const redSpr = this.sprite([255, 28, 72], 0.18);
-      const darkRed = this.sprite([195, 12, 55], 0.12);
-      const t = performance.now() * 0.006;
-      this.halos.push({ x: cx, y: cy, r: size * 2.05, a: 0.62 * k, rgb: [245, 22, 65] });
-      const tips = [4, 8, 12, 16, 20];
-      for (let idx = 0; idx < tips.length; idx++) {
-        const tp = pts[tips[idx]];
-        const rPts: P[] = [];
-        const dx = tp.x - cx, dy = tp.y - cy;
-        const baseAng = Math.atan2(dy, dx);
-        for (let step = 0; step <= 8; step++) {
-          const u = step / 8;
-          const wave = Math.sin(t * 2.4 + idx * 1.4 + u * 5.2) * size * 0.22 * u;
-          const dist = u * size * 1.55;
-          rPts.push({
-            x: tp.x + Math.cos(baseAng) * dist - Math.sin(baseAng) * wave,
-            y: tp.y + Math.sin(baseAng) * dist + Math.cos(baseAng) * wave,
-          });
-        }
-        this.ribbons.push({ pts: rPts, k });
-      }
-      const rate = 1500 * k * dt;
-      for (let n = 0; n < rate; n++) {
-        const a = pts[sources[Math.floor(Math.random() * sources.length)]];
-        const ang = Math.random() * TAU, sp = rnd(40, 180) * s;
-        this.add({
-          x: a.x + rnd(-10, 10) * s, y: a.y + rnd(-10, 10) * s,
-          vx: Math.cos(ang) * sp + vel.x * 0.22, vy: Math.sin(ang) * sp - 45 * s + vel.y * 0.22,
-          life: 0, max: rnd(0.32, 0.78), size: rnd(9, 21) * s,
-          pal: 'ember', spr: Math.random() < 0.65 ? redSpr : darkRed, drag: 1.3, rise: -90 * s, wobble: rnd(3, 6),
-        });
-      }
-      return;
-    }
-
-    if (this.stil === 'strange') {
-      // 🌀 Dr. Strange: tek elde bile dönen Eldritch rün kalkanı + yeşil Zaman Taşı halkası!
-      const roll = Math.atan2(pts[9].x - pts[0].x, -(pts[9].y - pts[0].y));
-      const face = Math.min(1, Math.hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y) / (size * 0.78));
-      const sg: SigilState = { x: cx, y: cy, r: size * 1.55, roll, squash: Math.max(0.45, face), k };
-      this.extraSigils.push(sg);
-      this.sigilSparks(sg, dt);
-      // Yeşil Zaman Taşı (Eye of Agamotto) merkez parıltısı
-      this.halos.push({ x: cx, y: cy, r: size * 0.72, a: 0.45 * k, rgb: [55, 255, 130] });
-      return;
-    }
-
-    if (this.stil === 'wakanda') {
-      // 🐆 Black Panther: mor Vibranyum kinetik enerji halkaları + mor enerji kıvılcımları
-      const vSpr = this.sprite([190, 75, 255], 0.22);
-      const dSpr = this.sprite([120, 40, 235], 0.14);
-      this.shields.push({ x: cx, y: cy, r: size * 1.18, k, cap: false });
-      this.halos.push({ x: cx, y: cy, r: size * 1.85, a: 0.56 * k, rgb: [165, 55, 255] });
-      const rate = 1300 * k * dt;
-      for (let n = 0; n < rate; n++) {
-        const a = Math.random() * TAU, dist = rnd(size * 0.65, size * 1.55);
-        const px = cx + Math.cos(a) * dist, py = cy + Math.sin(a) * dist;
-        const pull = rnd(120, 290) * s;
-        this.add({
-          x: px, y: py,
-          vx: -Math.cos(a) * pull + vel.x * 0.2, vy: -Math.sin(a) * pull + vel.y * 0.2,
-          life: 0, max: rnd(0.2, 0.48), size: rnd(6, 15) * s,
-          pal: 'cyan', spr: Math.random() < 0.6 ? vSpr : dSpr, drag: 1.4, rise: 0, wobble: 1,
-        });
-      }
-      if (Math.random() < 16 * k * dt) {
-        const tip = pts[[4, 8, 12, 16, 20][Math.floor(Math.random() * 5)]];
-        this.bolts.push({ pts: this.jag({ x: cx, y: cy }, tip, 4, size * 0.2), life: 0, max: 0.08, color: '205,110,255', width: 2.0 });
       }
       return;
     }
@@ -793,6 +678,119 @@ export class Fx {
     this.popups.push({ x: cx, y: Math.max(95, cy - 30), text: '🐆 WAKANDA KİNETİK DARBE!', color: '#d8b4fe', life: 0, max: 1.1 });
     this.flash = 0.9;
     this.shake = 1.0;
+  }
+
+  /** 🤙 Thor Yıldırım Çağrısı: gökyüzünden eline inen dev Asgard yıldırımları + elektrik fırtınası! */
+  thorLightning(pts: P[], size: number, vel: P, k: number, dt: number): P[] {
+    if (k <= 0) return [];
+    const s = size / 100;
+    const cx = pts[9].x * 0.6 + pts[0].x * 0.4;
+    const cy = pts[9].y * 0.6 + pts[0].y * 0.4;
+    const boltSpr = this.sprite([135, 225, 255], 0.25);
+    this.halos.push({ x: cx, y: cy, r: size * 2.15, a: 0.68 * k, rgb: [120, 210, 255] });
+    const hits: P[] = [{ x: cx, y: cy }];
+    // Gökyüzünden direkt elin merkezine inen dev Asgard yıldırımları
+    if (Math.random() < 11 * k * dt) {
+      const skyX = cx + rnd(-size * 1.4, size * 1.4);
+      this.bolts.push({
+        pts: this.jag({ x: skyX, y: -20 }, { x: cx, y: cy }, 6, Math.max(45, size * 0.55)),
+        life: 0, max: rnd(0.09, 0.19), color: '165,232,255', width: rnd(3.0, 5.0),
+      });
+      this.rings.push({ x: cx, y: cy, r0: size * 0.18, r1: size * 1.55, life: 0, max: 0.3, color: '170,235,255', width: 4.5 });
+      hits.push({ x: (skyX + cx) * 0.5, y: cy * 0.5 });
+    }
+    if (Math.random() < 24 * k * dt) {
+      const tip = pts[Math.random() < 0.5 ? 4 : 20];
+      const ang = Math.random() * TAU;
+      const len = rnd(size * 0.7, size * 1.8);
+      this.bolts.push({ pts: this.jag(tip, { x: tip.x + Math.cos(ang) * len, y: tip.y + Math.sin(ang) * len }, 4, 26 * s), life: 0, max: 0.08, color: '190,242,255', width: 2.0 });
+    }
+    const rate = 1100 * k * dt;
+    for (let n = 0; n < rate; n++) {
+      const a = Math.random() * TAU, sp = rnd(90, 340) * s;
+      this.add({
+        x: cx + rnd(-size * 0.45, size * 0.45), y: cy + rnd(-size * 0.45, size * 0.45),
+        vx: Math.cos(a) * sp + vel.x * 0.25, vy: Math.sin(a) * sp + vel.y * 0.25,
+        life: 0, max: rnd(0.16, 0.4), size: rnd(5, 13) * s,
+        pal: 'cyan', spr: Math.random() < 0.35 ? this.pal.white : boltSpr, drag: 2.0, rise: -40 * s, wobble: 3,
+      });
+    }
+    return hits;
+  }
+
+  /** 🔫 Iron Man Repulsor Lazeri: işaret parmağından ekranın sonuna uzanan yüksek enerjili Stark lazer ışını! */
+  ironManLaser(pts: P[], size: number, k: number, dt: number): P[] {
+    if (k <= 0) return [];
+    const tip = pts[8];
+    const base = pts[5];
+    const dx = tip.x - base.x, dy = tip.y - base.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len, ny = dy / len;
+    const maxLen = Math.max(this.W, this.H) * 1.1;
+    const end = { x: tip.x + nx * maxLen, y: tip.y + ny * maxLen };
+    this.blades.push({ a: tip, b: end, color: '50,225,255', k });
+    // İnce kırmızı Stark dış lazer halesi
+    this.bolts.push({ pts: this.jag(tip, { x: tip.x + nx * size * 3.5, y: tip.y + ny * size * 3.5 }, 4, 14), life: 0, max: 0.05, color: '255,75,90', width: 2.2 });
+    this.halos.push({ x: tip.x, y: tip.y, r: size * 0.85, a: 0.72 * k, rgb: [80, 235, 255] });
+    const spr = this.sprite([95, 240, 255], 0.24);
+    const rate = 650 * k * dt;
+    for (let n = 0; n < rate; n++) {
+      const dist = rnd(0, size * 4.5);
+      const px = tip.x + nx * dist, py = tip.y + ny * dist;
+      this.add({
+        x: px + rnd(-6, 6), y: py + rnd(-6, 6),
+        vx: nx * rnd(180, 520) + rnd(-60, 60), vy: ny * rnd(180, 520) + rnd(-60, 60),
+        life: 0, max: rnd(0.12, 0.3), size: rnd(5, 11), pal: 'cyan', spr: Math.random() < 0.3 ? this.pal.white : spr, drag: 2.2, rise: 0, wobble: 0,
+      });
+    }
+    const hits: P[] = [];
+    for (let d = 90; d < Math.min(maxLen, 1100); d += 110) {
+      hits.push({ x: tip.x + nx * d, y: tip.y + ny * d });
+    }
+    return hits;
+  }
+
+  /** 🔮 Scarlet Witch Kızıl Kaos Büyüsü (4 parmak yukarı, başparmak avuçta): kızıl kaos kurdeleleri + mistik hex! */
+  scarletWitch(pts: P[], size: number, vel: P, k: number, dt: number): P[] {
+    if (k <= 0) return [];
+    const s = size / 100;
+    const cx = pts[9].x * 0.6 + pts[0].x * 0.4;
+    const cy = pts[9].y * 0.6 + pts[0].y * 0.4;
+    const redSpr = this.sprite([255, 28, 72], 0.18);
+    const darkRed = this.sprite([195, 12, 55], 0.12);
+    const t = performance.now() * 0.006;
+    this.halos.push({ x: cx, y: cy, r: size * 2.05, a: 0.65 * k, rgb: [245, 22, 65] });
+    const tips = [8, 12, 16, 20];
+    const hits: P[] = [{ x: cx, y: cy }];
+    for (let idx = 0; idx < tips.length; idx++) {
+      const tp = pts[tips[idx]];
+      const rPts: P[] = [];
+      const dx = tp.x - cx, dy = tp.y - cy;
+      const baseAng = Math.atan2(dy, dx);
+      for (let step = 0; step <= 8; step++) {
+        const u = step / 8;
+        const wave = Math.sin(t * 2.5 + idx * 1.4 + u * 5.4) * size * 0.24 * u;
+        const dist = u * size * 1.75;
+        rPts.push({
+          x: tp.x + Math.cos(baseAng) * dist - Math.sin(baseAng) * wave,
+          y: tp.y + Math.sin(baseAng) * dist + Math.cos(baseAng) * wave,
+        });
+      }
+      this.ribbons.push({ pts: rPts, k });
+      hits.push(rPts[rPts.length - 1]);
+    }
+    const rate = 1200 * k * dt;
+    for (let n = 0; n < rate; n++) {
+      const tp = pts[tips[Math.floor(Math.random() * tips.length)]];
+      const ang = Math.random() * TAU, sp = rnd(40, 190) * s;
+      this.add({
+        x: tp.x + rnd(-10, 10) * s, y: tp.y + rnd(-10, 10) * s,
+        vx: Math.cos(ang) * sp + vel.x * 0.22, vy: Math.sin(ang) * sp - 45 * s + vel.y * 0.22,
+        life: 0, max: rnd(0.32, 0.78), size: rnd(9, 20) * s,
+        pal: 'ember', spr: Math.random() < 0.65 ? redSpr : darkRed, drag: 1.3, rise: -90 * s, wobble: rnd(3, 6),
+      });
+    }
+    return hits;
   }
 
   /** 🎯 Hedef Avı mini-oyunu: parlayan holografik hedefleri elinle / patlatmayla vur! */

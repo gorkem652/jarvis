@@ -1053,15 +1053,16 @@ export default function HandControl(p: HandControlProps) {
         <div className="el-dock" onPointerDown={e => e.stopPropagation()}>
           <div className="el-hint-strip">
             {(st.mode.startsWith('kitap') ? LEGEND_KITAP : [
-              ['✋', 'Marvel Güç'],
               ['🤟', 'Örümcek Ağı'],
               ['3️⃣', 'Wolverine'],
               ['🫰', 'Thanos Snap'],
-              ['❌', 'Wakanda Kalkan'],
+              ['🤙', 'Thor Yıldırım'],
+              ['🔫', 'Iron Man Lazer'],
+              ['🖐️4', 'Scarlet Witch'],
+              ['✊✊', 'Wakanda Kalkan'],
               ['✋✋', 'Dr. Strange'],
               ['🤏', 'Gezegen'],
               ['✊→✋', 'Patlat'],
-              ['☝️☝️', 'Şimşek'],
             ] as [string, string][]).map(([g, t]) => <span key={g + t}><b>{g}</b>{t}</span>)}
           </div>
           <div className="el-stil-bar" role="toolbar" aria-label="El efekti stilleri">

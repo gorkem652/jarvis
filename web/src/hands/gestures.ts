@@ -14,6 +14,9 @@ export type Gesture =
   | 'orumcek' // 🤟 Örümcek Adam (işaret + serçe açık, orta + yüzük kapalı)
   | 'ucparmak' // 3️⃣ Wolverine pençeleri (işaret + orta + yüzük açık, serçe kapalı)
   | 'siklat' // 🫰 Thanos şıklatma (başparmak + orta parmak ucu birleşik)
+  | 'shaka' // 🤙 Thor yıldırımı (başparmak + serçe açık, diğer 3 parmak kapalı)
+  | 'tabanca' // 🔫 Iron Man lazeri (başparmak dışa açık + işaret parmağı L şeklinde)
+  | 'dortparmak' // 🔮 Scarlet Witch kaos büyüsü (4 parmak açık, başparmak avuçta kapalı)
   | 'diger';
 
 export const GESTURE_LABEL: Record<Gesture, string> = {
@@ -26,6 +29,9 @@ export const GESTURE_LABEL: Record<Gesture, string> = {
   orumcek: '🤟 örümcek ağı',
   ucparmak: '3️⃣ wolverine',
   siklat: '🫰 şıklatma',
+  shaka: '🤙 thor yıldırım',
+  tabanca: '🔫 iron man lazer',
+  dortparmak: '🔮 scarlet witch',
   diger: '—',
 };
 
@@ -68,6 +74,7 @@ export function analyze(p: P[], wasPinching = false, wasSnapReady = false): Hand
   const pinky = extended(p, 17, 18, 20);
   // Başparmak: ucu serçe kökünden ve işaret kökünden uzaksa açık
   const thumb = d(p[4], p[17]) > d(p[3], p[17]) * 1.05 && d(p[4], p[5]) > size * 0.36;
+  const thumbTucked = d(p[4], p[13]) < size * 0.58 || d(p[4], p[9]) < size * 0.52;
   const pinch = d(p[4], p[8]) / size;
   const snapDist = d(p[4], p[12]) / size;
   const roll = Math.atan2(p[9].x - p[0].x, -(p[9].y - p[0].y));
@@ -88,14 +95,18 @@ export function analyze(p: P[], wasPinching = false, wasSnapReady = false): Hand
   // 🫰: başparmak ile orta parmak ucu birleşik, işaret ucu ayrı (Thanos parmak şıklatma)
   const snapLimit = wasSnapReady ? 0.48 : 0.38;
   const snapReady = !pinching && snapDist < snapLimit && pinch > 0.48 && d(p[12], p[0]) > size * 0.78;
+  // 🔫: başparmak dışa açık + işaret parmağı uzanık (L / parmak tabancası)
+  const fingerGun = thumb && idx && !midF && !ring && !pinky && d(p[4], p[6]) > size * 0.68;
 
   if (thumbUp) gesture = 'basparmak';
   else if (pinching) gesture = 'cimdik';
   else if (snapReady) gesture = 'siklat';
-  else if (idx && midF && ring && pinky) gesture = 'acik';
+  else if (idx && midF && ring && pinky) gesture = thumbTucked ? 'dortparmak' : 'acik';
   else if (idx && pinky && !midF && !ring) gesture = 'orumcek';
+  else if (thumb && pinky && !idx && !midF && !ring) gesture = 'shaka';
   else if (idx && midF && ring && !pinky) gesture = 'ucparmak';
   else if (idx && midF && !ring && !pinky) gesture = 'zafer';
+  else if (fingerGun) gesture = 'tabanca';
   else if (idx && !midF && !ring && !pinky) gesture = 'isaret';
   else if (folded4) gesture = 'yumruk';
 

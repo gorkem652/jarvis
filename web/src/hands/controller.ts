@@ -29,6 +29,9 @@ interface HandFx {
   sigil: number;
   claw: number;
   gauntlet: number;
+  thor: number;
+  laser: number;
+  chaos: number;
   lastWeb: number;
   sigilPos: SigilState | null;
   holdDone: number;
@@ -73,7 +76,9 @@ export class Controller {
     this.fx.planet = null;
     this.heldBy = null;
     this.shieldK = 0;
-    for (const f of this.hfx.values()) { f.fire = 0; f.sigil = 0; f.claw = 0; f.gauntlet = 0; f.sigilPos = null; }
+    for (const f of this.hfx.values()) {
+      f.fire = 0; f.sigil = 0; f.claw = 0; f.gauntlet = 0; f.thor = 0; f.laser = 0; f.chaos = 0; f.sigilPos = null;
+    }
     this.sfx.setRoar(0);
     this.space?.reset();
   }
@@ -117,7 +122,10 @@ export class Controller {
   private fxOf(id: string): HandFx {
     let f = this.hfx.get(id);
     if (!f) {
-      f = { fire: 0, sigil: 0, claw: 0, gauntlet: 0, lastWeb: -1e9, sigilPos: null, holdDone: 0, holdFired: -1, holdTick: 0 };
+      f = {
+        fire: 0, sigil: 0, claw: 0, gauntlet: 0, thor: 0, laser: 0, chaos: 0,
+        lastWeb: -1e9, sigilPos: null, holdDone: 0, holdFired: -1, holdTick: 0,
+      };
       this.hfx.set(id, f);
     }
     return f;
@@ -157,11 +165,18 @@ export class Controller {
     const quiet = (h: TrackedHand) => A.rafSessiz && !!lib?.zone.has(h.id);
     const both = live.length === 2 ? live : null;
 
-    // ❌ Wakanda Forever / Kaptan Amerika Kalkanı: iki bilek veya avuç çapraz/çok yakın!
+    // ✊✊ / ❌ Wakanda Forever / Kaptan Amerika Vibranyum Kalkanı:
+    // İki yumruk birbirine yakınsa (üst üste binmese bile!) VEYA iki bilek/avuç çapraz yakınsa anında algılar!
     const avgSize = both ? (both[0].shape.size + both[1].shape.size) * 0.5 : 100;
-    const crossedArms = !cap && !!both
-      && both.every(h => (h.gesture === 'yumruk' || h.gesture === 'acik' || h.gesture === 'diger') && !quiet(h))
-      && (dist(both[0].pts[0], both[1].pts[0]) < avgSize * 1.45 || dist(both[0].shape.palm, both[1].shape.palm) < avgSize * 1.35);
+    const wristDist = both ? dist(both[0].pts[0], both[1].pts[0]) : 1e9;
+    const palmDist = both ? dist(both[0].shape.palm, both[1].shape.palm) : 1e9;
+    const twoFistsShield = !!both
+      && both.every(h => (h.gesture === 'yumruk' || h.gesture === 'diger') && !quiet(h))
+      && (palmDist < avgSize * 4.2 || wristDist < avgSize * 4.2);
+    const crossedWrists = !!both
+      && both.every(h => h.gesture !== 'isaret' && h.gesture !== 'cimdik' && h.gesture !== 'orumcek' && h.gesture !== 'ucparmak' && !quiet(h))
+      && (wristDist < avgSize * 2.5 || palmDist < avgSize * 2.3);
+    const crossedArms = !cap && (twoFistsShield || crossedWrists);
 
     const twoOpen = A.muhur && !cap && !crossedArms && !!both && both.every(h => h.gesture === 'acik');
     const twoPoint = A.simsek && !cap && !crossedArms && !!both && both.every(h => h.gesture === 'isaret' && !quiet(h));
@@ -171,17 +186,17 @@ export class Controller {
 
     // Wakanda Kalkanı & Kinetik Patlama
     const prevShield = this.shieldK;
-    this.shieldK = Math.max(0, Math.min(1, this.shieldK + (crossedArms ? dt * 3.8 : -dt * 4.5)));
+    this.shieldK = Math.max(0, Math.min(1, this.shieldK + (crossedArms ? dt * 4.5 : -dt * 4.5)));
     if (crossedArms && both) {
       if (prevShield === 0) this.sfx.vibranium(false);
       this.shieldLastCenter = {
         x: (both[0].shape.palm.x + both[1].shape.palm.x) * 0.5,
         y: (both[0].shape.palm.y + both[1].shape.palm.y) * 0.5,
       };
-      this.shieldLastR = Math.max(95, avgSize * 1.65);
+      this.shieldLastR = Math.max(110, avgSize * 1.8);
       fx.vibraniumShield(this.shieldLastCenter.x, this.shieldLastCenter.y, this.shieldLastR, this.shieldK, dt);
-    } else if (prevShield > 0.55 && both && dist(both[0].shape.palm, both[1].shape.palm) > avgSize * 2.1 && now - this.shieldBlastAt > 900) {
-      // Çapraz kolları hızla açınca biriken mor kinetik enerji patlar!
+    } else if (prevShield > 0.45 && both && (both.some(h => h.gesture === 'acik') || palmDist > avgSize * 2.8) && now - this.shieldBlastAt > 900) {
+      // Çift yumruğu/kolları hızla açınca biriken mor kinetik enerji patlar!
       fx.kineticBlast(this.shieldLastCenter.x, this.shieldLastCenter.y, this.shieldLastR);
       this.sfx.vibranium(true);
       this.shieldBlastAt = now;
@@ -189,7 +204,7 @@ export class Controller {
       extraHits.push({ x: this.shieldLastCenter.x, y: this.shieldLastCenter.y, r: this.shieldLastR * 4.2 });
     }
 
-    // 2) Ateş, mühür, 🤟 Spider-Man ağı, 3️⃣ Wolverine pençeleri, 🫰 Thanos Eldiveni
+    // 2) Ateş, mühür ve 7 Marvel el hareketi (🤟 Spider-Man, 3️⃣ Wolverine, 🫰 Thanos, 🤙 Thor, 🔫 Iron Man Lazer, 🔮 Scarlet Witch, ✊✊ Wakanda)
     const sigils: SigilState[] = [];
     let roar = 0;
     for (const id of new Set([...this.hfx.keys(), ...live.map(h => h.id)])) {
@@ -199,20 +214,14 @@ export class Controller {
       const wantSigil = !!h && twoOpen;
       const wantClaw = !!h && h.gesture === 'ucparmak' && !cap && !quiet(h);
       const wantGauntlet = !!h && h.gesture === 'siklat' && !cap && !quiet(h);
+      const wantThor = !!h && h.gesture === 'shaka' && !cap && !quiet(h);
+      const wantLaser = !!h && h.gesture === 'tabanca' && !cap && !quiet(h);
+      const wantChaos = !!h && h.gesture === 'dortparmak' && !cap && !quiet(h);
 
       const before = f.fire;
       f.fire = Math.max(0, Math.min(1, f.fire + (wantFire ? dt * 4.2 : -dt * 6)));
-      if (before === 0 && f.fire > 0) {
-        if (A.efektStil === 'thor') { this.sfx.thunder(); this.lastThunder = now; }
-        else this.sfx.ignite();
-      }
-      if (h && f.fire > 0) {
-        fx.fireHand(h.pts, h.shape.size, f.fire, dt, h.vel);
-        if (A.efektStil === 'thor' && now - this.lastThunder > 1600 && Math.random() < 1.2 * dt) {
-          this.sfx.thunder();
-          this.lastThunder = now;
-        }
-      }
+      if (before === 0 && f.fire > 0) this.sfx.ignite();
+      if (h && f.fire > 0) fx.fireHand(h.pts, h.shape.size, f.fire, dt, h.vel);
       roar = Math.max(roar, f.fire);
 
       const sb = f.sigil;
@@ -241,7 +250,38 @@ export class Controller {
       f.gauntlet = Math.max(0, Math.min(1, f.gauntlet + (wantGauntlet ? dt * 5 : -dt * 5)));
       if (h && f.gauntlet > 0) fx.infinityGauntlet(h.pts, h.shape.size, f.gauntlet, dt);
 
-      // 🤟 Spider-Man: örümcek elini tutarken her 700 ms'de yeni ağ atabilsin (ilk geçişte anında atar)
+      // 🤙 Thor Yıldırım Çağrısı
+      const tb = f.thor;
+      f.thor = Math.max(0, Math.min(1, f.thor + (wantThor ? dt * 6 : -dt * 6)));
+      if (tb === 0 && f.thor > 0) { this.sfx.thunder(); this.lastThunder = now; }
+      if (h && f.thor > 0) {
+        const tHits = fx.thorLightning(h.pts, h.shape.size, h.vel, f.thor, dt);
+        for (const hp of tHits) extraHits.push({ x: hp.x, y: hp.y, r: 65 });
+        if (now - this.lastThunder > 1500 && Math.random() < 1.3 * dt) {
+          this.sfx.thunder();
+          this.lastThunder = now;
+        }
+      }
+
+      // 🔫 Iron Man Repulsor Lazer Işını
+      const lb = f.laser;
+      f.laser = Math.max(0, Math.min(1, f.laser + (wantLaser ? dt * 8 : -dt * 7)));
+      if (lb === 0 && f.laser > 0) this.sfx.laser();
+      if (h && f.laser > 0) {
+        const lHits = fx.ironManLaser(h.pts, h.shape.size, f.laser, dt);
+        for (const hp of lHits) extraHits.push({ x: hp.x, y: hp.y, r: 42 });
+      }
+
+      // 🔮 Scarlet Witch Kızıl Kaos Büyüsü (4 parmak, başparmak avuçta)
+      const chb = f.chaos;
+      f.chaos = Math.max(0, Math.min(1, f.chaos + (wantChaos ? dt * 5 : -dt * 5)));
+      if (chb === 0 && f.chaos > 0) this.sfx.chaos();
+      if (h && f.chaos > 0) {
+        const cHits = fx.scarletWitch(h.pts, h.shape.size, h.vel, f.chaos, dt);
+        for (const hp of cHits) extraHits.push({ x: hp.x, y: hp.y, r: 52 });
+      }
+
+      // 🤟 Spider-Man: örümcek elini tutarken her 720 ms'de yeni ağ atabilsin (ilk geçişte anında atar)
       if (h && h.gesture === 'orumcek' && !cap && !quiet(h) && now - f.lastWeb > 720) {
         const hit = fx.shootWeb(h.pts, h.shape.size);
         this.sfx.webThwip();
@@ -249,7 +289,9 @@ export class Controller {
         extraHits.push({ x: hit.x, y: hit.y, r: Math.max(85, h.shape.size * 1.1) });
       }
 
-      if (!h && f.fire === 0 && f.sigil === 0 && f.claw === 0 && f.gauntlet === 0) this.hfx.delete(id);
+      if (!h && f.fire === 0 && f.sigil === 0 && f.claw === 0 && f.gauntlet === 0 && f.thor === 0 && f.laser === 0 && f.chaos === 0) {
+        this.hfx.delete(id);
+      }
     }
     this.sfx.setRoar(roar);
 
@@ -328,7 +370,7 @@ export class Controller {
     for (const h of cap || !A.kontroller ? [] : live) {
       const f = this.fxOf(h.id);
       const k = KONTROLLER.find(c => c.jest === h.gesture);
-      if (!k || (h.gesture === 'yumruk' && (fx.planet?.held || crossedArms))) { f.holdDone = 0; continue; }
+      if (!k || (h.gesture === 'yumruk' && (fx.planet?.held || crossedArms || live.length === 2))) { f.holdDone = 0; continue; }
       const p = Math.max(0, (now - h.since - 220) / k.sure); // ilk 220 ms halka görünmez: geçiş jestleri tetiklemesin
       if (p <= 0) continue;
       const fired = f.holdFired === h.since;
@@ -360,17 +402,23 @@ export class Controller {
               ? '🐺 wolverine pençe'
               : live.some(h => h.gesture === 'siklat')
                 ? '🫰 sonsuzluk eldiveni'
-                : fx.planet
-                  ? (fx.planet.held ? 'gezegen' : 'gezegen · serbest')
-                  : twoOpen
-                    ? 'dr. strange mühür'
-                    : twoPoint
-                      ? 'şimşek'
-                      : live.some(h => h.gesture === 'acik')
-                        ? A.efektStil
-                        : live.length
-                          ? 'hazır'
-                          : 'el bekleniyor';
+                : live.some(h => h.gesture === 'shaka')
+                  ? '🤙 thor yıldırımı'
+                  : live.some(h => h.gesture === 'tabanca')
+                    ? '🔫 iron man lazer'
+                    : live.some(h => h.gesture === 'dortparmak')
+                      ? '🔮 scarlet witch'
+                      : fx.planet
+                        ? (fx.planet.held ? 'gezegen' : 'gezegen · serbest')
+                        : twoOpen
+                          ? 'dr. strange mühür'
+                          : twoPoint
+                            ? 'şimşek'
+                            : live.some(h => h.gesture === 'acik')
+                              ? A.efektStil
+                              : live.length
+                                ? 'hazır'
+                                : 'el bekleniyor';
     return { hands: live.map(h => ({ id: h.id, gesture: h.gesture })), mode };
   }
 

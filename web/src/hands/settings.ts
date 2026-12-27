@@ -34,7 +34,7 @@ export const VARSAYILAN: ElAyar = { ates: true, muhur: true, gezegen: true, patl
 
 /** Menüdeki sıra ve adlar */
 export const AYAR_LISTESI: { k: AcKapa; ad: string; alt?: string }[] = [
-  { k: 'ates', ad: '⚡ Avuç Efekti', alt: 'açık avuç (10 Marvel & enerji stili)' },
+  { k: 'ates', ad: '⚡ Avuç Efekti', alt: 'açık avuç (6 stil)' },
   { k: 'hedefAvi', ad: '🎯 Hedef Avı Oyunu', alt: 'hologram dronları vur' },
   { k: 'muhur', ad: '✋✋ Mühür', alt: 'iki açık el' },
   { k: 'gezegen', ad: '🤏 Gezegen / Kara Delik', alt: 'çimdik (8 tür)' },
