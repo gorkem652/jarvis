@@ -115,37 +115,42 @@ export function generateImage(query: string, opts?: { freeform?: boolean }): Pro
 
 const webImgCache = new Map<string, Photo | null>();
 
-/** Ücretsiz, anahtarsız gerçek fotoğraf araması: Wikipedia (TR/EN) + Wikimedia Commons (yüksek çözünürlük). */
+export function getCachedWebImage(query: string): Photo | null | undefined {
+  const key = query.trim().toLowerCase();
+  return key && webImgCache.has(key) ? webImgCache.get(key) : undefined;
+}
+
+/** Ücretsiz, anahtarsız gerçek fotoğraf araması: Wikipedia (TR/EN paralel) + Wikimedia Commons (yüksek çözünürlük). */
 export async function searchWebImage(query: string): Promise<Photo | null> {
   const q = query.trim();
   if (!q) return null;
   const key = q.toLowerCase();
   if (webImgCache.has(key)) return webImgCache.get(key)!;
 
-  const headers = { 'User-Agent': 'JarvisMarkVI/6.2 (https://jarvis-gorkem.cloud.run)' };
-  let photo: Photo | null = null;
-
-  // 1) Wikipedia TR ve EN arama → sayfa kapak fotoğrafı (en isabetli gerçek fotoğraflar)
-  for (const lang of ['tr', 'en'] as const) {
+  const headers = { 'User-Agent': 'JarvisMarkVI/6.5 (https://jarvis-gorkem.cloud.run)' };
+  const wikiAra = async (lang: 'tr' | 'en'): Promise<Photo | null> => {
     try {
       const u =
         `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=4` +
         `&prop=pageimages&piprop=thumbnail|original&pithumbsize=1200&format=json&origin=*`;
-      const r = await fetch(u, { headers, signal: AbortSignal.timeout(6000) });
-      if (!r.ok) continue;
+      const r = await fetch(u, { headers, signal: AbortSignal.timeout(3_500) });
+      if (!r.ok) return null;
       const j: any = await r.json();
       const pages = Object.values(j?.query?.pages ?? {}) as any[];
       pages.sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
       for (const p of pages) {
         const src = p?.thumbnail?.source || p?.original?.source || '';
         if (src && /\.(jpe?g|png|webp)(\?|$)/i.test(src) && !/flag_of|coat_of_arms|map|icon|logo/i.test(src)) {
-          photo = { url: src, credit: `Wikipedia · ${p.title || q}`, kind: 'wiki' };
-          break;
+          return { url: src, credit: `Wikipedia · ${p.title || q}`, kind: 'wiki' };
         }
       }
-      if (photo) break;
     } catch {}
-  }
+    return null;
+  };
+
+  // 1) Wikipedia TR ve EN paralel arama (sıralı beklemeyi kaldırır)
+  const [trFoto, enFoto] = await Promise.all([wikiAra('tr'), wikiAra('en')]);
+  let photo: Photo | null = trFoto ?? enFoto;
 
   // 2) Wikimedia Commons dosya araması
   if (!photo) {
@@ -153,7 +158,7 @@ export async function searchWebImage(query: string): Promise<Photo | null> {
       const u =
         `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6` +
         `&prop=imageinfo&iiprop=url|mime&iiurlwidth=1200&format=json&origin=*`;
-      const r = await fetch(u, { headers, signal: AbortSignal.timeout(6000) });
+      const r = await fetch(u, { headers, signal: AbortSignal.timeout(3_500) });
       if (r.ok) {
         const j: any = await r.json();
         const pages = Object.values(j?.query?.pages ?? {}) as any[];

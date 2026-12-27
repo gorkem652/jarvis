@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { buildSystemPrompt } from './prompt.js';
 import { yedekSohbetModelleri } from './providers.js';
 import { yogunlukHatasi } from './beyin.js';
-import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, modelBozukIsaretle, modelBozukMu, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
+import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, geminiReasoningEffort, modelBozukIsaretle, modelBozukMu, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
 import { TOOLS, runTool, type ToolProgress } from './tools.js';
 import { findNewsById } from './news.js';
-import { resolveFastPhoto, resolveSlowPhoto, type PhotoMode } from './photos.js';
+import { resolveAsyncPhoto, resolveInstantPhoto, type PhotoMode } from './photos.js';
 import { findWiki } from './wiki.js';
 import { mockReply } from './mock.js';
 import { gokNiyet, gokyuzuArac } from './gok.js';
@@ -289,11 +289,11 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
       const news = g.haber_id ? findNewsById(g.haber_id) : undefined;
       const wiki = findWiki(g.wiki) ?? (g.tip === 'kisi_yer' ? findWiki(g.baslik) : undefined);
       const ctx = { mode: photoMode, news, query: g.foto_arama, wiki, symbolic: SYMBOLIC.has(g.tip) };
-      const foto = (g.tip === 'yok' && !g.haber_id) || g.tip === 'video' || g.tip === 'muzik' ? null : await resolveFastPhoto(ctx).catch(() => null);
+      const foto = (g.tip === 'yok' && !g.haber_id) || g.tip === 'video' || g.tip === 'muzik' ? null : resolveInstantPhoto(ctx);
       const index = emitted.length;
       emit({ ses: sc.ses, gorsel: { ...(g as Gorsel), haber_id: g.haber_id, foto_arama: g.foto_arama, wiki: g.wiki, foto } });
-      if (!foto && g.tip !== 'yok' && g.tip !== 'video') {
-        slow.push(resolveSlowPhoto(ctx).then(p => {
+      if (!foto && g.tip !== 'yok' && g.tip !== 'video' && g.tip !== 'muzik') {
+        slow.push(resolveAsyncPhoto(ctx).then(p => {
           if (!p) return;
           emitted[index] = { ...emitted[index], gorsel: { ...emitted[index].gorsel, foto: p } };
           opts.onSceneUpdate?.(index, p);
@@ -423,14 +423,20 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
 
   // Tüm araçlar her zaman açık; brifing verisi zaten ön-çekildiyse tek turda araçsız tamamla.
   const tools = TOOLS;
+  const derinMi = Boolean(
+    opts.image ||
+    temizText.length >= 110 ||
+    /\b(detayl[ıi]|ayr[ıi]nt[ıi]l[ıi]|analiz|kar[şs][ıi]la[şs]t[ıi]r|fark[ıi]\s*ne|nas[ıi]l\s*[çc]al[ıi][şs][ıi]r|neden\b|kan[ıi]tla|hesapla|t[üu]rev|integral|denklem|kod\s*yaz|algoritma|mimar[ıi]|strateji|ad[ıi]m\s*ad[ıi]m|kapsaml[ıi]|derinlemesine)\b/i.test(temizText),
+  );
   let forceNews = false;
   let noTools = Boolean(isBrief && briefVeri);
   let retriedJson = false;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    const effort = geminiReasoningEffort(model, derinMi && round === 0);
     const body: any = noTools
-      ? { model, messages }
-      : { model, messages, tools, tool_choice: forceNews ? { type: 'function', function: { name: 'get_news' } } : 'auto' };
+      ? { model, messages, ...(effort ? { reasoning_effort: effort } : {}) }
+      : { model, messages, tools, tool_choice: forceNews ? { type: 'function', function: { name: 'get_news' } } : 'auto', ...(effort ? { reasoning_effort: effort } : {}) };
     log(round === 0 ? 'düşünüyor' : 'cevabı hazırlıyor');
 
     const parser = new SceneStream();

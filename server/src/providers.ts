@@ -68,12 +68,12 @@ export const SAGLAYICILAR: Saglayici[] = [
     anahtarAdresi: 'https://aistudio.google.com/apikey',
     stt: 'chat-audio', tts: 'gemini-tts',
     tercih: {
-      chat: [/^gemini-\d+(\.\d+)?-flash$/],
-      vision: [/^gemini-\d+(\.\d+)?-flash$/],
-      stt: [/^gemini-\d+(\.\d+)?-flash$/],
+      chat: [/^gemini-helium$/, /^gemini-4-hydrogen$/, /^gemini-3\.8-flash$/, /^gemini-\d+(\.\d+)?-flash$/],
+      vision: [/^gemini-helium$/, /^gemini-4-hydrogen$/, /^gemini-3\.8-flash$/, /^gemini-\d+(\.\d+)?-flash$/],
+      stt: [/^gemini-helium$/, /^gemini-4-hydrogen$/, /^gemini-3\.8-flash$/, /^gemini-\d+(\.\d+)?-flash$/],
       tts: [/^gemini-3\.1-flash-tts-preview$/, /^gemini-3\.8-flash-tts$/, /^gemini-3\.8-flash-lite-tts$/, /^gemini-2\.5-flash-preview-tts$/],
     },
-    varsayilan: { chat: 'gemini-3.5-flash-lite', vision: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-flash-lite', tts: 'gemini-3.1-flash-tts-preview' },
+    varsayilan: { chat: 'gemini-helium', vision: 'gemini-helium', stt: 'gemini-helium', tts: 'gemini-3.1-flash-tts-preview' },
     sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck', 'Kore', 'Aoede'],
     gorselUretim: 'gemini-2.5-flash-image',
   },
@@ -169,7 +169,7 @@ export function modelSec(s: Saglayici, rol: Rol, liste: string[]): string | unde
   return s.varsayilan[rol];
 }
 
-const GEMINI_YEDEK = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
+const GEMINI_YEDEK = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 const GEMINI_SOHBET_DISI = /embedding|imagen|image|nano-banana|veo|tts|audio|realtime|aqa|bison|learnlm|robotics|computer-use|deep-research|live|transcribe|decision/i;
 
 /** Birincil sohbet modeli yoğun (503) ya da erişilemezse denenebilecek yedek sohbet modelleri */
@@ -179,11 +179,15 @@ export function yedekSohbetModelleri(s: Saglayici, birincil: string, liste: stri
 
   if (s.id === 'gemini') {
     const sohbet = liste.filter(m => /^gemini-/i.test(m) && !GEMINI_SOHBET_DISI.test(m));
+    const helium = sohbet.find(m => m === 'gemini-helium');
+    const hydrogen = sohbet.find(m => m === 'gemini-4-hydrogen');
     const flash = sohbet.filter(m => /^gemini-\d+(\.\d+)?-flash$/i.test(m)).sort(yeniSirala);
     const lite = sohbet.filter(m => /^gemini-\d+(\.\d+)?-flash-lite$/i.test(m)).sort(yeniSirala);
     const digerFlash = sohbet.filter(m => /flash/i.test(m)).sort(yeniSirala);
     const pro = sohbet.filter(m => /^gemini-\d+(\.\d+)?-pro$/i.test(m)).sort(yeniSirala);
-    // İlk 3 adayda en güçlü çalışan flash + flash-lite + preview çeşitliliği olsun
+    // Önce en yeni ücretsiz hızlı+detaylı modeller: Helium → Hydrogen → Flash → Flash-Lite
+    ekle(helium);
+    ekle(hydrogen);
     ekle(flash[0]);
     ekle(lite[0]);
     ekle(sohbet.find(m => m === 'gemini-3-flash-preview') ?? digerFlash[0]);

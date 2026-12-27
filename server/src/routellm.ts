@@ -72,7 +72,7 @@ export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   API_KEY = cfg?.anahtar?.trim() ?? '';
   BASE_URL = adresDuzelt(s.id, cfg?.adres?.trim() || s.baseUrl);
   const duzeltGemini = (ad: string) =>
-    s.id === 'gemini' && /^(gemini-4-neon|gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ad) ? 'gemini-3.5-flash-lite' : ad;
+    s.id === 'gemini' && /^(gemini-4-neon|gemini-2\.5-flash|gemini-2\.0-flash|gemini-3\.5-flash-lite)$/i.test(ad) ? 'gemini-helium' : ad;
   const hamChat = m.chat || v.chat || '';
   CHAT_MODEL = duzeltGemini(hamChat);
   // Sohbet modeli görüntü de anlıyorsa (Gemini, OpenAI, Claude) seçilen sohbet modeli; ayrı görüntü modeli varsa (Groq, Abacus) o
@@ -153,22 +153,44 @@ export function modelBozukMu(m: string): boolean {
 }
 beyinDinle(() => bozukModeller.clear());
 
-/** Güncel aktif Gemini aday listesi (eski/emekli 2.5-flash 404 verirse otomatik 3.5-flash-lite / 3.5-flash'a geçer). */
+/**
+ * Gemini 3/4/Helium modelleri varsayılan olarak 'high' düşünme bütçesiyle başlar (ilk token 3-6 sn sürer).
+ * Normal sohbette 'minimal' (Helium / Flash-Lite) veya 'low' (Hydrogen / 3.8 Flash) ilk tokenı ~0.4-0.8 sn'ye indirir;
+ * derin analiz / problem çözme sorularında 'low' hızlı ama ayrıntılı muhakeme sağlar.
+ */
+export function geminiReasoningEffort(model: string, derinMi = false): 'minimal' | 'low' | undefined {
+  if (PROVIDER.id !== 'gemini' || !model) return undefined;
+  if (derinMi) {
+    return /^gemini-(helium|4-|3(\.\d+)?-)/i.test(model) ? 'low' : undefined;
+  }
+  if (/^(gemini-helium|gemini-.*flash-lite)$/i.test(model)) return 'minimal';
+  if (/^gemini-(4-|3(\.\d+)?-)/i.test(model)) return 'low';
+  return undefined;
+}
+
+/** Güncel aktif Gemini aday listesi: en yeni ve hızlı ücretsiz Gemini Helium'dan başlayarak otomatik yedeklenir. */
 export function aktifSohbetAdaylari(tercih?: string): string[] {
-  const ilk = tercih || CHAT_MODEL || 'gemini-3.5-flash-lite';
+  const ilk = tercih || CHAT_MODEL || 'gemini-helium';
   if (PROVIDER.id !== 'gemini') return [ilk];
   const ham = [
-    ilk === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : ilk,
+    /^(gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ilk) ? 'gemini-helium' : ilk,
     CHAT_MODEL,
-    'gemini-3.5-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.1-flash-lite',
+    'gemini-helium',
+    'gemini-4-hydrogen',
     'gemini-3.8-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
   ].filter(Boolean);
   const tekil = [...new Set(ham)];
   const saglam = tekil.filter(m => !modelBozukMu(m));
   return saglam.length ? saglam : tekil;
+}
+
+function geminiBodyHazirla(body: Record<string, unknown>, model?: string): Record<string, unknown> {
+  const hedef = model || (typeof body.model === 'string' ? body.model : CHAT_MODEL);
+  if (PROVIDER.id !== 'gemini' || 'reasoning_effort' in body) return model ? { ...body, model } : body;
+  const effort = geminiReasoningEffort(hedef, false);
+  return effort ? { ...body, ...(model ? { model } : {}), reasoning_effort: effort } : (model ? { ...body, model } : body);
 }
 
 /** Otomatik model yedekli /chat/completions çağrısı (Lens, Ekran Kontrol, Podcast, Ders, Zihin, Hermes). */
@@ -176,11 +198,20 @@ export async function chatWithFallback(body: Record<string, unknown> & { model?:
   const adaylar = aktifSohbetAdaylari(body.model);
   let sonHata: unknown = null;
   for (const model of adaylar) {
+    const payload = geminiBodyHazirla(body, model);
     try {
-      return await routellm<ChatResponse>('/chat/completions', { ...body, model });
+      return await routellm<ChatResponse>('/chat/completions', payload);
     } catch (e: any) {
       sonHata = e;
       const st = e instanceof RouteLLMError ? e.status : 0;
+      if (st === 400 && 'reasoning_effort' in payload && /reasoning_effort|thinking/i.test(e.body)) {
+        try {
+          const { reasoning_effort: _drop, ...temiz } = payload as Record<string, unknown>;
+          return await routellm<ChatResponse>('/chat/completions', temiz);
+        } catch (e2: any) {
+          sonHata = e2;
+        }
+      }
       if (st === 404 || st === 429 || st === 503 || st === 400) {
         modelBozukIsaretle(model);
         continue;
@@ -206,17 +237,18 @@ export interface StreamResult {
  * Sahne JSON'u bu sayede tamamı bitmeden okunmaya başlar (ilk sahne hazır olunca TTS'i başlar).
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
+  const payload = geminiBodyHazirla(body as Record<string, unknown>);
   const t0 = performance.now();
   const ilkBaytAc = new AbortController();
-  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 7_500);
-  const timeout = AbortSignal.timeout(25_000);
+  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 8_000);
+  const timeout = AbortSignal.timeout(38_000);
   const combined = signal ? AbortSignal.any([signal, timeout, ilkBaytAc.signal]) : AbortSignal.any([timeout, ilkBaytAc.signal]);
   let res: Response;
   try {
     res = await fetch(BASE_URL + '/chat/completions', {
       method: 'POST',
       headers: { ...yetki(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, stream: true }),
+      body: JSON.stringify({ ...payload, stream: true }),
       signal: combined,
     });
   } catch (e) {
@@ -225,7 +257,13 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   }
   if (!res.ok || !res.body) {
     clearTimeout(ilkBaytTimer);
-    throw new RouteLLMError(res.status, await res.text());
+    const errText = await res.text();
+    // Eğer seçilen model reasoning_effort parametresini reddederse parametreyi kaldırıp anında tekrar dene
+    if (res.status === 400 && payload.reasoning_effort && /reasoning_effort|thinking/i.test(errText)) {
+      const { reasoning_effort: _drop, ...temiz } = payload;
+      return routellmStream({ ...temiz, reasoning_effort: undefined }, onContent, signal);
+    }
+    throw new RouteLLMError(res.status, errText);
   }
   const dec = new TextDecoder();
   let buf = '';
