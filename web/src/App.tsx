@@ -35,6 +35,7 @@ import { sahneOlayi } from './sahne/api';
 import { sahneAcKomutu } from './sahne/yardim';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
+import { CanliTabletKamerasi } from './components/CanliTabletKamerasi';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
 import { type AppState, type ElevenUsage, clearConversation, headers, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
@@ -354,16 +355,20 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
   const [camCount, setCamCount] = useState(0);
+  const [tabletCamAcik, setTabletCamAcik] = useState(false);
   useEffect(() => {
     if (!cameraEnabled) return;
     getCameras().then(r => r && setCamCount(r.cameras.length));
     return onCamera(e => { if (e.type === 'cameras') setCamCount(e.cameras.length); });
   }, [cameraEnabled]);
-  /** "Kamera" düğmesi: canlı kamera paneli; bağlı kamera yoksa nasıl bağlanacağını söyler */
+  /** "Kamera" düğmesi: bağlı harici kamera varsa onu, yoksa doğrudan tabletin canlı kamerasını açar */
   const openLiveCamera = () => {
-    if (!cameraEnabled) return flash('Kamera özelliği kapalı: sunucuda ACCESS_TOKEN tanımlı değil.');
-    if (!camCount) return flash("Henüz kamera cihazı bağlı değil efendim. Eski iPhone'da Jarvis'i açıp Ayarlar → Bu cihazın rolü → Kamera seçin.");
-    toggleCameraPanel();
+    if (cameraEnabled && camCount > 0) {
+      toggleCameraPanel();
+      return;
+    }
+    voice.unlock();
+    setTabletCamAcik(true);
   };
   const ui: UiMode = UI_OVERRIDE ?? uiShared;
   const [wake, setWake] = useState<WakeConfig | null>(null);
@@ -2604,6 +2609,15 @@ export default function App() {
       <AnimatePresence>{muzik && <MuzikPanel key={muzik.kaynak + muzik.tur + muzik.id} ref={muzikRef} muzik={muzik} onClose={closeMuzik} />}</AnimatePresence>
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+      {tabletCamAcik && (
+        <CanliTabletKamerasi
+          onKapat={() => setTabletCamAcik(false)}
+          onGonder={(soru, img) => {
+            voice.unlock();
+            submit(soru, img);
+          }}
+        />
+      )}
       <Handoff info={handoff} />
       {atolye === 0 && <div className="atolye-nokta" />}
       {atolye != null && atolye > 0 && <div key={'af' + atolye} className="atolye-flas" />}

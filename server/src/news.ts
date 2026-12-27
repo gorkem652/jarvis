@@ -6,8 +6,11 @@ import { FEEDS, type Kategori } from './newsSources.js';
 export { FEEDS };
 
 const parser = new Parser({
-  timeout: 3200,
-  headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' },
+  timeout: 5500,
+  headers: {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+  },
   customFields: {
     item: [
       ['media:content', 'mediaContent', { keepArray: true }],
@@ -16,6 +19,51 @@ const parser = new Parser({
     ],
   },
 });
+
+const EN_SOURCES = new Set(['NASA', 'Space.com', 'ScienceDaily', 'The Verge', 'TechCrunch', 'BBC World', 'Al Jazeera', 'The Guardian', 'CNBC']);
+
+async function fetchRss(url: string, timeoutMs = 5200) {
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+      'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+    },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const xml = await res.text();
+  if (!xml || xml.length < 60 || /^\s*<!doctype\s+html/i.test(xml)) throw new Error('HTML döndü');
+  return parser.parseString(xml);
+}
+
+/** Aynı anda çok fazla TLS bağlantısı 1 vCPU konteyneri kilitlemesin diye sınırlı paralellik havuzu */
+async function poolMap<T, R>(list: T[], limit: number, fn: (item: T, idx: number) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const out: PromiseSettledResult<R>[] = new Array(list.length);
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= list.length) break;
+      try {
+        out[i] = { status: 'fulfilled', value: await fn(list[i], i) };
+      } catch (reason) {
+        out[i] = { status: 'rejected', reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
+  return out;
+}
+
+function sourceDomain(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^(www|feeds|rss|tr|search)\./i, '');
+  } catch {
+    return null;
+  }
+}
 
 /**
  * "gundem" beslemelerindeki haberin kategorisi: bağlantı adresindeki bölüm adından ("/ekonomi/", "/dunya-haberleri/").
@@ -79,19 +127,21 @@ async function fetchAll(): Promise<{ items: NewsItem[]; scanned: number; sources
 }
 
 async function tara(): Promise<{ items: NewsItem[]; scanned: number; sources: SourceStatus[] }> {
-  const results = await Promise.allSettled(FEEDS.map(f => parser.parseURL(f.url).then(feed => ({ f, feed }))));
+  const results = await poolMap(FEEDS, 14, async f => ({ f, feed: await fetchRss(f.url, 4800) }));
   const items: NewsItem[] = [];
+  const seenUrls = new Set<string>();
+  const okSources = new Set<string>();
   // Kaynağın baş haberi: listedeki ilk beslemesinin (gündem/manşet) ilk haberi (basın özeti)
   const onde = new Map<string, NewsItem>();
-  for (const r of results) {
-    if (r.status !== 'fulfilled') continue;
-    const { f, feed } = r.value;
-    for (const [sira, it] of feed.items.slice(0, 25).entries()) {
-      const title = stripHtml(it.title);
+  const ekle = (f: typeof FEEDS[number], feedItems: any[], googleNews = false) => {
+    let added = 0;
+    for (const [sira, it] of feedItems.slice(0, googleNews ? 12 : 25).entries()) {
+      let title = stripHtml(it.title);
+      if (googleNews) title = title.replace(/\s+[-–—|]\s+[^-–—|]{2,45}$/, '').trim();
       if (!title) continue;
-      // Aynı kaynağın iki beslemesinde (gündem + ekonomi) aynı haber: bir kez
       const link = (it.link || '').trim();
-      if (link && items.some(x => x.url === link)) continue;
+      if (link && seenUrls.has(link)) continue;
+      if (link) seenUrls.add(link);
       items.push({
         id: '',
         title,
@@ -102,15 +152,47 @@ async function tara(): Promise<{ items: NewsItem[]; scanned: number; sources: So
         url: link,
         image_url: pickImage(it),
       });
-      if (sira === 0 && !onde.has(f.source) && FEEDS.find(x => x.source === f.source) === f) onde.set(f.source, items[items.length - 1]);
+      added++;
+      if (sira === 0 && !onde.has(f.source)) onde.set(f.source, items[items.length - 1]);
+    }
+    if (added > 0) okSources.add(f.source);
+  };
+
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    ekle(r.value.f, r.value.feed.items ?? []);
+  }
+
+  // Bulut IP engeli (Cloudflare/WAF) ya da zaman aşımına takılan kaynakları Google News resmi RSS üzerinden kurtar
+  const tumKaynaklar = [...new Set(FEEDS.map(f => f.source))];
+  const dusenler = tumKaynaklar
+    .filter(ad => !okSources.has(ad))
+    .map(ad => FEEDS.find(f => f.source === ad)!)
+    .filter(Boolean);
+
+  if (dusenler.length) {
+    const yedekler = await poolMap(dusenler, 12, async f => {
+      const dom = sourceDomain(f.url);
+      if (!dom) throw new Error('domain yok');
+      const en = EN_SOURCES.has(f.source);
+      const q = encodeURIComponent(`site:${dom}`);
+      const gUrl = en
+        ? `https://news.google.com/rss/search?q=${q}&hl=en-US&gl=US&ceid=US:en`
+        : `https://news.google.com/rss/search?q=${q}&hl=tr&gl=TR&ceid=TR:tr`;
+      return { f, feed: await fetchRss(gUrl, 5000) };
+    });
+    for (const r of yedekler) {
+      if (r.status !== 'fulfilled') continue;
+      ekle(r.value.f, r.value.feed.items ?? [], true);
     }
   }
+
   items.sort((a, b) => b.published_at.localeCompare(a.published_at));
   items.forEach((it, i) => (it.id = 'n' + (i + 1)));
-  const scanned = new Set(results.map((r, i) => (r.status === 'fulfilled' ? FEEDS[i].source : null)).filter(Boolean)).size;
-  const sources: SourceStatus[] = [...new Set(FEEDS.map(f => f.source))].map(name => ({
+  const scanned = okSources.size;
+  const sources: SourceStatus[] = tumKaynaklar.map(name => ({
     name,
-    ok: results.some((r, i) => FEEDS[i].source === name && r.status === 'fulfilled'),
+    ok: okSources.has(name),
     count: items.filter(it => it.source === name).length,
   }));
   // Hiçbir kaynak cevap vermediyse (internet yok) boş sonucu önbelleğe alma; bir sonraki istekte tekrar dene.
