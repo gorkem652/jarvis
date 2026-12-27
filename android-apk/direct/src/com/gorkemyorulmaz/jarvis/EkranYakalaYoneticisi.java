@@ -67,6 +67,15 @@ public final class EkranYakalaYoneticisi {
 
     /** Jarvis Lens: Daire içine alınan normalize bölgeyi kırpıp JPEG data URL döndürür. */
     public static String kirpVeDataUrlAl(Bitmap src, float normL, float normT, float normR, float normB) {
+        return kirpVeDataUrlIc(src, normL, normT, normR, normB, false);
+    }
+
+    /** Jarvis Lens (Çözüm modu): Kırpılan bölgeye 0-1000 hassas X/Y cetveli basarak Gemini'ye gönderir. */
+    public static String kirpVeIzgaraliDataUrlAl(Bitmap src, float normL, float normT, float normR, float normB) {
+        return kirpVeDataUrlIc(src, normL, normT, normR, normB, true);
+    }
+
+    private static String kirpVeDataUrlIc(Bitmap src, float normL, float normT, float normR, float normB, boolean izgara) {
         if (src == null || src.isRecycled()) return null;
         try {
             int w = src.getWidth();
@@ -77,12 +86,19 @@ public final class EkranYakalaYoneticisi {
             int r = Math.max(l + 10, Math.min(w, Math.round((Math.max(normL, normR) + pad) * w)));
             int b = Math.max(t + 10, Math.min(h, Math.round((Math.max(normT, normB) + pad) * h)));
             Bitmap cropped = Bitmap.createBitmap(src, l, t, r - l, b - t);
-            String res = bitmapToDataUrl(cropped);
+            String res = izgara ? bitmapToIzgaraliDataUrl(cropped) : bitmapToDataUrl(cropped);
             if (cropped != src && !cropped.isRecycled()) cropped.recycle();
             return res;
         } catch (Exception ignored) {
-            return bitmapToDataUrl(src);
+            return izgara ? bitmapToIzgaraliDataUrl(src) : bitmapToDataUrl(src);
         }
+    }
+
+    /** Son yakalanan ekranı (yalnızca Gemini'ye gönderilen kopyada) 0-1000 hassas X/Y cetveliyle döndürür. */
+    public static synchronized String tazeIzgaraliGoruntuAl(long maxYasMs) {
+        if (sonBitmap == null || sonBitmap.isRecycled()) return tazeGoruntuAl(maxYasMs);
+        if (System.currentTimeMillis() - sonZamanMs > maxYasMs) return null;
+        return bitmapToIzgaraliDataUrl(sonBitmap);
     }
 
     public static String tazeMetinAl(long maxYasMs) {
@@ -97,6 +113,89 @@ public final class EkranYakalaYoneticisi {
         sonBitmap = null;
         sonEkranMetni = "";
         sonZamanMs = 0L;
+    }
+
+    /**
+     * Yalnızca yapay zekâya giden geçici kopyaya şeffaf 0..1000 X/Y koordinat cetveli basar.
+     * Kullanıcı ekranında görünmez; Gemini A/B/C/D/E şıklarının yatay X konumunu milimetrik okur!
+     */
+    public static String bitmapToIzgaraliDataUrl(Bitmap src) {
+        if (src == null || src.isRecycled()) return null;
+        Bitmap kopya = null;
+        try {
+            int w = src.getWidth();
+            int h = src.getHeight();
+            if (w <= 0 || h <= 0) return null;
+            int maxDim = 1280;
+            int tw = w;
+            int th = h;
+            if (w > maxDim || h > maxDim) {
+                float oran = Math.min((float) maxDim / w, (float) maxDim / h);
+                tw = Math.max(1, Math.round(w * oran));
+                th = Math.max(1, Math.round(h * oran));
+            }
+            Bitmap scaled = (tw != w || th != h) ? Bitmap.createScaledBitmap(src, tw, th, true) : src;
+            kopya = scaled.copy(Bitmap.Config.ARGB_8888, true);
+            if (scaled != src && !scaled.isRecycled()) scaled.recycle();
+
+            android.graphics.Canvas c = new android.graphics.Canvas(kopya);
+            android.graphics.Paint anaCizgi = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            anaCizgi.setColor(android.graphics.Color.argb(90, 235, 0, 120));
+            anaCizgi.setStrokeWidth(1.2f);
+
+            android.graphics.Paint araCizgi = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            araCizgi.setColor(android.graphics.Color.argb(42, 235, 0, 120));
+            araCizgi.setStrokeWidth(0.9f);
+
+            android.graphics.Paint bg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            bg.setColor(android.graphics.Color.argb(185, 10, 10, 20));
+            bg.setStyle(android.graphics.Paint.Style.FILL);
+
+            android.graphics.Paint txt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            txt.setColor(android.graphics.Color.rgb(255, 230, 80));
+            txt.setTextSize(Math.max(13f, Math.min(20f, Math.min(tw, th) * 0.022f)));
+            txt.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD));
+            txt.setTextAlign(android.graphics.Paint.Align.CENTER);
+
+            float tH = txt.getTextSize();
+            // 50'lik ince ara çizgiler (50, 150, ..., 950)
+            for (int v = 50; v < 1000; v += 100) {
+                float gx = (v / 1000f) * tw;
+                float gy = (v / 1000f) * th;
+                c.drawLine(gx, 0, gx, th, araCizgi);
+                c.drawLine(0, gy, tw, gy, araCizgi);
+            }
+            // 100'lük ana çizgiler ve okunaklı 100..900 X/Y cetvel etiketleri
+            for (int v = 100; v <= 900; v += 100) {
+                float gx = (v / 1000f) * tw;
+                float gy = (v / 1000f) * th;
+                String lbl = String.valueOf(v);
+                c.drawLine(gx, 0, gx, th, anaCizgi);
+                c.drawLine(0, gy, tw, gy, anaCizgi);
+
+                float halfW = txt.measureText(lbl) * 0.62f;
+                // Üst ve alt kenarda X etiketleri
+                c.drawRect(gx - halfW, 1f, gx + halfW, tH + 6f, bg);
+                c.drawText(lbl, gx, tH + 2f, txt);
+                c.drawRect(gx - halfW, th - tH - 7f, gx + halfW, th - 1f, bg);
+                c.drawText(lbl, gx, th - 4f, txt);
+
+                // Sol ve sağ kenarda Y etiketleri
+                c.drawRect(1f, gy - tH * 0.6f, halfW * 2.1f, gy + tH * 0.6f, bg);
+                c.drawText(lbl, halfW * 1.05f, gy + tH * 0.35f, txt);
+                c.drawRect(tw - halfW * 2.1f, gy - tH * 0.6f, tw - 1f, gy + tH * 0.6f, bg);
+                c.drawText(lbl, tw - halfW * 1.05f, gy + tH * 0.35f, txt);
+            }
+
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            kopya.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+            String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            return "data:image/jpeg;base64," + b64;
+        } catch (Exception ignored) {
+            return bitmapToDataUrl(src);
+        } finally {
+            if (kopya != null && !kopya.isRecycled()) kopya.recycle();
+        }
     }
 
     /** Bitmap'i en fazla 1280px olacak şekilde küçültüp JPEG data URL'sine çevirir (~80 KB). */

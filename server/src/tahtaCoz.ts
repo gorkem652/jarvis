@@ -54,7 +54,7 @@ GÖREVİN:
 
 JSON ŞEMASI:
 {
-  "kontrol": "Kendi iç doğrulaman (burası ekranda gösterilmez — tüm işaret ve sayıları burada kesinleştir).",
+  "kontrol": "Kendi iç doğrulaman + CETVEL OKUMASI: Doğru şıkkın (ör. C) 110) görüntüdeki hangi iki dikey X çizgisi (100..900) ve hangi iki yatay Y çizgisi (100..900) arasında kaldığını tam olarak yaz (ör. 'C) 110, X=500 çizgisinin biraz sağında X=535, Y=700 ile 800 arasında Y=765').",
   "baslik": "Kısa başlık (ör. AYT Matematik · 4. Soru)",
   "soruOzeti": "Tek kısa cümleyle istenen (ör. a³ + 5b² + a²b + 5ab = ?)",
   "adimlar": [
@@ -69,7 +69,9 @@ JSON ŞEMASI:
   "sonuc": "Kesin sonuç (ör. C) 110)",
   "konusma": "Jarvis erkek sesiyle okunacak 2-3 kısa doğal Türkçe cümle ('efendim' hitabıyla; içinde hiçbir formül kodu olmasın).",
   "isaret": {
-    "box_2d": [760, 480, 805, 560],
+    "x": 535,
+    "y": 765,
+    "box_2d": [745, 505, 785, 565],
     "etiket": "C"
   },
   "yazimAlani": {
@@ -77,11 +79,12 @@ JSON ŞEMASI:
   }
 }
 
-KRİTİK KOORDİNAT KURALI (box_2d = [ymin, xmin, ymax, xmax], 0–1000 tamsayı):
-- TÜM görüntünün en sol kenarı xmin=0, en sağ kenarı xmax=1000, en üstü ymin=0, en altı ymax=1000'dir.
-- Solda araç çubuğu, sayfa boşluğu veya kenar boşluğu varsa BUNU DAHİL ET! Şıkkın yatay konumunu (xmin..xmax) sol kenar boşluğunu hesaba katarak milimetrik ölç.
-- "isaret.box_2d": YALNIZCA doğru şıkkın harfini ve değerini (örneğin "C) 110") sıkıca saran [ymin, xmin, ymax, xmax] kutusu olsun (şık yoksa "isaret": null).
-- "yazimAlani.box_2d": Sorunun metnini ve şıkları KAPATMAYAN, çözüm adımlarını elle yazabileceğimiz en geniş boş beyaz alanın [ymin, xmin, ymax, xmax] kutusu olsun.
+KRİTİK CETVEL KOORDİNAT KURALI (0–1000):
+- Görüntünün üst ve alt kenarlarında sarı renkli **100, 200, 300, 400, 500, 600, 700, 800, 900** dikey X cetveli, sol ve sağ kenarlarında **100..900** yatay Y cetveli ve 50'lik ince pembe ızgara çizgileri vardır!
+- Doğru şıkkı (ör. "C) 110") işaretlerken TAHMİN ETME — şıkkın TAM ORTASININ hangi 100'lük ve 50'lik pembe çizgiler arasında kaldığını GÖZÜNLE OKU!
+- "isaret.x" ve "isaret.y" (0–1000 tamsayı): Doğru şıkkın harfi ve değerinin TAM MERKEZİ.
+- "isaret.box_2d": [ymin, xmin, ymax, xmax] (0–1000), yalnızca doğru şıkkı sıkıca saran kutu (şık yoksa "isaret": null).
+- "yazimAlani.box_2d": Sorunun yazısını, şeklini ve A-E şıklarını KAPATMAYAN en temiz boş beyaz alan (0–1000).
 
 KESİN YASAKLAR (ASLA YAPMA):
 - "formul" içine ASLA \\quad, \\text, \\implies, \\dots, \\ldots, \\mathrm, \\mathbf, \\left, \\right, \\boxed, $ veya ham LaTeX komutu YAZMA!
@@ -206,18 +209,21 @@ function duzeltTahtaJson(ham: any, fallbackMetin: string): TahtaCozum {
   let isaret: TahtaIsaret | null = null;
   if (ham?.isaret && typeof ham.isaret === 'object') {
     const b = box2dCoz(ham.isaret.box_2d);
-    if (b) {
+    const hasXY = Number.isFinite(Number(ham.isaret.x)) && Number.isFinite(Number(ham.isaret.y));
+    const rx = hasXY ? clamp01(ham.isaret.x, 0.5) : null;
+    const ry = hasXY ? clamp01(ham.isaret.y, 0.72) : null;
+    const etiket = typeof ham.isaret.etiket === 'string' ? ham.isaret.etiket.trim().slice(0, 16) : '✓';
+    if (rx !== null && ry !== null && b && b.w <= 0.22 && b.h <= 0.14) {
+      // Cetvelden okunan nokta ile sıkı box_2d merkezini birleştir (cetvel okumasına %65 ağırlık)
       isaret = {
-        x: clamp01(b.cx, 0.5),
-        y: clamp01(b.cy, 0.72),
-        etiket: typeof ham.isaret.etiket === 'string' ? ham.isaret.etiket.trim().slice(0, 16) : '✓',
+        x: clamp01(rx * 0.65 + b.cx * 0.35, rx),
+        y: clamp01(ry * 0.65 + b.cy * 0.35, ry),
+        etiket,
       };
-    } else if (Number.isFinite(Number(ham.isaret.x)) && Number.isFinite(Number(ham.isaret.y))) {
-      isaret = {
-        x: clamp01(ham.isaret.x, 0.5),
-        y: clamp01(ham.isaret.y, 0.72),
-        etiket: typeof ham.isaret.etiket === 'string' ? ham.isaret.etiket.trim().slice(0, 16) : '✓',
-      };
+    } else if (rx !== null && ry !== null) {
+      isaret = { x: rx, y: ry, etiket };
+    } else if (b) {
+      isaret = { x: clamp01(b.cx, 0.5), y: clamp01(b.cy, 0.72), etiket };
     }
   }
 
