@@ -16,6 +16,7 @@ import { dosyaListele, dosyaOku, dosyaSil, dosyaYaz, gorevEkle, gorevGuncelle, g
 import { hermesOku, hermesYaz, homeAssistantDurum, homeAssistantServis, injectionTemizle, mcpAracBulVeCalistir } from './hermes.js';
 import { webAra, webSayfaOku } from './mcp.js';
 import { kumHavuzuCalistir } from './sandbox.js';
+import { gorselBulVeyaUret } from './imagegen.js';
 
 let tabletYayin: ((ev: object) => void) | null = null;
 export function setTabletKontrolYayinci(fn: (ev: object) => void) {
@@ -504,6 +505,22 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'gorsel_goster',
+      description:
+        'Kullanıcı bir görsel, fotoğraf, resim veya çizim istediğinde (ASLA YouTube videosu açmadan) yüksek çözünürlüklü gerçek fotoğraf bulur veya Gemini ile yapay zekâ görseli üretir.',
+      parameters: {
+        type: 'object',
+        properties: {
+          sorgu: { type: 'string', description: 'Aranacak veya çizilecek görselin açık tarifi' },
+          tur: { type: 'string', enum: ['fotograf', 'cizim'], description: 'Gerçek fotoğraf için fotograf, yapay zekâ çizimi için cizim' },
+        },
+        required: ['sorgu'],
+      },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -814,6 +831,15 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
       gorev,
       not: 'Komut Samsung Galaxy Tab S12 Ultra Android 17 cihazına canlı olarak iletildi ve çalıştırıldı.',
     });
+  }
+  if (name === 'gorsel_goster') {
+    const sorgu = String(args.sorgu || '').trim();
+    const cizim = args.tur === 'cizim';
+    progress(cizim ? `🎨 Görsel çiziliyor: ${sorgu.slice(0, 40)}` : `🖼️ Görsel aranıyor: ${sorgu.slice(0, 40)}`);
+    const foto = await gorselBulVeyaUret(sorgu, cizim);
+    if (!foto) return JSON.stringify({ ok: false, hata: 'Uygun görsel üretilemedi veya bulunamadı.' });
+    progress(`✓ Görsel hazır (${foto.credit})`);
+    return JSON.stringify({ ok: true, foto, url: foto.url, credit: foto.credit });
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }

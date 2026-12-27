@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +24,7 @@ import android.speech.SpeechRecognizer;
 import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -51,9 +53,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Jarvis · Mark II Tam Ekran Yerel Android Uygulaması (v3.0).
+ * Jarvis · Mark VI Tam Ekran Yerel Android 17 Uygulaması (v6.2).
  * Chrome veya adres çubuğu olmadan doğrudan tam ekran Jarvis HUD olarak açılır;
- * kamera, mikrofon, ses tanıma, dosya indirme ve Yüzen Jarvis Küresi yerleşik gelir.
+ * Medya sesi kilidi (STREAM_MUSIC), kamera, mikrofon, Jarvis Lens ve Yüzen Küre yerleşik gelir.
  */
 public class MainActivity extends Activity {
     public static final String JARVIS_URL = "https://jarvis-gorkem.cloud.run";
@@ -63,6 +65,7 @@ public class MainActivity extends Activity {
     public static final String KEY_COMPANION = "companion_key";
     private static final int REQ_PERM = 7702;
     private static final int REQ_FILE = 7703;
+    private static final int REQ_ROLE_ASSIST = 7011;
 
     private FrameLayout kokKapsayici;
     private WebView webView;
@@ -76,12 +79,50 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        medyaSesModunuZorla();
         getWindow().setStatusBarColor(Color.parseColor("#030A14"));
         getWindow().setNavigationBarColor(Color.parseColor("#030A14"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         intentIsle(getIntent());
         ekraniGoster();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        medyaSesModunuZorla();
+    }
+
+    /** Görüşme sesi (MODE_IN_COMMUNICATION) kilidini kırıp sesi her zaman Medya Sesi'ne (STREAM_MUSIC) sabitler. */
+    private void medyaSesModunuZorla() {
+        try {
+            setVolumeControlStream(AudioManager.STREAM_MUSIC);
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null) {
+                if (am.getMode() != AudioManager.MODE_NORMAL) {
+                    am.setMode(AudioManager.MODE_NORMAL);
+                }
+                am.setSpeakerphoneOn(false);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            medyaSesModunuZorla();
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null) {
+                am.adjustStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        keyCode == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER,
+                        AudioManager.FLAG_SHOW_UI
+                );
+                return true;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override
@@ -96,6 +137,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         sesDinlemeyiDurdur();
+        medyaSesModunuZorla();
         if (webView != null) {
             webView.destroy();
             webView = null;
@@ -405,6 +447,15 @@ public class MainActivity extends Activity {
             Uri[] sonuc = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             dosyaSecimCb.onReceiveValue(sonuc);
             dosyaSecimCb = null;
+        } else if (requestCode == REQ_ROLE_ASSIST) {
+            if (resultCode == RESULT_OK) {
+                Toast.makeText(this, "✓ Jarvis Mark VI artık Varsayılan Dijital Asistan! Samsung'da Yan (Güç) Tuşunu 'Dijital asistan' yap!", Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, "Dijital asistan uygulaması → Jarvis Mark VI seç!", Toast.LENGTH_LONG).show();
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+                } catch (Exception ignored) {}
+            }
         }
     }
 
@@ -652,13 +703,21 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void sesMedyaModu() {
+            runOnUiThread(MainActivity.this::medyaSesModunuZorla);
+        }
+
+        @JavascriptInterface
         public void sesDinleBaslat() {
             runOnUiThread(MainActivity.this::sesDinlemeyiBaslat);
         }
 
         @JavascriptInterface
         public void sesDinleDurdur() {
-            runOnUiThread(MainActivity.this::sesDinlemeyiDurdur);
+            runOnUiThread(() -> {
+                MainActivity.this.sesDinlemeyiDurdur();
+                MainActivity.this.medyaSesModunuZorla();
+            });
         }
 
         @JavascriptInterface
@@ -680,33 +739,35 @@ public class MainActivity extends Activity {
                         ? "✅ Varsayılan Dijital Asistan: Jarvis Mark VI\n\n"
                         : "⚠️ Varsayılan Dijital Asistan henüz Jarvis değil.\n\n";
                 String aciklama = durum
-                        + "Samsung tablette Ana Ekran tuşuna basılı tutunca Google'ın ('Soru sorun') çıkmasının sebebi Samsung'un 'Aramak için daire içine al' özelliğidir!\n\n"
-                        + "1️⃣ Önce Varsayılan Dijital Asistan olarak 'Jarvis Mark VI' seç.\n"
-                        + "2️⃣ Sonra Ekran → Gezinme çubuğu → 'Aramak için daire içine al' seçeneğini KAPAT.\n"
-                        + "3️⃣ İstersen Yan (Güç) Tuşu → Uzun basma → Dijital asistan da yapabilirsin!";
+                        + "ÖNEMLİ SAMSUNG NOTU:\n"
+                        + "Samsung One UI, Ana Ekran tuşuna basılı tutmayı SADECE Google 'Daire İçine Al' için kilitlemiştir — hiçbir üçüncü parti asistanı oraya bağlatmaz!\n\n"
+                        + "Jarvis'i gerçek asistan olarak her yerden açmak için:\n"
+                        + "1️⃣ 'Varsayılan Asistanı Jarvis Yap' → Dijital asistan uygulaması → Jarvis Mark VI seç.\n"
+                        + "2️⃣ Ayarlar → Gelişmiş özellikler → Yan tuş → Uzun basma → 'Dijital asistan' seç (artık GÜÇ TUŞUNA basılı tutunca her yerden Jarvis açılır!).\n"
+                        + "3️⃣ İstersen üst hızlı ayar paneline 'Jarvis Mark VI' karosunu da ekleyebilirsin!";
 
                 new android.app.AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                        .setTitle("⚡ Samsung Ana Ekran Tuşu → Jarvis")
+                        .setTitle("⚡ Samsung Asistan Kurulumu → Jarvis")
                         .setMessage(aciklama)
                         .setPositiveButton("1️⃣ Asistanı Jarvis Yap", (d, w) -> {
                             if (Build.VERSION.SDK_INT >= 29) {
                                 try {
                                     RoleManager rm = getSystemService(RoleManager.class);
                                     if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                                        startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 7011);
+                                        startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), REQ_ROLE_ASSIST);
                                         return;
                                     }
                                 } catch (Exception ignored) {}
                             }
                             try {
-                                startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+                                startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
                             } catch (Exception e) {
-                                try { startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)); } catch (Exception ignored) {}
+                                try { startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)); } catch (Exception ignored) {}
                             }
                         })
-                        .setNeutralButton("2️⃣ Gezinme Çubuğu (Daire Al'ı Kapat)", (d, w) -> {
-                            Toast.makeText(MainActivity.this, "Gezinme çubuğu → 'Aramak için daire içine al'ı KAPAT!", Toast.LENGTH_LONG).show();
-                            JarvisErisimServisi.sistemAyariAc(MainActivity.this, "ekran");
+                        .setNeutralButton("2️⃣ Yan Tuş Ayarını Aç", (d, w) -> {
+                            Toast.makeText(MainActivity.this, "Gelişmiş özellikler → Yan tuş → Uzun basma → Dijital asistan!", Toast.LENGTH_LONG).show();
+                            JarvisErisimServisi.sistemAyariAc(MainActivity.this, "genel");
                         })
                         .setNegativeButton("Kapat", null)
                         .show();

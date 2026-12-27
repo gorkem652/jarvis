@@ -8,7 +8,7 @@ import { runJarvis } from './agent.js';
 import { setTabletKontrolYayinci } from './tools.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import { buildDashboard } from './dashboard.js';
-import { IMG_DIR } from './imagegen.js';
+import { gorselBulVeyaUret, IMG_DIR } from './imagegen.js';
 import { beyinYukle, CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
 import { beyinRouter } from './beyin.js';
@@ -1089,6 +1089,57 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
+    // Doğrudan Görsel / Fotoğraf / Çizim İsteği (YouTube videosu YERİNE gerçek yüksek çözünürlüklü görsel!)
+    if (!image && text.length <= 160 && !/\b(video|youtube|klip|fragman|izle|m[üu]zik|şark[ıi])\b/i.test(text)) {
+      const gorselIster = /(g[öo]rsel(?:i|ini)?|foto[ğg]raf(?:[ıi]|ın[ıi])?|resim(?:i|ini)?|resm(?:i|ini)?|duvar\s*ka[ğg][ıi]d[ıi]|wallpaper)/i.test(text)
+        && /(g[öo]ster|ver|bul|[çc]iz|olu[şs]tur|[üu]ret|yap|tasarla|getir|at|istiyorum|bakar\s*m[ıi]s[ıi]n|nas[ıi]l)/i.test(text);
+      const direktCiz = /^(?:jarvis[,\s]+)?(?:bana\s+)?(.+?)\s+(?:[çc]iz|resmet|tasarla)[.!?]*$/i.test(text);
+      if (gorselIster || direktCiz) {
+        const cizimMi = /([çc]iz|olu[şs]tur|[üu]ret|tasarla|resmet|hayal|duvar\s*ka[ğg][ıi]d[ıi]|wallpaper|anime|karikat[üu]r|f[üu]t[üu]ristik)/i.test(text);
+        const konu = text
+          .replace(/^(?:jarvis[,\s]+)/i, '')
+          .replace(/\b(bana|bir\s*tane|bitane|bir|l[üu]tfen|hakk[ıi]nda|ile\s+ilgili|g[öo]rsel(?:i|ini)?|foto[ğg]raf(?:[ıi]|ın[ıi])?|resm(?:i|ini)?|resim(?:i|ini)?|g[öo]ster(?:ir\s*misin)?|ver(?:ir\s*misin)?|bul(?:ur\s*musun)?|[çc]iz(?:er\s*misin)?|olu[şs]tur(?:ur\s*musun)?|[üu]ret(?:ir\s*misin)?|yap(?:ar\s*m[ıi]s[ıi]n)?|getir|at|istiyorum)\b/gi, ' ')
+          .replace(/[?.!,]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim() || text.trim();
+        broadcast({ type: 'progress', line: cizimMi ? `🎨 Görsel üretiliyor: ${konu.slice(0, 42)}…` : `🖼️ Görsel aranıyor: ${konu.slice(0, 42)}…`, origin: client });
+        const foto = await gorselBulVeyaUret(konu, cizimMi);
+        if (foto) {
+          const baslik = konu.charAt(0).toLocaleUpperCase('tr') + konu.slice(1);
+          const ses = foto.kind === 'temsili'
+            ? `${baslik} görselini sizin için oluşturdum efendim, ekranda inceleyebilirsiniz.`
+            : `${baslik} görselini buldum efendim, ekranda gösteriyorum.`;
+          const sahne = {
+            ses,
+            gorsel: {
+              tip: 'kisi_yer' as const,
+              baslik: baslik.slice(0, 60),
+              ozet: foto.credit,
+              foto,
+            },
+          };
+          broadcast({ type: 'scene', replyId, index: 0, sahne, voice, origin: client });
+          broadcast({ type: 'scene_end', replyId, count: 1, origin: client });
+          const full = {
+            id: replyId,
+            sahneler: [sahne],
+            detay: `### 🖼️ ${baslik}\n\n![${baslik}](${foto.url})\n\n*Kaynak: ${foto.credit}*`,
+            model: foto.kind === 'temsili' ? 'gemini-image' : 'wikimedia-image',
+            router: 'mark6-gorsel',
+            tool_log: [`gorsel_goster: ${foto.credit}`],
+            device,
+            created_at: new Date().toISOString(),
+            voice,
+          };
+          const msg: StoredMessage = { role: 'assistant', text: ses, device, at: full.created_at, reply: full };
+          state.messages.push(msg);
+          saveState();
+          broadcast({ type: 'reply', message: msg, origin: client });
+          return res.json({ ok: true, scenes: 1, message: msg });
+        }
+      }
+    }
+
     const reply = await runJarvis({
       text,
       image,
@@ -1177,10 +1228,10 @@ app.post('/api/metrics', (req, res) => {
   res.json({ ok: true });
 });
 
-// Yapay zekayla üretilmiş temsili görseller
+// Yapay zekayla üretilmiş görseller
 app.get('/api/genimg/:file', (req, res) => {
   const file = path.basename(req.params.file);
-  if (!/^[0-9a-f]{20}\.png$/.test(file)) return res.status(404).end();
+  if (!/^[0-9a-f]{20}\.(png|jpg|webp)$/.test(file)) return res.status(404).end();
   res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
   res.sendFile(path.join(IMG_DIR, file), err => err && res.status(404).end());
 });

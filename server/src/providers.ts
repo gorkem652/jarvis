@@ -75,6 +75,7 @@ export const SAGLAYICILAR: Saglayici[] = [
     },
     varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash', tts: 'gemini-3.1-flash-tts-preview' },
     sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck', 'Kore', 'Aoede'],
+    gorselUretim: 'gemini-2.5-flash-image',
   },
   {
     id: 'groq', ad: 'Groq', ucretsiz: true,

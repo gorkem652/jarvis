@@ -185,8 +185,9 @@ export function useHeyJarvis(
       vadTemizle = temizle;
 
       try {
+        const androidUyg = typeof (window as unknown as { JarvisAndroid?: unknown }).JarvisAndroid !== 'undefined';
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: { echoCancellation: !androidUyg, noiseSuppression: true, autoGainControl: true },
         });
       } catch (e: any) {
         if (kapali) return;

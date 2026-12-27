@@ -55,7 +55,8 @@ export class CanliDinleyici {
   }
 
   async baslat() {
-    this.akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const androidUyg = typeof (window as unknown as { JarvisAndroid?: unknown }).JarvisAndroid !== 'undefined';
+    this.akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !androidUyg, noiseSuppression: true, autoGainControl: true } });
     this.ctx = new AudioContext();
     if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
     const kaynak = this.ctx.createMediaStreamSource(this.akis);

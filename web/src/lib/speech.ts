@@ -310,6 +310,7 @@ class VoiceEngine {
       a.defaultPlaybackRate = a.playbackRate = this.playRate;
       a.preservesPitch = true;
       (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+      (window as unknown as { JarvisAndroid?: { sesMedyaModu?: () => void } }).JarvisAndroid?.sesMedyaModu?.();
       a.play().then(() => { this.elUnlocked = true; }).catch(() => finish(false));
     });
   }

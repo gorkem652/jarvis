@@ -1,4 +1,4 @@
-import { generateImage } from './imagegen.js';
+import { generateImage, searchWebImage } from './imagegen.js';
 import type { NewsItem, Photo } from './types.js';
 import type { WikiResult } from './wiki.js';
 
@@ -48,7 +48,7 @@ export interface PhotoContext {
 
 /**
  * Fotoğraf zincirinin hızlı adımları:
- * 1) haberin kendi fotoğrafı (haber modu) · 2) Wikimedia (lisanslı, gerçek varlıklar) · 3) Pexels/Unsplash stok
+ * 1) haberin kendi fotoğrafı (haber modu) · 2) Wikimedia (lisanslı, gerçek varlıklar) · 3) Pexels/Unsplash/Commons
  */
 export async function resolveFastPhoto(c: PhotoContext): Promise<Photo | null> {
   if (c.mode === 'haber' && c.news?.image_url) {
@@ -56,7 +56,11 @@ export async function resolveFastPhoto(c: PhotoContext): Promise<Photo | null> {
     return { url: `/api/img?u=${encodeURIComponent(c.news.image_url)}`, credit: c.news.source, kind: 'haber' };
   }
   if (c.wiki?.foto) return { url: c.wiki.foto.url, credit: `Wikimedia · ${c.wiki.foto.lisans} · ${c.wiki.foto.yazar}`, kind: 'wiki' };
-  if (c.query) return searchStock(c.query);
+  if (c.query) {
+    const stok = await searchStock(c.query);
+    if (stok) return stok;
+    return searchWebImage(c.query);
+  }
   return null;
 }
 

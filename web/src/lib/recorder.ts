@@ -39,7 +39,8 @@ export async function startRecording(h: {
 }): Promise<Recording> {
   const silenceMs = h.silenceMs ?? 1200, noSpeechMs = h.noSpeechMs ?? 6500, maxMs = h.maxMs ?? 18000;
   const ownStream = !h.stream;
-  const stream = h.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
+  const androidUyg = typeof (window as unknown as { JarvisAndroid?: unknown }).JarvisAndroid !== 'undefined';
+  const stream = h.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !androidUyg, noiseSuppression: true, autoGainControl: true } }));
   const mime = pickMime();
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
   const chunks: Blob[] = [];
@@ -77,6 +78,7 @@ export async function startRecording(h: {
       source.disconnect();
       if (ownStream) stream.getTracks().forEach(t => t.stop());
       if (!h.ctx) ctx.close().catch(() => {});
+      (window as unknown as { JarvisAndroid?: { sesMedyaModu?: () => void } }).JarvisAndroid?.sesMedyaModu?.();
       h.onStop(null, { erkenGecerli: false });
     }
   };
@@ -85,6 +87,7 @@ export async function startRecording(h: {
     source.disconnect();
     if (ownStream) stream.getTracks().forEach(t => t.stop());
     if (!h.ctx) ctx.close().catch(() => {});
+    (window as unknown as { JarvisAndroid?: { sesMedyaModu?: () => void } }).JarvisAndroid?.sesMedyaModu?.();
     const gecerli = (heard || manualStop || maxRms > 0.004) && chunks.length > 0;
     h.onStop(gecerli ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' }) : null, { erkenGecerli: erkenSes === lastVoice });
   };

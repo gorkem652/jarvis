@@ -1947,12 +1947,17 @@ public class JarvisKureServisi extends Service {
     private void sesliOku(String metin, String key) {
         sesiDurdur();
         try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null) {
+                am.setMode(android.media.AudioManager.MODE_NORMAL);
+                am.setSpeakerphoneOn(false);
+            }
             String kisa = metin.length() > 650 ? metin.substring(0, 650) : metin;
             String sesUrl = MainActivity.JARVIS_URL + "/api/tts?text=" + Uri.encode(kisa) + "&kkey=" + Uri.encode(key);
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .build());
             mp.setDataSource(sesUrl);
             mp.setOnPreparedListener(MediaPlayer::start);

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gorkemyorulmaz.jarvis"
-    android:versionCode="15"
-    android:versionName="6.1.0 Mark VI">
+    android:versionCode="16"
+    android:versionName="6.2.0 Mark VI">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
 
@@ -148,10 +148,22 @@
                 android:value="Floating Jarvis AI assistant overlay orb" />
         </service>
 
-        <!-- Android 14/15 uyumlu ekran yakalama servisi -->
+        <!-- Android 14-17 uyumlu ekran yakalama servisi -->
         <service
             android:name=".EkranYakalaServisi"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- Hızlı Ayarlar Karosu (üst panelden tek dokunuşla Jarvis) -->
+        <service
+            android:name=".JarvisKaroServisi"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Jarvis Mark VI"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
