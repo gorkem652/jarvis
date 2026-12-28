@@ -713,5 +713,210 @@
   }
 }
 
+/* =================================================================== */
+/* Konsept 4 — ECLIPSE HORIZON (3B Kara Delik · AMOLED Siyah & Altın)  */
+/* =================================================================== */
+.mk2.m2-eclipse {
+  --m2: #f0be6a;
+  --m2-hi: #fff3d6;
+  --m2-dim: rgba(240, 190, 106, 0.28);
+  --m2-faint: rgba(240, 190, 106, 0.11);
+  --m2-ok: #f2c472;
+  --m2-warn: #ff9c42;
+  --m2-bad: #ff6b6b;
+  background: radial-gradient(ellipse 68% 62% at 50% 48%, #0d0b08 0%, #050609 48%, #020305 100%);
+  color: #f3ede0;
+}
+.mk2.m2-eclipse .m2-grid {
+  background-image:
+    linear-gradient(rgba(240, 190, 106, 0.048) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(240, 190, 106, 0.048) 1px, transparent 1px);
+  background-size: 46px 46px;
+  opacity: 0.72;
+}
+.mk2.m2-eclipse .m2-rings-bg {
+  background: radial-gradient(circle at 50% 48%, rgba(245, 185, 81, 0.12) 0%, rgba(190, 110, 32, 0.05) 28%, transparent 58%);
+}
+.mk2.m2-eclipse .m2-vig {
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.92) 100%);
+}
+
+/* Düz, jilet gibi hizalı AMOLED mat obsidyen + şampanya altın kartlar */
+.mk2.m2-eclipse .m2-box,
+.mk2.m2-eclipse .m2-holo,
+.mk2.m2-eclipse .m2-log,
+.mk2.m2-eclipse .m2-datedial,
+.mk2.m2-eclipse .m2-wx,
+.mk2.m2-eclipse .m2-rings,
+.mk2.m2-eclipse .panel {
+  border-radius: 15px;
+  border: 1px solid rgba(240, 190, 106, 0.21);
+  background: linear-gradient(165deg, rgba(19, 21, 26, 0.86), rgba(9, 11, 15, 0.88));
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 232, 185, 0.11);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.mk2.m2-eclipse .m2-box > header,
+.mk2.m2-eclipse .m2-holo-h {
+  border-bottom-color: rgba(240, 190, 106, 0.14);
+}
+.mk2.m2-eclipse .m2-notch {
+  background: linear-gradient(135deg, #fff1c9, #e5a344);
+  box-shadow: 0 0 10px rgba(240, 190, 106, 0.78);
+}
+.mk2.m2-eclipse .m2-title,
+.mk2.m2-eclipse .m2-holo-h {
+  color: #f2d59b;
+  letter-spacing: 0.18em;
+}
+.mk2.m2-eclipse .m2-meta,
+.mk2.m2-eclipse .m2-row .k,
+.mk2.m2-eclipse .m2-clock span,
+.mk2.m2-eclipse .m2-ring-s,
+.mk2.m2-eclipse .m2-wx-kv,
+.mk2.m2-eclipse .m2-li .t em,
+.mk2.m2-eclipse .m2-statelabel span,
+.mk2.m2-eclipse .m2-logl.dim {
+  color: rgba(226, 206, 174, 0.60);
+}
+.mk2.m2-eclipse .m2-row .v,
+.mk2.m2-eclipse .m2-clock,
+.mk2.m2-eclipse .m2-wx-desc,
+.mk2.m2-eclipse .m2-li .t,
+.mk2.m2-eclipse .t-md,
+.mk2.m2-eclipse .t-xl,
+.mk2.m2-eclipse text {
+  color: #f6f0e4;
+  fill: #f6f0e4;
+}
+.mk2.m2-eclipse .m2-clock {
+  text-shadow: 0 0 16px rgba(240, 190, 106, 0.35);
+}
+.mk2.m2-eclipse .t-xl {
+  filter: drop-shadow(0 0 10px rgba(240, 190, 106, 0.52));
+}
+.mk2.m2-eclipse .t-xs {
+  fill: rgba(226, 206, 174, 0.58);
+}
+.mk2.m2-eclipse .m2-row .bar {
+  height: 5px;
+  background: rgba(240, 190, 106, 0.12);
+}
+.mk2.m2-eclipse .m2-row .bar i {
+  background: linear-gradient(90deg, #b87b28, #f2be64, #fff0c4);
+  box-shadow: 0 0 10px rgba(240, 190, 106, 0.55);
+}
+.mk2.m2-eclipse .m2-li {
+  border-bottom-color: rgba(240, 190, 106, 0.10);
+}
+.mk2.m2-eclipse .m2-li.on {
+  background: linear-gradient(90deg, rgba(240, 190, 106, 0.22), transparent);
+}
+.mk2.m2-eclipse .m2-ruler-days {
+  border-bottom-color: rgba(240, 190, 106, 0.18);
+}
+.mk2.m2-eclipse .m2-ruler-days span {
+  color: rgba(236, 214, 176, 0.72);
+}
+.mk2.m2-eclipse .m2-ruler-days span.past {
+  color: rgba(226, 206, 174, 0.28);
+}
+.mk2.m2-eclipse .m2-ruler-days span.today {
+  background: linear-gradient(135deg, #ffe39e, #e39e3c);
+  color: #090807;
+  box-shadow: 0 0 14px rgba(240, 190, 106, 0.6);
+}
+.mk2.m2-eclipse .m2-tema-btn {
+  border-color: rgba(240, 190, 106, 0.52);
+  background: linear-gradient(135deg, rgba(44, 34, 18, 0.85), rgba(18, 15, 11, 0.90));
+  color: #ffedc4;
+  box-shadow: 0 0 14px rgba(240, 190, 106, 0.22);
+}
+.mk2.m2-eclipse .m2-brain,
+.mk2.m2-eclipse .m2-src-tab {
+  border-color: rgba(240, 190, 106, 0.30);
+  background: linear-gradient(135deg, rgba(24, 21, 16, 0.84), rgba(11, 12, 16, 0.88));
+  color: #f6e7c6;
+}
+.mk2.m2-eclipse .m2-src-pop {
+  border-color: rgba(240, 190, 106, 0.30);
+  background: linear-gradient(165deg, rgba(18, 19, 24, 0.96), rgba(8, 9, 12, 0.98));
+}
+.mk2.m2-eclipse .m2-src-pop-h b,
+.mk2.m2-eclipse .m2-src-cnt {
+  color: #f2c472;
+}
+.mk2.m2-eclipse .m2-src-pills button.on {
+  border-color: #f0be6a;
+  background: rgba(240, 190, 106, 0.22);
+}
+.mk2.m2-eclipse .m2-src-item {
+  border-color: rgba(240, 190, 106, 0.14);
+  background: rgba(24, 24, 29, 0.62);
+}
+.mk2.m2-eclipse .jx-hey-btn {
+  border-color: rgba(240, 190, 106, 0.26);
+  background: rgba(18, 19, 24, 0.78);
+  color: #efe2c8;
+}
+.mk2.m2-eclipse .jx-hey-btn.on {
+  border-color: rgba(240, 190, 106, 0.68);
+  background: rgba(240, 190, 106, 0.18);
+  color: #fff2d1;
+}
+
+/* 3B Kara Delik tam görkemli sahne yerleşimi (Konsept 4 birebir oranı) */
+.mk2.m2-eclipse .m2-core-eclipse {
+  width: 82%;
+  aspect-ratio: 16 / 11;
+  filter: drop-shadow(0 0 42px rgba(240, 180, 72, 0.24));
+}
+.mk2.m2-eclipse .m2-statelabel b {
+  color: #ffedc2;
+  text-shadow: 0 0 14px rgba(240, 190, 106, 0.65);
+}
+.mk2.m2-eclipse .m2-caption p {
+  border: 1px solid rgba(240, 190, 106, 0.36);
+  background: linear-gradient(180deg, rgba(19, 20, 25, 0.90), rgba(9, 10, 14, 0.92));
+  color: #f8f2e6;
+  text-shadow: 0 0 12px rgba(240, 190, 106, 0.32);
+}
+.mk2.m2-eclipse .m2-cmd {
+  border-color: rgba(240, 190, 106, 0.26);
+  background: rgba(14, 15, 20, 0.86);
+}
+.mk2.m2-eclipse .m2-cmd input {
+  color: #f8f2e6;
+}
+.mk2.m2-eclipse .m2-btn {
+  background: radial-gradient(circle at 30% 25%, rgba(30, 28, 25, 0.86), rgba(10, 11, 15, 0.92));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 232, 182, 0.15);
+}
+.mk2.m2-eclipse .m2-btn-ic svg {
+  stroke: #f5e5c2;
+  filter: drop-shadow(0 0 5px rgba(240, 190, 106, 0.45));
+}
+.mk2.m2-eclipse .m2-btn-l {
+  color: rgba(230, 210, 178, 0.72);
+}
+.mk2.m2-eclipse .m2-btn-ring .ln.dim {
+  stroke: rgba(240, 190, 106, 0.30);
+}
+.mk2.m2-eclipse .m2-btn.big {
+  box-shadow: 0 0 22px rgba(240, 190, 106, 0.22), inset 0 1px 0 rgba(255, 235, 190, 0.25);
+}
+.mk2.m2-eclipse .m2-photo img {
+  filter: saturate(0.75) brightness(0.9) sepia(0.28) hue-rotate(-8deg);
+}
+@media (max-aspect-ratio: 1/1) {
+  .mk2.m2-eclipse .m2-core-eclipse {
+    width: 96%;
+    aspect-ratio: 4 / 3;
+  }
+}
+
+
 
 

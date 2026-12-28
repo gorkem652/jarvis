@@ -7,6 +7,7 @@ import type { AgendaItem } from '../components/dashboard/agenda';
 import { cityCoord } from '../data/cities';
 import { DEVICE_LABEL, type CoreState, type Dashboard, type Device, type Gorsel, type JarvisReply, type Photo, type Sahne } from '../lib/types';
 import { clockInfo } from '../lib/wake';
+import { EclipseCore3D } from './EclipseCore3D';
 import { Globe, type GlobeMarker } from './Globe';
 import { GyroCore3D } from './GyroCore3D';
 import { HudCore } from './HudCore';
@@ -19,10 +20,11 @@ import type { PcSekme, PcState } from '../components/PcPanel';
 import { FinansSeridi, type FinansKalem } from '../components/JarvisEkstralar';
 import './mark2.css';
 
-type HudTema = 'obsidian' | 'prizm' | 'klasik';
-const HUD_TEMA_KEY = 'jarvis-hud-tema';
-const HUD_TEMA_SIRA: HudTema[] = ['obsidian', 'prizm', 'klasik'];
+type HudTema = 'eclipse' | 'obsidian' | 'prizm' | 'klasik';
+const HUD_TEMA_KEY = 'jarvis-hud-tema-v4';
+const HUD_TEMA_SIRA: HudTema[] = ['eclipse', 'obsidian', 'prizm', 'klasik'];
 const HUD_TEMA_ETIKET: Record<HudTema, string> = {
+  eclipse: '🕳️ ECLIPSE',
   obsidian: '💠 3B HUD',
   prizm: '🔮 PRİZM HUD',
   klasik: '⚡ KLASİK',
@@ -30,10 +32,10 @@ const HUD_TEMA_ETIKET: Record<HudTema, string> = {
 function loadHudTema(): HudTema {
   try {
     const v = localStorage.getItem(HUD_TEMA_KEY);
-    if (v === 'prizm' || v === 'klasik' || v === 'obsidian') return v;
-    return 'obsidian';
+    if (v === 'eclipse' || v === 'obsidian' || v === 'prizm' || v === 'klasik') return v;
+    return 'eclipse';
   } catch {
-    return 'obsidian';
+    return 'eclipse';
   }
 }
 
@@ -190,7 +192,7 @@ export default function Mark2(p: Mark2Props) {
   const acikGorevler = (p.pc?.gorevler ?? []).filter(g => !g.tamam);
 
   return (
-    <div className={`mk2${hudTema === 'obsidian' ? ' m2-obsidian' : hudTema === 'prizm' ? ' m2-obsidian m2-prizm' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
+    <div className={`mk2${hudTema === 'eclipse' ? ' m2-obsidian m2-eclipse' : hudTema === 'obsidian' ? ' m2-obsidian' : hudTema === 'prizm' ? ' m2-obsidian m2-prizm' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
       <div className="m2-bg"><div className="m2-grid" /><div className="m2-rings-bg" /><div className="m2-vig" /></div>
 
       <header className="m2-top">
@@ -212,7 +214,7 @@ export default function Mark2(p: Mark2Props) {
             <button
               className="m2-tema-btn"
               onClick={toggleHudTema}
-              title="HUD temasını değiştir: 3B HUD → Prizm HUD (Konsept 1) → Klasik HUD"
+              title="4 HUD arasında geçiş yap: Eclipse (Kara Delik) → 3B HUD → Prizm HUD → Klasik HUD"
             >
               {HUD_TEMA_ETIKET[hudTema]}
             </button>
@@ -422,8 +424,10 @@ export default function Mark2(p: Mark2Props) {
       <main className="m2-center">
         <div className="m2-stagewrap">
           <div className="m2-orbitwrap">
-            <Orbit d={d} hl={p.hl} dim={hasVisual || p.core === 'thinking'} />
-            {hudTema === 'obsidian' ? (
+            {hudTema !== 'eclipse' && <Orbit d={d} hl={p.hl} dim={hasVisual || p.core === 'thinking'} />}
+            {hudTema === 'eclipse' ? (
+              <EclipseCore3D state={p.core} level={p.level} />
+            ) : hudTema === 'obsidian' ? (
               <GyroCore3D state={p.core} level={p.level} />
             ) : hudTema === 'prizm' ? (
               <PrismCore3D state={p.core} level={p.level} />
@@ -441,7 +445,7 @@ export default function Mark2(p: Mark2Props) {
         {/* Hologram çerçevesi: sahne fotoğrafı ya da dünya */}
         <div className="m2-holo">
           <div className="m2-holo-h">
-            <span>{p.photo ? 'GÖRÜNTÜ' : pts.length ? 'KONUM' : 'DÜNYA'}</span>
+            <span>{p.photo ? 'GÖRÜNTÜ' : pts.length ? 'KONUM' : 'DÜNYA TELEMETRİSİ'}</span>
             <span className="m2-meta">{p.photo ? (p.photo.kind === 'temsili' ? 'temsili · yapay zeka' : p.photo.credit) : pts.length ? pts.map(x => x.label).join(' · ') : home ? `${d!.weather!.city} işaretli` : ''}</span>
           </div>
           <AnimatePresence mode="wait">
@@ -452,7 +456,7 @@ export default function Mark2(p: Mark2Props) {
               </motion.div>
             ) : (
               <motion.div key="globe" className="m2-globewrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <Globe markers={markers} focus={focus} />
+                <Globe markers={markers} focus={focus} gold={hudTema === 'eclipse'} />
               </motion.div>
             )}
           </AnimatePresence>
