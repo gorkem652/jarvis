@@ -412,13 +412,21 @@ export default function Mark2(p: Mark2Props) {
             </>
           )}
         </div>
-        <Box title="GÖREVLER & PC" meta={`${acikGorevler.length} açık · ${p.pc?.dosyalar.ogeler.length ?? 0} dosya`} className="m2-home">
-          <button className="m2-pc-open" onClick={() => p.onPc('gorevler')} aria-label="Bilgisayar ve görev panelini aç" />
-          {acikGorevler.slice(0, 3).map(g => (
-            <Row key={g.id} k={g.zaman || (g.oncelik === 'kritik' ? 'kritik' : 'görev')} v={g.baslik} tone={g.oncelik === 'kritik' ? 'warn' : 'ok'} />
-          ))}
-          {!acikGorevler.length && <Row k="görevler" v="tüm görevler tamamlandı ✓" tone="ok" />}
-        </Box>
+        {hudTema === 'eclipse' ? (
+          <Box title="DÜNYA TELEMETRİSİ" meta={pts.length ? pts.map(x => x.label).join(' · ') : home ? `${d!.weather!.city} işaretli` : ''} className="m2-eclipse-globe-box">
+            <div className="m2-globewrap m2-eclipse-globewrap">
+              <Globe markers={markers} focus={focus} gold />
+            </div>
+          </Box>
+        ) : (
+          <Box title="GÖREVLER & PC" meta={`${acikGorevler.length} açık · ${p.pc?.dosyalar.ogeler.length ?? 0} dosya`} className="m2-home">
+            <button className="m2-pc-open" onClick={() => p.onPc('gorevler')} aria-label="Bilgisayar ve görev panelini aç" />
+            {acikGorevler.slice(0, 3).map(g => (
+              <Row key={g.id} k={g.zaman || (g.oncelik === 'kritik' ? 'kritik' : 'görev')} v={g.baslik} tone={g.oncelik === 'kritik' ? 'warn' : 'ok'} />
+            ))}
+            {!acikGorevler.length && <Row k="görevler" v="tüm görevler tamamlandı ✓" tone="ok" />}
+          </Box>
+        )}
       </aside>
 
       <main className="m2-center">
@@ -459,33 +467,37 @@ export default function Mark2(p: Mark2Props) {
           </div>
         </div>
 
-        {/* Hologram çerçevesi: sahne fotoğrafı ya da dünya */}
-        <div className="m2-holo">
-          <div className="m2-holo-h">
-            <span>{p.photo ? 'GÖRÜNTÜ' : pts.length ? 'KONUM' : 'DÜNYA TELEMETRİSİ'}</span>
-            <span className="m2-meta">{p.photo ? (p.photo.kind === 'temsili' ? 'temsili · yapay zeka' : p.photo.credit) : pts.length ? pts.map(x => x.label).join(' · ') : home ? `${d!.weather!.city} işaretli` : ''}</span>
+        {/* Hologram çerçevesi: Eclipse'te Dünya sol altta olduğu için ortada yalnızca sahne fotoğrafı açıldığında görünür */}
+        {(hudTema !== 'eclipse' || p.photo) && (
+          <div className="m2-holo">
+            <div className="m2-holo-h">
+              <span>{p.photo ? 'GÖRÜNTÜ' : pts.length ? 'KONUM' : 'DÜNYA TELEMETRİSİ'}</span>
+              <span className="m2-meta">{p.photo ? (p.photo.kind === 'temsili' ? 'temsili · yapay zeka' : p.photo.credit) : pts.length ? pts.map(x => x.label).join(' · ') : home ? `${d!.weather!.city} işaretli` : ''}</span>
+            </div>
+            <AnimatePresence mode="wait">
+              {p.photo ? (
+                <motion.div key={p.photo.url} className="m2-photo" initial={{ opacity: 0, clipPath: 'inset(0 0 100% 0)' }} animate={{ opacity: 1, clipPath: 'inset(0 0 0% 0)' }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }}>
+                  <img src={p.photoSrc(p.photo.url)} alt="" onError={e => ((e.target as HTMLImageElement).style.display = 'none')} />
+                  <i className="m2-scan" />
+                </motion.div>
+              ) : (
+                <motion.div key="globe" className="m2-globewrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <Globe markers={markers} focus={focus} gold={hudTema === 'eclipse'} />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-          <AnimatePresence mode="wait">
-            {p.photo ? (
-              <motion.div key={p.photo.url} className="m2-photo" initial={{ opacity: 0, clipPath: 'inset(0 0 100% 0)' }} animate={{ opacity: 1, clipPath: 'inset(0 0 0% 0)' }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }}>
-                <img src={p.photoSrc(p.photo.url)} alt="" onError={e => ((e.target as HTMLImageElement).style.display = 'none')} />
-                <i className="m2-scan" />
-              </motion.div>
-            ) : (
-              <motion.div key="globe" className="m2-globewrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <Globe markers={markers} focus={focus} gold={hudTema === 'eclipse'} />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        )}
 
-        {/* Günlük: düşünürken ve konuşurken araç adımları */}
-        <div className="m2-log">
-          <div className="m2-holo-h"><span>GÜNLÜK</span><span className="m2-meta">{p.telemetry.length ? `${p.telemetry.length} adım` : 'boşta'}</span></div>
-          {(p.core === 'thinking' || p.core === 'speaking') && p.telemetry.slice(-6).map((l, i) => <div key={i} className="m2-logl">▸ {l}</div>)}
-          {p.core === 'idle' && <div className="m2-logl dim">komut bekleniyor</div>}
-          {p.core === 'listening' && <div className="m2-logl">▸ mikrofon açık</div>}
-        </div>
+        {/* Günlük: Eclipse modunda boşta orta sahneyi kapatmaz, yalnızca araç çalışırken görünür */}
+        {(hudTema !== 'eclipse' || p.core === 'thinking' || (p.core === 'speaking' && p.telemetry.length > 0)) && (
+          <div className="m2-log">
+            <div className="m2-holo-h"><span>GÜNLÜK</span><span className="m2-meta">{p.telemetry.length ? `${p.telemetry.length} adım` : 'boşta'}</span></div>
+            {(p.core === 'thinking' || p.core === 'speaking') && p.telemetry.slice(-6).map((l, i) => <div key={i} className="m2-logl">▸ {l}</div>)}
+            {p.core === 'idle' && <div className="m2-logl dim">komut bekleniyor</div>}
+            {p.core === 'listening' && <div className="m2-logl">▸ mikrofon açık</div>}
+          </div>
+        )}
 
         <AnimatePresence mode="wait">
           {hasVisual && (
