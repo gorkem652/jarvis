@@ -7,7 +7,7 @@ import type { AgendaItem } from '../components/dashboard/agenda';
 import { cityCoord } from '../data/cities';
 import { DEVICE_LABEL, type CoreState, type Dashboard, type Device, type Gorsel, type JarvisReply, type Photo, type Sahne } from '../lib/types';
 import { clockInfo } from '../lib/wake';
-import { EclipseCore3D } from './EclipseCore3D';
+import { EclipseCore3D, EclipseWavePill } from './EclipseCore3D';
 import { Globe, type GlobeMarker } from './Globe';
 import { GyroCore3D } from './GyroCore3D';
 import { HudCore } from './HudCore';
@@ -434,10 +434,27 @@ export default function Mark2(p: Mark2Props) {
             ) : (
               <HudCore state={p.core} level={p.level} introAt={p.introAt} info={{ scene: p.speakingReply && p.reply ? [p.sceneIdx, p.reply.sahneler.length] : null }} />
             )}
-            <div className="m2-statelabel">
-              <b>{STATE_LABEL[p.core]}</b>
-              <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK VI · GÖRKEM YORULMAZ'}</span>
-            </div>
+            {hudTema === 'eclipse' ? (
+              <EclipseWavePill
+                state={p.core}
+                label={STATE_LABEL[p.core]}
+                sub={
+                  p.speakingReply && p.reply
+                    ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}`
+                    : p.core === 'listening'
+                      ? 'SİZİ DİNLİYORUM'
+                      : p.core === 'thinking'
+                        ? 'YANIT HAZIRLANIYOR'
+                        : 'KOMUT BEKLENİYOR'
+                }
+                level={p.level}
+              />
+            ) : (
+              <div className="m2-statelabel">
+                <b>{STATE_LABEL[p.core]}</b>
+                <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK VI · GÖRKEM YORULMAZ'}</span>
+              </div>
+            )}
             {p.checks}
           </div>
         </div>
