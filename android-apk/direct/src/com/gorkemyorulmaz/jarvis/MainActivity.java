@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         kart.addView(kure, kLp);
 
         TextView t1 = new TextView(this);
-        t1.setText("JARVİS · MARK VI");
+        t1.setText("JARVİS · MARK VII");
         t1.setTextColor(Color.rgb(56, 232, 255));
         t1.setTextSize(23f);
         t1.setLetterSpacing(0.18f);
@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
         kart.addView(t1);
 
         TextView t2 = new TextView(this);
-        t2.setText("Görkem Yorulmaz · Tam Ekran Android 17 Uygulaması (Mark VI)");
+        t2.setText("Görkem Yorulmaz · Tam Ekran Android 17 Uygulaması (Mark VII)");
         t2.setTextColor(Color.argb(200, 210, 245, 255));
         t2.setTextSize(13f);
         t2.setGravity(Gravity.CENTER);
@@ -457,9 +457,9 @@ public class MainActivity extends Activity {
             dosyaSecimCb = null;
         } else if (requestCode == REQ_ROLE_ASSIST) {
             if (resultCode == RESULT_OK) {
-                Toast.makeText(this, "✓ Jarvis Mark VI artık Varsayılan Dijital Asistan! Samsung'da Yan (Güç) Tuşunu 'Dijital asistan' yap!", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "✓ Jarvis Mark VII artık Varsayılan Dijital Asistan! Samsung'da Yan (Güç) Tuşunu 'Dijital asistan' yap!", Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "Dijital asistan uygulaması → Jarvis Mark VI seç!", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Dijital asistan uygulaması → Jarvis Mark VII seç!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
                 } catch (Exception e) {
@@ -649,7 +649,7 @@ public class MainActivity extends Activity {
         moveTaskToBack(true);
     }
 
-    /** Jarvis WebView ile Android yerel özellikleri arasındaki güvenli köprü (Mark VI). */
+    /** Jarvis WebView ile Android yerel özellikleri arasındaki güvenli köprü (Mark VII). */
     private final class JarvisKopru {
         @JavascriptInterface
         public String anahtarAl() {
@@ -746,15 +746,15 @@ public class MainActivity extends Activity {
                     } catch (Exception ignored) {}
                 }
                 String durum = tutuyor
-                        ? "✅ Varsayılan Dijital Asistan: Jarvis Mark VI\n\n"
+                        ? "✅ Varsayılan Dijital Asistan: Jarvis Mark VII\n\n"
                         : "⚠️ Varsayılan Dijital Asistan henüz Jarvis değil.\n\n";
                 String aciklama = durum
                         + "ÖNEMLİ SAMSUNG NOTU:\n"
                         + "Samsung One UI, Ana Ekran tuşuna basılı tutmayı SADECE Google 'Daire İçine Al' için kilitlemiştir — hiçbir üçüncü parti asistanı oraya bağlatmaz!\n\n"
                         + "Jarvis'i gerçek asistan olarak her yerden açmak için:\n"
-                        + "1️⃣ 'Varsayılan Asistanı Jarvis Yap' → Dijital asistan uygulaması → Jarvis Mark VI seç.\n"
+                        + "1️⃣ 'Varsayılan Asistanı Jarvis Yap' → Dijital asistan uygulaması → Jarvis Mark VII seç.\n"
                         + "2️⃣ Ayarlar → Gelişmiş özellikler → Yan tuş → Uzun basma → 'Dijital asistan' seç (artık GÜÇ TUŞUNA basılı tutunca her yerden Jarvis açılır!).\n"
-                        + "3️⃣ İstersen üst hızlı ayar paneline 'Jarvis Mark VI' karosunu da ekleyebilirsin!";
+                        + "3️⃣ İstersen üst hızlı ayar paneline 'Jarvis Mark VII' karosunu da ekleyebilirsin!";
 
                 new android.app.AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle("⚡ Samsung Asistan Kurulumu → Jarvis")
@@ -793,10 +793,10 @@ public class MainActivity extends Activity {
         public void erisimAyarAc() {
             runOnUiThread(() -> {
                 if (JarvisErisimServisi.aktif()) {
-                    Toast.makeText(MainActivity.this, "✓ Jarvis Mark VI Ekran & Oyun Ajanı AKTİF!", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "✓ Jarvis Mark VII Ekran & Oyun Ajanı AKTİF!", Toast.LENGTH_LONG).show();
                     return;
                 }
-                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'Jarvis Mark VI · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'Jarvis Mark VII · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 } catch (Exception ignored) {}

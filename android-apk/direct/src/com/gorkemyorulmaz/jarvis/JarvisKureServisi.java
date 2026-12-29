@@ -147,7 +147,7 @@ public class JarvisKureServisi extends Service {
                 if (cevapTxt != null && !eslesmeAnahtari().isEmpty()) {
                     cevapTxt.setText(ekranIleSor
                             ? "📸 Ekranını gördüm Görkem! '⭕ Lens' ile daire içine al, '🌐 Çevir' de ya da '✍️ Çöz'e dokun."
-                            : "⚡ Jarvis Mark VI hazır Görkem. Konuş, '⭕ Lens', '🌐 Çevir' veya '🎮 Oyun' seç.");
+                            : "⚡ Jarvis Mark VII hazır Görkem. Konuş, '⭕ Lens', '🌐 Çevir' veya '🎮 Oyun' seç.");
                 }
             } else if (ACTION_LENS_BASLAT.equals(act)) {
                 if (kureView != null) kureView.setVisibility(View.VISIBLE);
@@ -247,7 +247,7 @@ public class JarvisKureServisi extends Service {
                 PendingIntent.FLAG_IMMUTABLE
         );
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Mark VI · Lens & Ekran Ajanı Aktif")
+                .setContentTitle("Jarvis Mark VII · Lens & Ekran Ajanı Aktif")
                 .setContentText("Yüzen küre, S-Pen Lens, Canlı Çeviri ve Oyun Co-Pilotu hazır.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(acIntent)
@@ -814,7 +814,7 @@ public class JarvisKureServisi extends Service {
         ust.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView baslik = new TextView(this);
-        baslik.setText("⋮⋮ ⚡ JARVİS MARK VI · LENS, OYUN & SES");
+        baslik.setText("⋮⋮ ⚡ JARVİS MARK VII · LENS, OYUN & SES");
         baslik.setTextColor(Color.rgb(56, 232, 255));
         baslik.setTextSize(12f);
         baslik.setLetterSpacing(0.08f);
@@ -1542,7 +1542,7 @@ public class JarvisKureServisi extends Service {
     }
 
     private void erisimAyariniAc() {
-        Toast.makeText(this, "Yüklü uygulamalar → 'Jarvis Mark VI · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Yüklü uygulamalar → 'Jarvis Mark VII · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
         Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { startActivity(i); } catch (Exception ignored) {}
@@ -2026,7 +2026,7 @@ public class JarvisKureServisi extends Service {
             }
             if (image != null && panelView == null) {
                 // Soruyu kapatmadan sadece üstte ince bir durum hapı göster!
-                durumHapiGoster("✍️ Jarvis Mark VI soruyu okuyor ve S-Pen ile hazırlıyor…");
+                durumHapiGoster("✍️ Jarvis Mark VII soruyu okuyor ve S-Pen ile hazırlıyor…");
             } else {
                 ekranRozetGuncelle();
                 if (cevapTxt != null) {

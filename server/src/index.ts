@@ -1669,7 +1669,7 @@ app.get('/api/img', async (req, res) => {
   }
 });
 
-const JARVIS_SURUM = '6.0.0';
+const JARVIS_SURUM = '7.0.0';
 const ROMA = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
 const MAJOR = Math.max(1, Number(JARVIS_SURUM.split('.')[0]) || 1);
 const JARVIS_MARK = `Mark-${ROMA[MAJOR] || MAJOR}`;
@@ -1687,6 +1687,7 @@ if (fs.existsSync(dist)) {
     return res.sendFile(apk);
   };
   app.get(`/${JARVIS_APK_AD}`, apkGonder);
+  app.get('/Jarvis-Mark-VI.apk', apkGonder);
   app.get('/Jarvis-Mark-V.apk', apkGonder);
   app.get('/Jarvis-Mark-IV.apk', apkGonder);
   app.get('/Jarvis.apk', apkGonder);

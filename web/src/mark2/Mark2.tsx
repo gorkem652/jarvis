@@ -392,7 +392,7 @@ export default function Mark2(p: Mark2Props) {
             )}
             {p.onMark6 && (
               <button className="jx-hey-btn" onClick={() => p.onMark6?.('podcast')} title="Podcast, PDF/Flashcard, Zihin Haritası, Makrolar ve Oyun Ajanı">
-                ✨ MARK VI STÜDYO
+                ✨ MARK VII STÜDYO
               </button>
             )}
             {p.onMark6 && (
@@ -522,7 +522,7 @@ export default function Mark2(p: Mark2Props) {
             ) : (
               <div className="m2-statelabel">
                 <b>{STATE_LABEL[p.core]}</b>
-                <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK VI · GÖRKEM YORULMAZ'}</span>
+                <span>{p.speakingReply && p.reply ? `SAHNE ${pad2(p.sceneIdx + 1)}/${pad2(p.reply.sahneler.length)}` : 'JARVIS · MARK VII · GÖRKEM YORULMAZ'}</span>
               </div>
             )}
             {p.checks}
@@ -667,7 +667,7 @@ export default function Mark2(p: Mark2Props) {
                   <div className="m2-tools-grid">
                     {p.onFxPlay && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onFxPlay?.(); }}><i>🎮</i><b>Efekt Oyun Alanı</b><small>7 canlı görsel efekt</small></button>}
                     {p.onStark && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onStark?.(); }}><i>🦾</i><b>Stark 3B</b><small>Parçalanabilir modeller</small></button>}
-                    {p.onVisor && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onVisor?.(); }}><i>🎯</i><b>Mark VI Vizör</b><small>Canlı nesne kilitleme</small></button>}
+                    {p.onVisor && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onVisor?.(); }}><i>🎯</i><b>Mark VII Vizör</b><small>Canlı nesne kilitleme</small></button>}
                     {p.onRadar && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onRadar?.(); }}><i>🛰️</i><b>Gökyüzü Radarı</b><small>Uçaklar · ISS · Starlink</small></button>}
                     {p.onSketch && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onSketch?.(); }}><i>✍️</i><b>Çiz → 3B / App</b><small>S Pen &amp; havada çizim</small></button>}
                     <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onSky(); }}><i>🌌</i><b>Gece Gökyüzü</b><small>Yıldız &amp; harita</small></button>
