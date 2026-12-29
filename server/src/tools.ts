@@ -17,6 +17,15 @@ import { hermesOku, hermesYaz, homeAssistantDurum, homeAssistantServis, injectio
 import { webAra, webSayfaOku } from './mcp.js';
 import { kumHavuzuCalistir } from './sandbox.js';
 import { gorselBulVeyaUret } from './imagegen.js';
+import { otonomGorevCalistir } from './missionControl.js';
+import { veriAnalizEt } from './dataLab.js';
+import {
+  githubDurumAl,
+  mailOku,
+  takvimAkilliPlanla,
+  takvimEtkinlikEkle,
+  takvimGetir,
+} from './ecosystem.js';
 
 let tabletYayin: ((ev: object) => void) | null = null;
 export function setTabletKontrolYayinci(fn: (ev: object) => void) {
@@ -521,6 +530,77 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'otonom_gorev',
+      description:
+        '4 ajanlı otonom görev komutanını çalıştırır (Planlayıcı + Canlı Web Araştırmacı + Kendini İyileştiren Kod Hesaplayıcı + İstihbarat Raporlayıcı). Karmaşık araştırma, karşılaştırma, bütçe/seyahat/yatırım/ürün analizi veya kapsamlı rapor isteklerinde kullanılır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          hedef: { type: 'string', description: 'Kullanıcının tam görev hedefi' },
+        },
+        required: ['hedef'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'veri_analiz',
+      description:
+        'Kendi kendini iyileştiren (self-healing) JS/Python veri ve mühendislik analiz motorunu çalıştırır. Sayısal hesaplama, finansal simülasyon, CSV/JSON veri analizi ve doğrulama yapar.',
+      parameters: {
+        type: 'object',
+        properties: {
+          soru: { type: 'string', description: 'Analiz edilecek veya hesaplanacak soru' },
+          veri_metni: { type: 'string', description: 'Varsa CSV, JSON veya ham veri metni' },
+          dil: { type: 'string', enum: ['js', 'python'], description: 'Varsayılan js' },
+        },
+        required: ['soru'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mail_oku',
+      description: 'Kullanıcının bağlı IMAP gelen kutusundaki son e-postaları okur ve özetler.',
+      parameters: {
+        type: 'object',
+        properties: {
+          limit: { type: 'integer', description: 'Kaç e-posta getirileceği (varsayılan 6)' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'takvim_yonet',
+      description: 'Kullanıcının takvim etkinliklerini (ICS + yerel) listeler, yeni etkinlik ekler veya yapay zekâ ile günlük zaman planı çıkarır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          islem: { type: 'string', enum: ['listele', 'ekle', 'planla'], description: 'Takvim işlemi' },
+          baslik: { type: 'string', description: 'ekle için etkinlik başlığı' },
+          baslangic: { type: 'string', description: 'ekle için ISO tarih/saat (ör. 2026-12-29T15:00:00)' },
+          konum: { type: 'string', description: 'ekle için isteğe bağlı konum' },
+          istek: { type: 'string', description: 'planla için özel öncelik/istek' },
+        },
+        required: ['islem'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'github_durum',
+      description: 'Kullanıcının bağlı GitHub deposundaki (varsayılan gorkem652/jarvis) son commitleri, açık issue/PR durumlarını ve depo istatistiklerini canlı getirir.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -840,6 +920,70 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     if (!foto) return JSON.stringify({ ok: false, hata: 'Uygun görsel üretilemedi veya bulunamadı.' });
     progress(`✓ Görsel hazır (${foto.credit})`);
     return JSON.stringify({ ok: true, foto, url: foto.url, credit: foto.credit });
+  }
+  if (name === 'otonom_gorev') {
+    const hedef = String(args.hedef || '').trim();
+    progress(`🧠 Otonom Görev Komutanı devrede: ${hedef.slice(0, 48)}`);
+    const d = await otonomGorevCalistir(hedef, step => progress(`${step.ad}: ${step.detay.slice(0, 60)}`));
+    return JSON.stringify({
+      ok: true,
+      baslik: d.baslik,
+      ozet: d.ozet,
+      konusma: d.konusma,
+      metrikler: d.metrikler,
+      bulgular: d.bulgular,
+      aksiyonPlani: d.aksiyonPlani,
+      kaynakSayisi: d.kaynaklar.length,
+    });
+  }
+  if (name === 'veri_analiz') {
+    const soru = String(args.soru || '').trim();
+    progress(`⚡ Veri & Kod Lab çalışıyor: ${soru.slice(0, 45)}`);
+    const r = await veriAnalizEt({
+      soru,
+      veriMetni: args.veri_metni ? String(args.veri_metni) : undefined,
+      dil: args.dil === 'python' ? 'python' : 'js',
+    });
+    progress(`✓ Analiz tamam (${r.iyilestirmeSayisi} onarım)`);
+    return JSON.stringify({
+      ok: true,
+      baslik: r.baslik,
+      ozet: r.ozet,
+      kpi: r.kpi,
+      cikti: r.cikti.slice(0, 800),
+      iyilestirmeSayisi: r.iyilestirmeSayisi,
+      konusma: r.konusma,
+    });
+  }
+  if (name === 'mail_oku') {
+    progress('📧 E-posta gelen kutusu okunuyor');
+    const r = await mailOku(Math.max(1, Math.min(12, Number(args.limit || 6))));
+    progress(r.ok ? `${r.mesajlar.length} e-posta okundu` : (r.hata || 'Mail bağlı değil'));
+    return JSON.stringify(r);
+  }
+  if (name === 'takvim_yonet') {
+    const islem = String(args.islem || 'listele');
+    if (islem === 'ekle') {
+      const ev = takvimEtkinlikEkle(
+        String(args.baslik || 'Yeni Etkinlik'),
+        String(args.baslangic || new Date().toISOString()),
+        args.konum ? String(args.konum) : undefined,
+      );
+      progress(`📅 Takvime eklendi: ${ev.baslik}`);
+      return JSON.stringify({ ok: true, etkinlik: ev });
+    }
+    if (islem === 'planla') {
+      progress('✨ Günlük zaman planı hazırlanıyor');
+      return JSON.stringify({ ok: true, plan: await takvimAkilliPlanla(args.istek ? String(args.istek) : undefined) });
+    }
+    progress('📅 Takvim okunuyor');
+    return JSON.stringify(await takvimGetir());
+  }
+  if (name === 'github_durum') {
+    progress('🐙 GitHub deposu kontrol ediliyor');
+    const r = await githubDurumAl();
+    progress(r.ok && r.repo ? `GitHub hazır (${r.repo.ad})` : (r.error || 'GitHub hatası'));
+    return JSON.stringify(r);
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }

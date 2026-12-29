@@ -98,6 +98,8 @@ export interface Mark2Props {
   onSketch?: () => void;
   /** 🎮 Stark Efekt Oyun Alanı (7 etkileşimli görsel efekt) */
   onFxPlay?: () => void;
+  /** ⚡ Stark Komuta Merkezi (Görev Komutanı, Veri Lab, Otonom Tablet, Ekosistem) */
+  onCommand?: (tab?: 'mission' | 'datalab' | 'tablet' | 'eco') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -630,6 +632,18 @@ export default function Mark2(p: Mark2Props) {
                   <b>MODÜLLER &amp; ARAÇLAR</b>
                   <button className="m2-src-close" onClick={() => setToolsOpen(false)} aria-label="Kapat">✕</button>
                 </div>
+
+                {p.onCommand && (
+                  <div className="m2-tools-sec">
+                    <span>⚡ STARK KOMUTA MERKEZİ</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('mission'); }}><i>🧠</i><b>Görev Komutanı</b><small>4 ajanlı istihbarat raporu</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('datalab'); }}><i>⚡</i><b>Veri &amp; Kod Lab</b><small>Kendini onaran analiz</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('tablet'); }}><i>📱</i><b>Otonom Tablet</b><small>Gör · karar ver · uygula</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('eco'); }}><i>🔗</i><b>Ekosistem</b><small>Mail · Takvim · GitHub · PC</small></button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="m2-tools-sec">
                   <span>STARK &amp; AR</span>

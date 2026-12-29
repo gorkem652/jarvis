@@ -44,10 +44,23 @@ import { ekstralarRouter } from './ekstralar.js';
 import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
-import { ekranCanliCevirVeYorumla, ekranEylemiPlanla, lensAnaliz } from './ekranKontrol.js';
+import { ekranAjanLogAl, ekranCanliCevirVeYorumla, ekranEylemiPlanla, lensAnaliz } from './ekranKontrol.js';
 import { visorTara, type VisorMode } from './visorScan.js';
 import { radarGetir } from './radar.js';
 import { cizimiCanlandir, type SketchTarget } from './starkSketch.js';
+import { gorevleriListele, otonomGorevCalistir } from './missionControl.js';
+import { veriAnalizEt } from './dataLab.js';
+import {
+  ekosistemAyarKaydet,
+  ekosistemGenelDurum,
+  githubDurumAl,
+  mailOku,
+  mailTaslakUret,
+  takvimAkilliPlanla,
+  takvimEtkinlikEkle,
+  takvimEtkinlikSil,
+  takvimGetir,
+} from './ecosystem.js';
 import {
   dersDurum,
   dersSetiSil,
@@ -766,6 +779,158 @@ app.post('/api/sketch/transform', async (req, res) => {
     return res.json({ ok: true, sonuc });
   } catch (e: any) {
     return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// ⚡ #1 OTONOM GÖREV KOMUTANI (Multi-Agent Mission Control + Canlı SSE Akışı)
+app.get('/api/mission/list', (_req, res) => {
+  return res.json({ ok: true, missions: gorevleriListele() });
+});
+
+app.post('/api/mission/run', async (req, res) => {
+  const hedef = String(req.body?.hedef || '').trim().slice(0, 900);
+  if (!hedef) return res.status(400).json({ ok: false, error: 'Görev hedefi boş olamaz.' });
+  const wantStream = req.query?.stream === '1' || String(req.headers.accept || '').includes('text/event-stream');
+  if (wantStream) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    const send = (ev: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    try {
+      const dossier = await otonomGorevCalistir(hedef, step => send('step', step));
+      send('done', { ok: true, dossier });
+    } catch (e: any) {
+      send('error', { ok: false, error: String(e?.message || e).slice(0, 240) });
+    } finally {
+      if (!res.writableEnded) res.end();
+    }
+    return;
+  }
+  try {
+    const dossier = await otonomGorevCalistir(hedef);
+    return res.json({ ok: true, dossier });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 240) });
+  }
+});
+
+// ⚡ #3 TAM OTONOM TABLET AJANI — Canlı Adım Denetim Günlüğü
+app.get('/api/tablet/ajan-log', (_req, res) => {
+  return res.json({ ok: true, kayitlar: ekranAjanLogAl() });
+});
+
+// ⚡ #4 KENDİ KENDİNİ İYİLEŞTİREN VERİ & MÜHENDİSLİK LAB
+app.post('/api/datalab/analyze', async (req, res) => {
+  const soru = String(req.body?.soru || '').trim().slice(0, 1200);
+  const veriMetni = typeof req.body?.veriMetni === 'string' ? req.body.veriMetni.slice(0, 120_000) : undefined;
+  const rawImg = typeof req.body?.imageBase64 === 'string'
+    ? req.body.imageBase64
+    : (typeof req.body?.gorselBase64 === 'string' ? req.body.gorselBase64 : undefined);
+  const imageBase64 = rawImg && rawImg.length < 8_000_000 ? rawImg : undefined;
+  if (!soru && !veriMetni && !imageBase64) {
+    return res.status(400).json({ ok: false, error: 'Soru, veri dosyası veya görsel gerekli.' });
+  }
+  try {
+    const sonuc = await veriAnalizEt({
+      soru: soru || 'Bu veriyi kapsamlı şekilde analiz et, kilit metrikleri ve görsel grafiği çıkar.',
+      dosyaAdi: typeof req.body?.dosyaAdi === 'string' ? req.body.dosyaAdi.slice(0, 120) : undefined,
+      veriMetni,
+      imageBase64,
+      dil: req.body?.dil === 'python' ? 'python' : 'js',
+    });
+    return res.json({ ok: true, ...sonuc });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 240) });
+  }
+});
+
+// ⚡ #6 GERÇEK HAYAT EKOSİSTEMİ (Mail · Takvim · GitHub · PC)
+app.get('/api/eco/status', async (_req, res) => {
+  try {
+    return res.json(await ekosistemGenelDurum());
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+app.post('/api/eco/config', (req, res) => {
+  try {
+    const saved = ekosistemAyarKaydet(req.body && typeof req.body === 'object' ? req.body : {});
+    return res.json({ ok: true, ayar: saved });
+  } catch (e: any) {
+    return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+app.get('/api/eco/mail', async (req, res) => {
+  try {
+    const limit = Math.max(1, Math.min(20, Number(req.query?.limit || 8)));
+    return res.json(await mailOku(limit));
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, bagli: false, hata: String(e?.message || e).slice(0, 200), mesajlar: [] });
+  }
+});
+
+app.post('/api/eco/mail/draft', async (req, res) => {
+  try {
+    const taslak = await mailTaslakUret(
+      String(req.body?.gonderen || '').slice(0, 160),
+      String(req.body?.konu || '').slice(0, 240),
+      String(req.body?.ozet || '').slice(0, 1600),
+      req.body?.talimat ? String(req.body.talimat).slice(0, 400) : undefined,
+    );
+    return res.json({ ok: true, taslak });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+app.get('/api/eco/calendar', async (_req, res) => {
+  try {
+    return res.json(await takvimGetir());
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, icsBagli: false, hata: String(e?.message || e).slice(0, 200), etkinlikler: [] });
+  }
+});
+
+app.post('/api/eco/calendar', (req, res) => {
+  try {
+    const baslik = String(req.body?.baslik || '').trim();
+    if (!baslik) return res.status(400).json({ ok: false, error: 'Etkinlik başlığı gerekli.' });
+    const ev = takvimEtkinlikEkle(
+      baslik,
+      String(req.body?.baslangic || new Date().toISOString()),
+      req.body?.konum ? String(req.body.konum) : undefined,
+    );
+    return res.json({ ok: true, etkinlik: ev });
+  } catch (e: any) {
+    return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+app.delete('/api/eco/calendar/:id', (req, res) => {
+  const ok = takvimEtkinlikSil(String(req.params.id || ''));
+  return res.json({ ok });
+});
+
+app.post('/api/eco/calendar/plan', async (req, res) => {
+  try {
+    const plan = await takvimAkilliPlanla(req.body?.istek ? String(req.body.istek).slice(0, 500) : undefined);
+    return res.json({ ok: true, plan });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+app.get('/api/eco/github', async (_req, res) => {
+  try {
+    return res.json(await githubDurumAl());
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, hata: String(e?.message || e).slice(0, 200) });
   }
 });
 

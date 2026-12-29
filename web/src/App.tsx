@@ -105,15 +105,25 @@ const Mark6Visor = lazy(() => import('./visor/Mark6Visor'));
 const SkyRadar = lazy(() => import('./radar/SkyRadar'));
 const StarkSketch = lazy(() => import('./sketch/StarkSketch'));
 const FxPlayground = lazy(() => import('./fxplay/FxPlayground'));
+const CommandCenter = lazy(() => import('./command/CommandCenter'));
 import type { FxModeId } from './fxplay/FxPlayground';
+import type { CommandTab } from './command/CommandCenter';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
 const SKETCH_AC = /(karalama\s+tahta|[çc]izimden\s+3b|[çc]izimi\s+canland[ıi]r|stark\s+tahta)/i;
 const FXPLAY_AC = /(efekt\s+oyun|oyun\s+alan[ıi]|s[ıi]v[ıi]\s+plazma|ayna\s+boyutu|mirror\s+dimension|z[ıi]rh[ıi]\s+giy|iron\s*man\s+z[ıi]rh|galaksi\s+kum|tanr[ıi]\s+modu|domain\s+expansion|sonsuz\s+bo[şs]luk|super\s*saiyan|dijital\s+toz|ferrofluid|s[ıi]v[ıi]\s+metal)/i;
+const COMMAND_AC = /(komuta\s+merkezi|g[öo]rev\s+komutan[ıi]|istihbarat\s+rapor\s+panel|veri\s+(ve\s+kod\s+)?lab|kod\s+lab[ıi]?|otonom\s+tablet\s+ajan|tablet\s+ajan[ıi]n[ıi]\s+a[çc]|ekosistem\s+(panel|merkez))/i;
+function commandTabSec(t: string): CommandTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/veri|kod\s+lab|analiz\s+lab/.test(l)) return 'datalab';
+  if (/tablet\s+ajan/.test(l)) return 'tablet';
+  if (/ekosistem|mail|takvim|github/.test(l)) return 'eco';
+  return 'mission';
+}
 function fxModeSec(t: string): FxModeId {
   const l = t.toLocaleLowerCase('tr');
   if (/ayna|mirror/.test(l)) return 'mirror';
@@ -274,6 +284,7 @@ export default function App() {
   const [radarOpen, setRadarOpen] = useState(false);
   const [sketchOpen, setSketchOpen] = useState(false);
   const [fxPlayMode, setFxPlayMode] = useState<FxModeId | null>(null);
+  const [commandTab, setCommandTab] = useState<CommandTab | null>(null);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
@@ -1427,6 +1438,13 @@ export default function App() {
       speakLine('Efekt oyun alanı açıldı efendim. İyi eğlenceler!');
       return;
     }
+    if (!image && COMMAND_AC.test(t)) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      const sec = commandTabSec(t);
+      setCommandTab(sec);
+      speakLine('Stark Komuta Merkezi hazır efendim. Görev komutanı, veri laboratuvarı, tablet ajanı ve ekosistem tek ekranda.');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2292,6 +2310,7 @@ export default function App() {
             onRadar={() => { voice.unlock(); stopHeadTracking(); setRadarOpen(true); }}
             onSketch={() => { voice.unlock(); stopHeadTracking(); setSketchOpen(true); }}
             onFxPlay={() => { voice.unlock(); stopHeadTracking(); setFxPlayMode('fluid'); }}
+            onCommand={tab => { voice.unlock(); setCommandTab(tab ?? 'mission'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2746,6 +2765,16 @@ export default function App() {
       {fxPlayMode && (
         <Suspense fallback={null}>
           <FxPlayground initialMode={fxPlayMode} onClose={() => setFxPlayMode(null)} />
+        </Suspense>
+      )}
+      {commandTab && (
+        <Suspense fallback={null}>
+          <CommandCenter
+            initialTab={commandTab}
+            onClose={() => setCommandTab(null)}
+            onSpeak={txt => speakLine(txt)}
+            onSendChat={txt => { setCommandTab(null); void submit(txt); }}
+          />
         </Suspense>
       )}
       {sunumModal && <SunumModu baslangic={sunumModal} onKapat={() => setSunumModal(null)} />}

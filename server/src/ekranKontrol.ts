@@ -161,11 +161,37 @@ function eylemNormalize(raw: any, ekranW: number, ekranH: number): EkranKontrolE
 }
 
 const MOD_MAX_ADIM: Record<EkranAjanMod, number> = {
-  genel: 15,
+  genel: 20,
   sira_tabanli: 25,
   efootball_ai: 30,
   silver_palace_rutin: 12,
 };
+
+export interface EkranAjanKayit {
+  zaman: string;
+  gorev: string;
+  adimNo: number;
+  paket: string;
+  durum: EkranKontrolYanit['durum'];
+  aciklama: string;
+  eylemTip?: string;
+}
+const sonAjanKayitlari: EkranAjanKayit[] = [];
+export function ekranAjanLogAl(): EkranAjanKayit[] {
+  return [...sonAjanKayitlari];
+}
+function ajanKaydet(istek: EkranKontrolIstek, yanit: EkranKontrolYanit) {
+  sonAjanKayitlari.unshift({
+    zaman: new Date().toISOString(),
+    gorev: istek.gorev.slice(0, 120),
+    adimNo: istek.adimNo,
+    paket: istek.paket || '',
+    durum: yanit.durum,
+    aciklama: yanit.aciklama.slice(0, 180),
+    eylemTip: yanit.eylem?.tip,
+  });
+  if (sonAjanKayitlari.length > 40) sonAjanKayitlari.length = 40;
+}
 
 /** Tek adımlık çok net komutlarda (0 ms gecikme) LLM beklemeden anında eylem döndür */
 function hizliKomutCoz(gorev: string, adimNo: number, mod: EkranAjanMod): EkranKontrolYanit | null {
@@ -248,11 +274,13 @@ function modTalimati(mod: EkranAjanMod): string {
     );
   }
   return (
-    'MOD: TAM OTONOM TABLET EKRAN AJANI.\n' +
-    '- Kullanıcının tablette istediği çok adımlı işlemi (uygulama aç, ara, video başlat, ayar değiştir, not oluştur vb.) adım adım tamamla.\n' +
+    'MOD: TAM OTONOM TABLET EKRAN AJANI (GÖR → KARAR VER → UYGULA → DOĞRULA).\n' +
+    '- Kullanıcının tablette istediği çok adımlı gerçek görevi (WhatsApp mesaj hazırlama, YouTube/Spotify arama ve oynatma, Trendyol/Hepsiburada ürün karşılaştırma, Chrome araştırma, ayar değiştirme, harita rota açma vb.) adım adım tamamla.\n' +
+    '- Hedef uygulama henüz açık değilse ilk adımda {"tip":"open_app","uygulama":"..."} ile doğrudan o uygulamayı aç (WhatsApp, YouTube, Spotify, Trendyol, Chrome, Haritalar, Saat, Notlar).\n' +
     '- Ekrandaki öğelerde ("ogeler") uygun öğe varsa "index" ver; görsel hedef varsa ekran görüntüsünden 0–1000 arası box_2d veya 0.0–1.0 arası x,y ver.\n' +
+    '- Her adımda önceki adımların etkisini yeni ekrandan DOĞRULA; aynı başarısız tıklamayı tekrarlama, gerekirse alternatif öğe veya "swipe"/"back" dene.\n' +
     '- SAMSUNG NOTES KESİN KURALI: Aktif paket "com.samsung.android.app.notes" ise kullanıcı açıkça "kaydır" demedikçe ASLA "swipe" veya "drag" kullanma! İşaretleme/yuvarlak içine alma için {"tip":"draw_circle","x":...,"y":...}, yazı/çözüm yazmak için {"tip":"draw_text","x":...,"y":...,"metin":"..."} kullan.\n' +
-    '- GÜVENLİK: Ödeme, satın alma, para gönderme, hesap silme veya başkasına mesajı nihai olarak gönderme aşamasında eylem yapma, durum:"onay_gerekli" dön.'
+    '- KRİTİK GÜVENLİK KAPISI: WhatsApp/SMS/e-posta "Gönder" butonuna basmadan, "Satın Al / Öde / Onayla / Siparişi Tamamla / Sil / Para Gönder" işlemi yapmadan HEMEN ÖNCE dur, metni veya sepeti hazırla ve durum:"onay_gerekli" dönerek kullanıcıdan onay iste!'
   );
 }
 
@@ -261,13 +289,17 @@ export async function ekranEylemiPlanla(istek: EkranKontrolIstek): Promise<Ekran
     ? (istek.mod as EkranAjanMod)
     : 'genel';
   const hizli = hizliKomutCoz(istek.gorev, istek.adimNo, mod);
-  if (hizli) return hizli;
+  if (hizli) { ajanKaydet(istek, hizli); return hizli; }
   if (MOCK) {
-    return { durum: 'hata', aciklama: 'Ekran kontrolü için yapay zekâ beyni (Gemini) aktif olmalı.' };
+    const r: EkranKontrolYanit = { durum: 'hata', aciklama: 'Ekran kontrolü için yapay zekâ beyni (Gemini) aktif olmalı.' };
+    ajanKaydet(istek, r);
+    return r;
   }
   const maxAdim = MOD_MAX_ADIM[mod];
   if (istek.adimNo > maxAdim) {
-    return { durum: 'bitti', aciklama: `Maksimum adım sayısına (${maxAdim}) ulaşıldı, ekran ajanı durduruldu.` };
+    const r: EkranKontrolYanit = { durum: 'bitti', aciklama: `Maksimum adım sayısına (${maxAdim}) ulaşıldı, ekran ajanı durduruldu.` };
+    ajanKaydet(istek, r);
+    return r;
   }
 
   const ekranW = Math.max(200, Number(istek.ekranW || 1200));
@@ -313,16 +345,20 @@ export async function ekranEylemiPlanla(istek: EkranKontrolIstek): Promise<Ekran
   const raw = String(resp.choices?.[0]?.message?.content ?? '').trim();
   const parsed = jsonAyikla(raw);
   if (!parsed || !parsed.durum) {
-    return { durum: 'hata', aciklama: 'Ekran adımı çözümlenemedi.' };
+    const r: EkranKontrolYanit = { durum: 'hata', aciklama: 'Ekran adımı çözümlenemedi.' };
+    ajanKaydet(istek, r);
+    return r;
   }
   const eylem = eylemNormalize(parsed.eylem, ekranW, ekranH);
   const bekle = Number(parsed.onerilenBeklemeMs);
-  return {
+  const yanit: EkranKontrolYanit = {
     durum: ['devam', 'bitti', 'onay_gerekli', 'hata'].includes(parsed.durum) ? parsed.durum : 'bitti',
     aciklama: String(parsed.aciklama || 'Tamamlandı').slice(0, 200),
     eylem,
     onerilenBeklemeMs: Number.isFinite(bekle) ? Math.max(600, Math.min(10_000, bekle)) : undefined,
   };
+  ajanKaydet(istek, yanit);
+  return yanit;
 }
 
 /** 1. ÖZELLİK: Jarvis Lens — S-Pen / Parmak ile "Daire İçine Al" analizi */
