@@ -1,0 +1,115 @@
+/* 🌟 STARK MARK VII SUITE · 3D Canvas, Risk Meter & Coach Video */
+.m7-canvas-box {
+  width: 100%;
+  height: 360px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(94, 242, 255, 0.3);
+  background: #03060f;
+  touch-action: none;
+  cursor: grab;
+}
+.m7-canvas-box:active {
+  cursor: grabbing;
+}
+
+.m7-risk-meter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(5, 9, 18, 0.85);
+  margin-bottom: 12px;
+}
+.m7-risk-ring {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 800;
+  flex-shrink: 0;
+  border: 4px solid #4ade80;
+  color: #86efac;
+  box-shadow: 0 0 24px rgba(74, 222, 128, 0.25);
+}
+.m7-risk-ring.warn {
+  border-color: #fbbf24;
+  color: #fde68a;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.25);
+}
+.m7-risk-ring.danger {
+  border-color: #f87171;
+  color: #fecaca;
+  box-shadow: 0 0 26px rgba(248, 113, 113, 0.35);
+}
+
+.m7-coach-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 14px;
+}
+.m7-cam-box {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(240, 190, 106, 0.35);
+  background: #04070e;
+  aspect-ratio: 3 / 4;
+}
+.m7-cam-box video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+.m7-cam-hud {
+  position: absolute;
+  inset: auto 8px 8px 8px;
+  background: rgba(4, 8, 16, 0.8);
+  border: 1px solid rgba(94, 242, 255, 0.35);
+  border-radius: 9px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: #cffafe;
+  display: flex;
+  justify-content: space-between;
+}
+.m7-chat-log {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.m7-bubble {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.48;
+}
+.m7-bubble.user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: rgba(240, 190, 106, 0.16);
+  border: 1px solid rgba(240, 190, 106, 0.42);
+  color: #fff4d6;
+}
+.m7-bubble.coach {
+  align-self: flex-start;
+  max-width: 88%;
+  background: rgba(94, 242, 255, 0.09);
+  border: 1px solid rgba(94, 242, 255, 0.3);
+  color: #e0f2fe;
+}
+
+@media (max-width: 760px) {
+  .m7-coach-grid { grid-template-columns: 1fr; }
+  .m7-cam-box { aspect-ratio: 16 / 9; max-height: 190px; }
+  .m7-canvas-box { height: 290px; }
+}

@@ -69,6 +69,21 @@ import {
   studioProjeleriListele,
   type StudioMode,
 } from './codeStudio.js';
+import { beyinAgiGetir, beyinNotEkle, beyinNotSil, beyinSorgula } from './brainGraph.js';
+import { kalkanAnalizEt } from './shield.js';
+import {
+  initSentinels,
+  kocKarnesiUret,
+  kocTuru,
+  nobetciEkle,
+  nobetciListele,
+  nobetciSil,
+  nobetcileriTara,
+  starkBrifingUret,
+  videoSenaryoUret,
+  type CoachMode,
+  type SentinelType,
+} from './mark7Suite.js';
 import {
   dersDurum,
   dersSetiSil,
@@ -993,6 +1008,132 @@ app.post('/api/studio/github', async (req, res) => {
     return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
   }
 });
+
+// 🌟 STARK MARK VII SUITE
+// #1 🧠 3B İkinci Beyin (Knowledge Graph)
+app.get('/api/brain/graph', (_req, res) => res.json({ ok: true, ...beyinAgiGetir() }));
+app.post('/api/brain/add', (req, res) => {
+  const baslik = String(req.body?.baslik || '').trim();
+  const icerik = String(req.body?.icerik || '').trim();
+  if (!baslik && !icerik) return res.status(400).json({ ok: false, error: 'Başlık veya içerik gerekli.' });
+  const dugum = beyinNotEkle({
+    baslik: baslik || icerik.slice(0, 48),
+    icerik: icerik || baslik,
+    kategori: req.body?.kategori === 'web' ? 'web' : 'not',
+    etiketler: Array.isArray(req.body?.etiketler) ? req.body.etiketler.map(String) : undefined,
+  });
+  return res.json({ ok: true, dugum, ...beyinAgiGetir() });
+});
+app.delete('/api/brain/:id', (req, res) => {
+  const ok = beyinNotSil(String(req.params.id || ''));
+  return res.json({ ok, ...beyinAgiGetir() });
+});
+app.post('/api/brain/query', async (req, res) => {
+  const soru = String(req.body?.soru || '').trim();
+  if (!soru) return res.status(400).json({ ok: false, error: 'Soru boş olamaz.' });
+  try {
+    return res.json({ ok: true, ...(await beyinSorgula(soru)) });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// #2 🎬 Stark Video & Fragman Stüdyosu
+app.post('/api/video/generate', async (req, res) => {
+  const konu = String(req.body?.konu || '').trim();
+  if (!konu) return res.status(400).json({ ok: false, error: 'Video fikri gerekli.' });
+  try {
+    const proje = await videoSenaryoUret(konu, Number(req.body?.sahneSayisi || 4));
+    return res.json({ ok: true, proje });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// #3 🛡️ Stark Siber & Dolandırıcılık Kalkanı
+app.post('/api/shield/scan', async (req, res) => {
+  const url = typeof req.body?.url === 'string' ? req.body.url : '';
+  const metin = typeof req.body?.metin === 'string' ? req.body.metin : '';
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64.length < 8_000_000 ? req.body.imageBase64 : undefined;
+  if (!url.trim() && !metin.trim() && !imageBase64) return res.status(400).json({ ok: false, error: 'Link, mesaj metni veya ekran görüntüsü gerekli.' });
+  try {
+    const rapor = await kalkanAnalizEt({ url, metin, imageBase64 });
+    return res.json({ ok: true, rapor });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// #5 🎭 Canlı Konuşma, Dil & Mülakat Koçu
+app.post('/api/coach/turn', async (req, res) => {
+  const mod: CoachMode = ['ingilizce', 'mulakat', 'munazara', 'sinav'].includes(req.body?.mod) ? req.body.mod : 'ingilizce';
+  const mesaj = String(req.body?.mesaj || '').trim();
+  if (!mesaj) return res.status(400).json({ ok: false, error: 'Mesaj gerekli.' });
+  try {
+    const sonuc = await kocTuru({
+      mod,
+      konu: String(req.body?.konu || '').slice(0, 200),
+      gecmis: Array.isArray(req.body?.gecmis) ? req.body.gecmis : [],
+      mesaj,
+    });
+    return res.json({ ok: true, ...sonuc });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+app.post('/api/coach/report', async (req, res) => {
+  const mod: CoachMode = ['ingilizce', 'mulakat', 'munazara', 'sinav'].includes(req.body?.mod) ? req.body.mod : 'ingilizce';
+  try {
+    const karne = await kocKarnesiUret({
+      mod,
+      konu: String(req.body?.konu || '').slice(0, 200),
+      gecmis: Array.isArray(req.body?.gecmis) ? req.body.gecmis : [],
+      telemetri: {
+        wpm: Number(req.body?.telemetri?.wpm || 0),
+        dolguSayisi: Number(req.body?.telemetri?.dolguSayisi || 0),
+        gozTemasiYuzde: Number(req.body?.telemetri?.gozTemasiYuzde || 0),
+        durusYuzde: Number(req.body?.telemetri?.durusYuzde || 0),
+        toplamSureSn: Number(req.body?.telemetri?.toplamSureSn || 0),
+      },
+    });
+    return res.json({ ok: true, karne });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// #6 📡 Sinematik Stark Brifingi + Akıllı Nöbetçi Kurallar
+app.get('/api/briefing/stark', async (_req, res) => {
+  try {
+    return res.json(await starkBrifingUret());
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+app.get('/api/sentinel/rules', (_req, res) => res.json({ ok: true, kurallar: nobetciListele() }));
+app.post('/api/sentinel/rules', (req, res) => {
+  const tip: SentinelType = ['kur', 'hava', 'github', 'web'].includes(req.body?.tip) ? req.body.tip : 'kur';
+  const kural = nobetciEkle({
+    ad: String(req.body?.ad || 'Nöbetçi Kural'),
+    tip,
+    hedef: String(req.body?.hedef || ''),
+    kosul: req.body?.kosul || 'ustunde',
+    deger: String(req.body?.deger || ''),
+  });
+  return res.json({ ok: true, kural, kurallar: nobetciListele() });
+});
+app.delete('/api/sentinel/rules/:id', (req, res) => {
+  const ok = nobetciSil(String(req.params.id || ''));
+  return res.json({ ok, kurallar: nobetciListele() });
+});
+app.post('/api/sentinel/check', async (_req, res) => {
+  try {
+    return res.json({ ok: true, ...(await nobetcileriTara(broadcast)) });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+initSentinels(broadcast);
 
 // 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu
 app.get('/api/podcast', (_req, res) => res.json({ ok: true, podcasts: podcastListele() }));

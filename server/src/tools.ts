@@ -27,6 +27,9 @@ import {
   takvimGetir,
 } from './ecosystem.js';
 import { studioProjeUret } from './codeStudio.js';
+import { beyinNotEkle, beyinSorgula } from './brainGraph.js';
+import { kalkanAnalizEt } from './shield.js';
+import { starkBrifingUret } from './mark7Suite.js';
 
 let tabletYayin: ((ev: object) => void) | null = null;
 export function setTabletKontrolYayinci(fn: (ev: object) => void) {
@@ -617,6 +620,45 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'ikinci_beyin',
+      description: 'Kullanıcının 3B İkinci Beyin bilgi grafiğine yeni not ekler veya kayıtlı notlar/raporlar/hafıza arasında çapraz sentez araması yapar.',
+      parameters: {
+        type: 'object',
+        properties: {
+          islem: { type: 'string', enum: ['sorgula', 'ekle'] },
+          soru: { type: 'string', description: 'sorgula için aranacak soru' },
+          baslik: { type: 'string', description: 'ekle için not başlığı' },
+          icerik: { type: 'string', description: 'ekle için not içeriği' },
+        },
+        required: ['islem'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'siber_kalkan',
+      description: 'Şüpheli bir URL linkini veya SMS/WhatsApp mesajını dolandırıcılık, oltalama ve güvenlik riskine karşı adli analiz edip 0–100 tehlike skoru verir.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'İncelenecek şüpheli link' },
+          metin: { type: 'string', description: 'İncelenecek şüpheli mesaj metni' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'stark_brifing',
+      description: 'Hava durumu, canlı piyasa, takvim, açık görevler, GitHub ve günün başlıklarını birleştiren sinematik Stark günlük brifingini oluşturur.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -1017,6 +1059,27 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
       cikti: p.cikti,
       not: 'Proje Stark Komuta Merkezi → Kod Stüdyosu sekmesine kaydedildi, oradan canlı oynanabilir veya indirilebilir.',
     });
+  }
+  if (name === 'ikinci_beyin') {
+    if (args.islem === 'ekle') {
+      const n = beyinNotEkle({ baslik: String(args.baslik || 'Not'), icerik: String(args.icerik || args.soru || '') });
+      progress(`🧠 İkinci Beyne eklendi: ${n.baslik}`);
+      return JSON.stringify({ ok: true, dugum: n });
+    }
+    progress('🧠 3B İkinci Beyin taranıyor');
+    const r = await beyinSorgula(String(args.soru || ''));
+    progress(`✓ ${r.ilgiliIdler.length} düğüm eşleşti`);
+    return JSON.stringify({ ok: true, ...r });
+  }
+  if (name === 'siber_kalkan') {
+    progress('🛡️ Stark Siber Kalkan adli tarama yapıyor');
+    const r = await kalkanAnalizEt({ url: args.url ? String(args.url) : undefined, metin: args.metin ? String(args.metin) : undefined });
+    progress(`🛡️ Risk skoru: ${r.skor}/100 (${r.karar})`);
+    return JSON.stringify({ ok: true, ...r });
+  }
+  if (name === 'stark_brifing') {
+    progress('📡 Sinematik Stark Brifingi hazırlanıyor');
+    return JSON.stringify(await starkBrifingUret());
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }

@@ -106,17 +106,29 @@ const SkyRadar = lazy(() => import('./radar/SkyRadar'));
 const StarkSketch = lazy(() => import('./sketch/StarkSketch'));
 const FxPlayground = lazy(() => import('./fxplay/FxPlayground'));
 const CommandCenter = lazy(() => import('./command/CommandCenter'));
+const StarkSuite = lazy(() => import('./mark7/StarkSuite'));
 import type { FxModeId } from './fxplay/FxPlayground';
 import type { CommandTab } from './command/CommandCenter';
+import type { Mark7Tab } from './mark7/StarkSuite';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII Suite */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
 const SKETCH_AC = /(karalama\s+tahta|[çc]izimden\s+3b|[çc]izimi\s+canland[ıi]r|stark\s+tahta)/i;
 const FXPLAY_AC = /(efekt\s+oyun|oyun\s+alan[ıi]|s[ıi]v[ıi]\s+plazma|ayna\s+boyutu|mirror\s+dimension|z[ıi]rh[ıi]\s+giy|iron\s*man\s+z[ıi]rh|galaksi\s+kum|tanr[ıi]\s+modu|domain\s+expansion|sonsuz\s+bo[şs]luk|super\s*saiyan|dijital\s+toz|ferrofluid|s[ıi]v[ıi]\s+metal)/i;
 const COMMAND_AC = /(komuta\s+merkezi|g[öo]rev\s+komutan[ıi]|kod\s+st[üu]dyo|yaz[ıi]l[ıi]m\s+st[üu]dyo|istihbarat\s+rapor\s+panel|veri\s+(ve\s+kod\s+)?lab|kod\s+lab[ıi]?|otonom\s+tablet\s+ajan|tablet\s+ajan[ıi]n[ıi]\s+a[çc]|ekosistem\s+(panel|merkez))/i;
+const MARK7_AC = /(ikinci\s+beyin|haf[ıi]za\s+evreni|video\s+st[üu]dyo|fragman\s+st[üu]dyo|siber\s+kalkan|doland[ıi]r[ıi]c[ıi]l[ıi]k\s+kalkan|fizik\s+(lab|sim[üu]lat[öo]r)|r[üu]zgar\s+t[üu]neli|deprem\s+sim[üu]lasyon|konu[şs]ma\s+ko[çc]|m[üu]lakat\s+ko[çc]|ingilizce\s+prati[ğg]|stark\s+brifing|n[öo]bet[çc]i\s+kurallar)/i;
+function mark7TabSec(t: string): Mark7Tab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/video|fragman/.test(l)) return 'video';
+  if (/kalkan|doland[ıi]r/.test(l)) return 'shield';
+  if (/fizik|r[üu]zgar|deprem|sim[üu]l/.test(l)) return 'sim';
+  if (/ko[çc]|m[üu]lakat|ingilizce/.test(l)) return 'coach';
+  if (/brifing|n[öo]bet[çc]i/.test(l)) return 'briefing';
+  return 'brain';
+}
 function commandTabSec(t: string): CommandTab {
   const l = t.toLocaleLowerCase('tr');
   if (/kod\s+st[üu]dyo|yaz[ıi]l[ıi]m\s+st[üu]dyo/.test(l)) return 'studio';
@@ -286,6 +298,7 @@ export default function App() {
   const [sketchOpen, setSketchOpen] = useState(false);
   const [fxPlayMode, setFxPlayMode] = useState<FxModeId | null>(null);
   const [commandTab, setCommandTab] = useState<CommandTab | null>(null);
+  const [mark7Tab, setMark7Tab] = useState<Mark7Tab | null>(null);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
@@ -944,6 +957,7 @@ export default function App() {
       const evAny = e as any;
       if (evAny.type === 'hermes_ogrendi' && evAny.ozet) { flash(`🧠 ${evAny.ozet}`); return; }
       if (evAny.type === 'hermes_otomasyon' && evAny.ad) { flash(`⏰ Otomasyon çalıştı: ${evAny.ad}`); return; }
+      if (evAny.type === 'sentinel_alert' && evAny.mesaj) { flash(`📡 ${evAny.mesaj}`); speakLine(String(evAny.mesaj)); return; }
       if (evAny.type === 'hermes_alt_ajan' && Array.isArray(evAny.adimlar)) { setHermesAdimlar(evAny.adimlar); return; }
       if (evAny.type === 'mark6_makro' && evAny.sonuc) { makroAksiyonUygula(evAny.sonuc); return; }
       if (evAny.type === 'mark6_zihin' && evAny.harita) { setMark6Zihin(evAny.harita); setMark6Sekme('zihin'); return; }
@@ -1444,6 +1458,12 @@ export default function App() {
       const sec = commandTabSec(t);
       setCommandTab(sec);
       speakLine('Stark Komuta Merkezi hazır efendim. Görev komutanı, veri laboratuvarı, tablet ajanı ve ekosistem tek ekranda.');
+      return;
+    }
+    if (!image && MARK7_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setMark7Tab(mark7TabSec(t));
+      speakLine('Stark Mark 7 Suite açıldı efendim.');
       return;
     }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
@@ -2312,6 +2332,7 @@ export default function App() {
             onSketch={() => { voice.unlock(); stopHeadTracking(); setSketchOpen(true); }}
             onFxPlay={() => { voice.unlock(); stopHeadTracking(); setFxPlayMode('fluid'); }}
             onCommand={tab => { voice.unlock(); setCommandTab(tab ?? 'mission'); }}
+            onMark7={tab => { voice.unlock(); stopHeadTracking(); setMark7Tab(tab ?? 'brain'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2775,6 +2796,15 @@ export default function App() {
             onClose={() => setCommandTab(null)}
             onSpeak={txt => speakLine(txt)}
             onSendChat={txt => { setCommandTab(null); void submit(txt); }}
+          />
+        </Suspense>
+      )}
+      {mark7Tab && (
+        <Suspense fallback={null}>
+          <StarkSuite
+            initialTab={mark7Tab}
+            onClose={() => setMark7Tab(null)}
+            onSpeak={txt => speakLine(txt)}
           />
         </Suspense>
       )}

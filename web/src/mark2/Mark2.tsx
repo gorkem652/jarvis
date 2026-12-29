@@ -100,6 +100,8 @@ export interface Mark2Props {
   onFxPlay?: () => void;
   /** ⚡ Stark Komuta Merkezi (Görev Komutanı, Kod Stüdyosu, Veri Lab, Otonom Tablet, Ekosistem) */
   onCommand?: (tab?: 'mission' | 'studio' | 'datalab' | 'tablet' | 'eco') => void;
+  /** 🌟 Stark Mark VII Suite (3B İkinci Beyin, Video Stüdyosu, Siber Kalkan, 3B Fizik Lab, Canlı Koç, Brifing & Nöbetçi) */
+  onMark7?: (tab?: 'brain' | 'video' | 'shield' | 'sim' | 'coach' | 'briefing') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -642,6 +644,20 @@ export default function Mark2(p: Mark2Props) {
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('datalab'); }}><i>⚡</i><b>Veri &amp; Kod Lab</b><small>Kendini onaran analiz</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('tablet'); }}><i>📱</i><b>Otonom Tablet</b><small>Gör · karar ver · uygula</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('eco'); }}><i>🔗</i><b>Ekosistem</b><small>Mail · Takvim · GitHub · PC</small></button>
+                    </div>
+                  </div>
+                )}
+
+                {p.onMark7 && (
+                  <div className="m2-tools-sec">
+                    <span>🌟 STARK MARK VII SUITE</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('brain'); }}><i>🧠</i><b>3B İkinci Beyin</b><small>Nöral hafıza evreni</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('video'); }}><i>🎬</i><b>Video Stüdyosu</b><small>Fragman &amp; WebM indir</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('shield'); }}><i>🛡️</i><b>Siber Kalkan</b><small>Link &amp; dekont adli analiz</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('sim'); }}><i>🧬</i><b>3B Fizik Lab</b><small>4 canlı mühendislik deneyi</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('coach'); }}><i>🎭</i><b>Canlı Koç</b><small>Dil · Mülakat · Göz teması</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('briefing'); }}><i>📡</i><b>Stark Brifing</b><small>Günlük özet &amp; nöbetçiler</small></button>
                     </div>
                   </div>
                 )}
