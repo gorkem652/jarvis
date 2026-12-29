@@ -93,7 +93,7 @@ export interface BeyinDurumu {
   kurulumGerekli: boolean;
 }
 export interface BeyinIstek { saglayici: string; anahtar?: string; adres?: string; modeller?: Partial<Record<Rol, string>> }
-export interface BeyinTestSonucu { ok: boolean; hata?: string; uyari?: string; ms?: number; modeller: string[]; secilen: Partial<Record<Rol, string>>; cevap?: string }
+export interface BeyinTestSonucu { ok: boolean; hata?: string; uyari?: string; ms?: number; modeller: string[]; secilen: Partial<Record<Rol, string>>; adres?: string; cevap?: string }
 const beyinJson = async <T,>(r: Response, yedek = 'Sunucuya ulaşılamadı, tekrar deneyin'): Promise<T> => {
   const j = await r.json().catch(() => ({}));
   if (!r.ok && !('ok' in j)) throw new Error(j.error || j.hata || `${yedek}${r.status ? ` (HTTP ${r.status})` : ''}`);

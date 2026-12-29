@@ -788,11 +788,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bk-desc { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .bk-caps { display: flex; gap: 10px; font: 10.5px var(--mono); color: rgba(138, 164, 181, 0.6); }
 .bk-caps .y { color: var(--ok); }
-.bk-form { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.bk-form { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; padding-bottom: 120px; }
 .bk-step { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--text); line-height: 1.45; }
 .bk-step a { color: var(--accent); }
 .bk-n { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); font: 11px/18px var(--mono); text-align: center; }
-.bk-form input, .bk-model select, .bk-model input { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #070d14; color: var(--text); font-size: 15px; outline: none; }
+.bk-form input, .bk-model select, .bk-model input { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #070d14; color: var(--text); font-size: 15px; outline: none; scroll-margin-bottom: 160px; }
 .bk-form input:focus, .bk-model select:focus { border-color: var(--accent); }
 .bk-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .bk-actions button { height: 42px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: rgba(10, 22, 34, 0.8); }

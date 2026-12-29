@@ -9,7 +9,7 @@
 //   tts: 'speech' (/audio/speech) · 'chat-audio' (Abacus'un ses çıkışlı modelleri, ses kataloğu) ·
 //        null (sağlayıcıda seslendirme yok: ElevenLabs anahtarı varsa o, yoksa tarayıcı sesi)
 
-export type SaglayiciId = 'ollama' | 'abacus' | 'openai' | 'gemini' | 'groq' | 'anthropic' | 'openrouter' | 'ozel';
+export type SaglayiciId = 'ollama' | 'abacus' | 'openai' | 'gemini' | 'vertex' | 'groq' | 'anthropic' | 'openrouter' | 'ozel';
 export type Rol = 'chat' | 'vision' | 'stt' | 'tts';
 
 export interface Saglayici {
@@ -76,6 +76,21 @@ export const SAGLAYICILAR: Saglayici[] = [
     varsayilan: { chat: 'gemini-3.5-flash-lite', vision: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-flash-lite', tts: 'gemini-3.1-flash-tts-preview' },
     sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck', 'Kore', 'Aoede'],
     gorselUretim: 'gemini-2.5-flash-image',
+  },
+  {
+    id: 'vertex', ad: 'Google Cloud (Vertex AI)', ucretsiz: true,
+    aciklama: 'Google Cloud Console / Vertex AI API anahtarı (AQ. veya AIza...). Yüksek kota, sohbet, görüntü, ses tanıma ve Türkçe seslendirme.',
+    baseUrl: 'https://aiplatform.googleapis.com/v1/publishers/google/models',
+    anahtarAdresi: 'https://console.cloud.google.com/vertex-ai/studio/settings/api-keys',
+    stt: 'chat-audio', tts: 'gemini-tts',
+    tercih: {
+      chat: [/^gemini-\d+(\.\d+)?-flash$/],
+      vision: [/^gemini-\d+(\.\d+)?-flash$/],
+      stt: [/^gemini-\d+(\.\d+)?-flash-lite$/, /^gemini-\d+(\.\d+)?-flash$/],
+      tts: [/^gemini-2\.5-flash-preview-tts$/, /^gemini-3\.1-flash-tts-preview$/],
+    },
+    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash', tts: 'gemini-2.5-flash-preview-tts' },
+    sesler: ['Charon', 'Orus', 'Fenrir', 'Enceladus', 'Puck', 'Kore', 'Aoede'],
   },
   {
     id: 'groq', ad: 'Groq', ucretsiz: true,
@@ -176,6 +191,13 @@ const GEMINI_SOHBET_DISI = /embedding|imagen|image|nano-banana|veo|tts|audio|rea
 export function yedekSohbetModelleri(s: Saglayici, birincil: string, liste: string[] = []): string[] {
   const adaylar: string[] = [];
   const ekle = (m?: string) => { if (m && m !== birincil && !adaylar.includes(m)) adaylar.push(m); };
+
+  if (s.id === 'vertex') {
+    const vYedek = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.0-flash'];
+    (liste.length ? liste : vYedek).forEach(ekle);
+    vYedek.forEach(ekle);
+    return adaylar.slice(0, 5);
+  }
 
   if (s.id === 'gemini') {
     const sohbet = liste.filter(m => /^gemini-/i.test(m) && !GEMINI_SOHBET_DISI.test(m));

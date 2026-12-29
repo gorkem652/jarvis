@@ -7,6 +7,7 @@ import {
   API_KEY, BASE_URL, CHAT_MODEL, KAYNAK, MOCK, PROVIDER, STT_MODEL, TTS_MODEL, VISION_MODEL, IMAGE_MODEL,
   beyinDosyasi, beyinKaydet, beyinSifirla, yetki, type BeyinAyari,
 } from './routellm.js';
+import { GEMINI_NATIVE_BASE_URL, VERTEX_BASE_URL, VERTEX_MODELLER, vertexGenerateContent } from './vertex.js';
 
 const ROLLER: Rol[] = ['chat', 'vision', 'stt', 'tts'];
 
@@ -28,7 +29,7 @@ export function beyinDurumu() {
     saglayicilar: SAGLAYICILAR.map(herkeseAcik),
     aktif: {
       saglayici: PROVIDER.id, ad: PROVIDER.ad, kaynak: KAYNAK, demo: MOCK,
-      anahtar: maskele(API_KEY), adres: PROVIDER.adresGirilir ? BASE_URL : '',
+      anahtar: maskele(API_KEY), adres: PROVIDER.adresGirilir || PROVIDER.id === 'vertex' ? BASE_URL : '',
       modeller: { chat: CHAT_MODEL, vision: VISION_MODEL, stt: STT_MODEL, tts: TTS_MODEL },
       yetenek: { stt: !MOCK && !!STT_MODEL, tts: !MOCK && !!PROVIDER.tts, gorselUretim: !MOCK && !!IMAGE_MODEL },
     },
@@ -46,7 +47,12 @@ export function hataCumlesi(status: number | null, govde = '', model = '', sagla
     return 'Servise ulaşılamadı. İnternet bağlantısını ve (özel sağlayıcıda) adresi kontrol edin.';
   }
   // Gemini geçersiz anahtarda 400 + "API key not valid" döndürüyor
-  if (status === 401 || status === 403 || /api.?key|invalid.{0,20}(key|token)|unauthori[sz]ed|authentication/i.test(govde)) return 'Anahtar geçersiz ya da bu servise yetkisi yok. Anahtarı yeniden kopyalayın.';
+  if (status === 401 || status === 403 || /api.?key|invalid.{0,20}(key|token)|unauthori[sz]ed|authentication/i.test(govde)) {
+    if (saglayiciId === 'vertex') {
+      return 'Google Cloud API anahtarı reddedildi veya projede Vertex AI / Generative Language API etkin değil. Cloud Console’dan anahtarı ve API izinlerini kontrol edin.';
+    }
+    return 'Anahtar geçersiz ya da bu servise yetkisi yok. Anahtarı yeniden kopyalayın.';
+  }
   if (status === 429) return 'Kota doldu ya da çok sık istek gönderildi (ücretsiz katman sınırı). Biraz bekleyip tekrar deneyin.';
   if (status === 402) return 'Hesapta kredi yok. Sağlayıcının faturalandırma sayfasından kredi ekleyin ya da ücretsiz bir sağlayıcı seçin.';
   if (status === 404) {
@@ -69,6 +75,8 @@ export interface TestSonucu {
   modeller: string[];
   /** Rol başına önerilen model */
   secilen: Partial<Record<Rol, string>>;
+  /** Otomatik tespit edilen çalışan uç nokta (ör. Google Cloud Vertex vs Generative Language) */
+  adres?: string;
   cevap?: string;
 }
 
@@ -87,9 +95,69 @@ export async function beyinTest(cfg: BeyinAyari, f: typeof fetch = fetch): Promi
   const adres = adresDuzelt(s.id, cfg.adres?.trim() || s.baseUrl);
   if (!adres) return { ok: false, hata: 'Servis adresini girin (ör. https://api.deepseek.com/v1)', modeller: [], secilen: {} };
   if (!cfg.anahtar?.trim() && !s.anahtarsiz) return { ok: false, hata: 'Anahtarı yapıştırın', modeller: [], secilen: {} };
-  const h = { ...yetki(cfg.anahtar?.trim() || '', s), 'Content-Type': 'application/json' };
   const t0 = Date.now();
 
+  // Google Cloud Console (Vertex AI Express & Native Gemini API):
+  // Hem Vertex AI Express (aiplatform.googleapis.com) hem de Cloud Console Gemini API (generativelanguage.googleapis.com) anahtarlarını otomatik algılar!
+  if (s.id === 'vertex') {
+    const key = cfg.anahtar.trim();
+    const ilkModel = cfg.modeller?.chat || s.varsayilan.chat || 'gemini-2.5-flash';
+    const adayModeller = [...new Set([ilkModel, ...VERTEX_MODELLER])];
+    const uclar = [...new Set([adres, VERTEX_BASE_URL, GEMINI_NATIVE_BASE_URL])];
+    let sonStatus: number | null = null;
+    let sonGovde = '';
+    let sonModel = ilkModel;
+
+    for (const uc of uclar) {
+      for (const model of adayModeller.slice(0, 4)) {
+        sonModel = model;
+        const r = await vertexGenerateContent({
+          baseUrl: uc,
+          apiKey: key,
+          model,
+          body: { messages: [{ role: 'user', content: 'Yalnızca "Hazırım efendim." yaz.' }] },
+          signal: AbortSignal.timeout(7_500),
+          fetchFn: f,
+        }).catch(() => ({ ok: false, status: 0, response: undefined, errorText: 'bağlantı zaman aşımı' as string }));
+
+        if (r.ok && r.response) {
+          const cevap = String(r.response.choices?.[0]?.message?.content ?? '').trim().slice(0, 80);
+          const secilen: Partial<Record<Rol, string>> = {
+            chat: model,
+            vision: cfg.modeller?.vision || model,
+            stt: cfg.modeller?.stt || model,
+            tts: cfg.modeller?.tts || s.varsayilan.tts,
+          };
+          const uyari = uc === GEMINI_NATIVE_BASE_URL
+            ? 'Google Cloud Console anahtarınız Generative Language API üzerinden doğrulandı.'
+            : model !== ilkModel
+              ? `${ilkModel} yerine çalışan ${model} otomatik seçildi.`
+              : undefined;
+          return {
+            ok: true,
+            ms: Date.now() - t0,
+            modeller: VERTEX_MODELLER,
+            secilen,
+            adres: uc,
+            cevap: cevap || 'Hazırım efendim.',
+            uyari,
+          };
+        }
+        sonStatus = r.status || null;
+        sonGovde = r.errorText || '';
+        // 401/403 bu uç noktada yetki yok demek -> aynı uçta diğer modelleri denemeye gerek yok, sonraki uca geç!
+        if (r.status === 401 || r.status === 403 || (r.status === 400 && /api.?key|invalid/i.test(sonGovde))) break;
+      }
+    }
+    return {
+      ok: false,
+      hata: hataCumlesi(sonStatus, sonGovde, sonModel, 'vertex'),
+      modeller: VERTEX_MODELLER,
+      secilen: { chat: ilkModel, vision: ilkModel, stt: ilkModel, tts: s.varsayilan.tts },
+    };
+  }
+
+  const h = { ...yetki(cfg.anahtar?.trim() || '', s), 'Content-Type': 'application/json' };
   let liste: string[] = [];
   let listeAlindi = false;
   const listeSure = s.id === 'ollama' ? 10_000 : 5_000;
@@ -209,7 +277,9 @@ function istektenAyar(b: any): BeyinAyari | null {
   const anahtar = String(b.anahtar ?? '').trim() || (s.id === PROVIDER.id ? API_KEY : '');
   const modeller: Partial<Record<Rol, string>> = {};
   for (const r of ROLLER) if (typeof b.modeller?.[r] === 'string' && b.modeller[r].trim()) modeller[r] = b.modeller[r].trim().slice(0, 120);
-  const hamAdres = s.adresGirilir ? String(b.adres ?? '').trim().slice(0, 300) : undefined;
+  const hamAdres = s.adresGirilir
+    ? String(b.adres ?? '').trim().slice(0, 300)
+    : (s.id === 'vertex' && (b.adres === VERTEX_BASE_URL || b.adres === GEMINI_NATIVE_BASE_URL) ? String(b.adres) : undefined);
   const adres = hamAdres ? adresDuzelt(s.id, hamAdres) : undefined;
   if (adres && !/^https?:\/\//.test(adres)) return null;
   return { saglayici: s.id, anahtar, adres, modeller };

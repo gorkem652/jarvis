@@ -60,10 +60,11 @@ function sttTemizle(raw: string, baglam: string[]): string {
 
 /** Gemini yerel ucu audio/webm, ogg, mp4, wav biçimlerinin tamamını doğrudan destekler (OpenAI uyumlu uç webm'i reddeder) */
 async function geminiNativeStt(audio: Buffer, mimeType: string, baglam: string[]): Promise<{ raw: string; model: string }> {
-  const adaylar = [...new Set([STT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'].filter(Boolean))].slice(0, 4);
+  const adaylar = [...new Set([STT_MODEL, 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].filter(Boolean))].slice(0, 4);
+  const base = PROVIDER.id === 'vertex' && BASE_URL ? BASE_URL.replace(/\/+$/, '') : 'https://generativelanguage.googleapis.com/v1beta/models';
   let sonHata = 'Gemini STT hatası';
   for (const model of adaylar) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    const r = await fetch(`${base}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
       signal: AbortSignal.timeout(8_500),
@@ -98,7 +99,7 @@ export async function transcribe(audio: Buffer, mime: string, baglam: string[] =
   const format = audioFormat(mime);
   if (!format) throw new Error(`desteklenmeyen ses biçimi: ${mime}`);
 
-  if (PROVIDER.id === 'gemini') {
+  if (PROVIDER.id === 'gemini' || PROVIDER.id === 'vertex') {
     const { raw, model } = await geminiNativeStt(audio, geminiAudioMime(mime, format), baglam);
     return { text: sttTemizle(raw, baglam), model, ms: Date.now() - t0 };
   }

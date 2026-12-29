@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adresDuzelt, saglayici, type Rol, type Saglayici, type SaglayiciId } from './providers.js';
+import { VERTEX_MODELLER, vertexGenerateContent, vertexStreamContent } from './vertex.js';
 
 // Beyin ayarı: hangi sağlayıcı, hangi anahtar, hangi modeller. Kaynak sırası:
 //   1) server/data/beyin.json (Ayarlar → Beyin'den kaydedilir; gizli, git'e girmez)
@@ -126,6 +127,13 @@ export class RouteLLMError extends Error {
 }
 
 export async function routellm<T = any>(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
+  if (PROVIDER.id === 'vertex' && path === '/chat/completions' && body && typeof body === 'object') {
+    const b = body as Record<string, unknown>;
+    const model = String(b.model || CHAT_MODEL || 'gemini-2.5-flash');
+    const r = await vertexGenerateContent({ baseUrl: BASE_URL, apiKey: API_KEY, model, body: b });
+    if (!r.ok || !r.response) throw new RouteLLMError(r.status, r.errorText || 'Vertex AI hatası');
+    return r.response as unknown as T;
+  }
   const res = await fetch(BASE_URL + path, {
     method,
     headers: { ...yetki(), 'Content-Type': 'application/json' },
@@ -168,9 +176,14 @@ export function geminiReasoningEffort(model: string, derinMi = false): 'minimal'
   return undefined;
 }
 
-/** Güncel aktif Gemini aday listesi: en hızlı ve yüksek kotalı flash-lite modellerinden başlayarak otomatik yedeklenir. */
+/** Güncel aktif Gemini/Vertex aday listesi: en hızlı ve yüksek kotalı modellerden başlayarak otomatik yedeklenir. */
 export function aktifSohbetAdaylari(tercih?: string): string[] {
-  const ilk = tercih || CHAT_MODEL || 'gemini-3.5-flash-lite';
+  const ilk = tercih || CHAT_MODEL || (PROVIDER.id === 'vertex' ? 'gemini-2.5-flash' : 'gemini-3.5-flash-lite');
+  if (PROVIDER.id === 'vertex') {
+    const tekil = [...new Set([ilk, CHAT_MODEL, ...VERTEX_MODELLER].filter(Boolean))];
+    const saglam = tekil.filter(m => !modelBozukMu(m));
+    return saglam.length ? saglam : tekil;
+  }
   if (PROVIDER.id !== 'gemini') return [ilk];
   const ham = [
     /^(gemini-2\.5-flash|gemini-2\.0-flash)$/i.test(ilk) ? 'gemini-3.5-flash-lite' : ilk,
@@ -237,6 +250,16 @@ export interface StreamResult {
  * Sahne JSON'u bu sayede tamamı bitmeden okunmaya başlar (ilk sahne hazır olunca TTS'i başlar).
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
+  if (PROVIDER.id === 'vertex') {
+    const b = body as Record<string, unknown>;
+    const model = String(b.model || CHAT_MODEL || 'gemini-2.5-flash');
+    try {
+      return await vertexStreamContent({ baseUrl: BASE_URL, apiKey: API_KEY, model, body: b, onContent, signal });
+    } catch (e: any) {
+      if (typeof e?.status === 'number') throw new RouteLLMError(e.status, String(e.body || e.message));
+      throw e;
+    }
+  }
   const payload = geminiBodyHazirla(body as Record<string, unknown>);
   const t0 = performance.now();
   const ilkBaytAc = new AbortController();

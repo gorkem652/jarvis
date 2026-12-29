@@ -24,12 +24,20 @@ export function BeyinKurulum({ ilk, onClose, flash }: { ilk: boolean; onClose: (
   useEffect(() => { getBeyin().then(setD).catch(e => setHata(e.message)); }, []);
 
   const ayniSaglayici = !!sec && d?.aktif.saglayici === sec.id && !d.aktif.demo;
-  const istek = () => ({ saglayici: sec!.id, anahtar: anahtar.trim() || undefined, adres: sec!.adresGirilir ? adres.trim() : undefined, modeller });
+  const istek = () => ({
+    saglayici: sec!.id,
+    anahtar: anahtar.trim() || undefined,
+    adres: sec!.adresGirilir ? adres.trim() : (test?.adres || (sec!.id === 'vertex' && adres ? adres.trim() : undefined)),
+    modeller,
+  });
 
   const sec_ = (s: SaglayiciBilgi) => {
     setSec(s); setTest(null); setHata(''); setAnahtar('');
-    setAdres(s.adresGirilir ? (d?.aktif.saglayici === s.id && d.aktif.adres ? d.aktif.adres : s.baseUrl || '') : '');
+    setAdres(s.adresGirilir || s.id === 'vertex' ? (d?.aktif.saglayici === s.id && d.aktif.adres ? d.aktif.adres : s.baseUrl || '') : '');
     setModeller(d?.aktif.saglayici === s.id && !d.aktif.demo ? { chat: d.aktif.modeller.chat } : {});
+    setTimeout(() => {
+      document.querySelector('.bk-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
   };
 
   const dene = async () => {
@@ -38,6 +46,7 @@ export function BeyinKurulum({ ilk, onClose, flash }: { ilk: boolean; onClose: (
     try {
       const t = await testBeyin(istek());
       setTest(t);
+      if (t.adres) setAdres(t.adres);
       if (t.ok) setModeller({ ...t.secilen });
       else {
         if (t.modeller?.length) setModeller(m => ({ ...t.secilen, ...Object.fromEntries(Object.entries(m).filter(([, v]) => v)) }));
@@ -134,7 +143,8 @@ export function BeyinKurulum({ ilk, onClose, flash }: { ilk: boolean; onClose: (
                 <div className="bk-step"><span className="bk-n">2</span><span>Anahtarı buraya yapıştırın (yalnızca bu bilgisayardaki Jarvis sunucusunda saklanır).</span></div>
                 <input
                   type="password" value={anahtar} onChange={e => { setAnahtar(e.target.value); setTest(null); }}
-                  placeholder={ayniSaglayici ? `kayıtlı anahtar ${d?.aktif.anahtar} · boş bırakırsanız aynı kalır` : 'API anahtarı'}
+                  onFocus={e => setTimeout(() => e.target.scrollIntoView({ behavior: 'smooth', block: 'center' }), 180)}
+                  placeholder={ayniSaglayici ? `kayıtlı anahtar ${d?.aktif.anahtar} · boş bırakırsanız aynı kalır` : (sec.id === 'vertex' ? 'Google Cloud / Vertex AI API anahtarı (AQ. veya AIza...)' : 'API anahtarı')}
                   autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus
                 />
               </>
