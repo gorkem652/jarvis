@@ -146,6 +146,7 @@ export default function Mark2(p: Mark2Props) {
   const [headSource, setHeadSource] = useState(headPose.source);
   const rootRef = useRef<HTMLDivElement>(null);
   const [srcAcik, setSrcAcik] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [srcFiltre, setSrcFiltre] = useState<'hepsi' | 'aktif' | 'kapali'>('hepsi');
   const [srcAra, setSrcAra] = useState('');
 
@@ -605,33 +606,79 @@ export default function Mark2(p: Mark2Props) {
       </aside>
 
       <footer className="m2-dock">
+        <AnimatePresence>
+          {toolsOpen && (
+            <>
+              <motion.div
+                className="m2-tools-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setToolsOpen(false)}
+              />
+              <motion.section
+                className="m2-tools-pop"
+                aria-label="Jarvis Modülleri ve Araçlar"
+                initial={{ opacity: 0, y: 14, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 12, scale: 0.97 }}
+                transition={{ duration: 0.16 }}
+              >
+                <div className="m2-tools-h">
+                  <b>MODÜLLER &amp; ARAÇLAR</b>
+                  <button className="m2-src-close" onClick={() => setToolsOpen(false)} aria-label="Kapat">✕</button>
+                </div>
+
+                <div className="m2-tools-sec">
+                  <span>STARK &amp; AR</span>
+                  <div className="m2-tools-grid">
+                    {p.onStark && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onStark?.(); }}><i>🦾</i><b>Stark 3B</b><small>Parçalanabilir modeller</small></button>}
+                    {p.onVisor && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onVisor?.(); }}><i>🎯</i><b>Mark VI Vizör</b><small>Canlı nesne kilitleme</small></button>}
+                    {p.onRadar && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onRadar?.(); }}><i>🛰️</i><b>Gökyüzü Radarı</b><small>Uçaklar · ISS · Starlink</small></button>}
+                    {p.onSketch && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onSketch?.(); }}><i>✍️</i><b>Çiz → 3B / App</b><small>S Pen &amp; havada çizim</small></button>}
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onSky(); }}><i>🌌</i><b>Gece Gökyüzü</b><small>Yıldız &amp; harita</small></button>
+                  </div>
+                </div>
+
+                <div className="m2-tools-sec">
+                  <span>YAPAY ZEKÂ &amp; STÜDYO</span>
+                  <div className="m2-tools-grid">
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onToplanti(); }}><i>👥</i><b>Toplantı</b><small>Jarvis · Friday · Ultron</small></button>
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onUltron(); }}><i>🔴</i><b>Ultron</b><small>Savaş &amp; Göz modu</small></button>
+                    {p.onTahta && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTahta?.(); }}><i>📝</i><b>S-Pen Tahta</b><small>Soru çözümü</small></button>}
+                    {p.onSunum && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onSunum?.(); }}><i>📊</i><b>Sunum</b><small>Otomatik slayt</small></button>}
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onLibrary(); }}><i>📚</i><b>Kitaplık</b><small>Raflar &amp; özetler</small></button>
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onSubmit('Devam et'); }}><i>⏭️</i><b>Devam Et</b><small>Brifingi sürdür</small></button>
+                  </div>
+                </div>
+
+                <div className="m2-tools-sec">
+                  <span>SİSTEM &amp; GÜNLÜK</span>
+                  <div className="m2-tools-grid">
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onPc('sistem'); }}><i>💻</i><b>Bilgisayar</b><small>Görevler &amp; dosyalar</small></button>
+                    {p.onHatirlatici && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onHatirlatici?.('hatirlatici'); }}><i>⏰</i><b>Alarm &amp; Finans</b><small>Hatırlatıcılar</small></button>}
+                    <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onBekci(); }}><i>🛡️</i><b>Bekçi</b><small>Güvenlik denetimi</small></button>
+                    {p.onStand && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onStand?.(); }}><i>🌙</i><b>Stand Modu</b><small>Masaüstü ekranı</small></button>}
+                  </div>
+                </div>
+              </motion.section>
+            </>
+          )}
+        </AnimatePresence>
+
         <form className="m2-cmd" onSubmit={e => { e.preventDefault(); p.onSubmit(p.input); }}>
           <span className="m2-cmd-l">KOMUT</span>
           <input value={p.input} onChange={e => p.setInput(e.target.value)} placeholder="Jarvis'e yazın…" enterKeyHint="send" />
         </form>
         <div className="m2-btns">
           <RoundButton label="Geçmiş" onClick={() => p.onDrawer('gecmis')}><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg></RoundButton>
-          <RoundButton label="Bilgisayar" onClick={() => p.onPc('sistem')}><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5" /><path d="M8 20h8M12 16v4" /></svg></RoundButton>
           <RoundButton label="Fotoğraf" onClick={p.onCamera}><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg></RoundButton>
           <RoundButton label="Kamera" onClick={p.onLiveCamera}><svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2" /><path d="M16 11l5-3v8l-5-3z" /><circle cx="7" cy="10" r="1" /></svg></RoundButton>
           <RoundButton label="Brifing" onClick={() => p.onSubmit('Jarvis, aydınlat beni')}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" /></svg></RoundButton>
           <RoundButton label={p.core === 'listening' ? 'Dinliyor' : 'Konuş'} onClick={p.onMic} big active={p.core === 'listening'}><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></RoundButton>
-          <RoundButton label="Devam" onClick={() => p.onSubmit('Devam et')}><svg viewBox="0 0 24 24"><path d="M6 5l7 7-7 7M13 5l7 7-7 7" /></svg></RoundButton>
           <RoundButton label="Durdur" onClick={p.onStop} disabled={p.core !== 'speaking'}><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" /></svg></RoundButton>
           <RoundButton label="El" onClick={p.onHands}><svg viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V13M8 11.5a1.5 1.5 0 0 0-3 0V14a7 7 0 0 0 7 7h1a6 6 0 0 0 6-6V9.5a1.5 1.5 0 0 0-3 0" /></svg></RoundButton>
-          {p.onStark && <RoundButton label="Stark 3B" onClick={p.onStark}><svg viewBox="0 0 24 24"><path d="M12 2.5l8 4.6v9.8l-8 4.6-8-4.6V7.1zM12 12l8-4.9M12 12L4 7.1M12 12v9.5" /></svg></RoundButton>}
-          {p.onVisor && <RoundButton label="Vizör" onClick={p.onVisor}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg></RoundButton>}
-          {p.onRadar && <RoundButton label="Radar" onClick={p.onRadar}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><path d="M12 12l6.2-6.2" /><circle cx="16.5" cy="7.5" r="1.3" /></svg></RoundButton>}
-          {p.onSketch && <RoundButton label="Çiz→3B" onClick={p.onSketch}><svg viewBox="0 0 24 24"><path d="M3 17.5L14.5 6l3.5 3.5L6.5 21H3zM14 6l2-2 3.5 3.5-2 2M15 18l3-2 3 2v3l-3 1.5L15 21z" /></svg></RoundButton>}
-          <RoundButton label="Toplantı" onClick={p.onToplanti}><svg viewBox="0 0 24 24"><circle cx="7.5" cy="10" r="3.5" /><circle cx="16.5" cy="10" r="3.5" /><path d="M2.5 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5M11.5 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5" /></svg></RoundButton>
-          <RoundButton label="Ultron" onClick={p.onUltron}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.9 2.9M15.8 15.8l2.9 2.9M5.3 18.7l2.9-2.9M15.8 8.2l2.9-2.9" /></svg></RoundButton>
-          {p.onTahta && <RoundButton label="Tahta" onClick={p.onTahta}><svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4zM13 7l4 4" /></svg></RoundButton>}
-          {p.onHatirlatici && <RoundButton label="Alarm" onClick={() => p.onHatirlatici?.('hatirlatici')}><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7" /><path d="M12 9v4l2.5 2M5 3L2 6M19 3l3 3" /></svg></RoundButton>}
-          {p.onStand && <RoundButton label="Stand" onClick={p.onStand}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M9 11h6M8 20h8" /></svg></RoundButton>}
-          {p.onSunum && <RoundButton label="Sunum" onClick={p.onSunum}><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20l4-4 4 4M7 10h4M7 13h7" /></svg></RoundButton>}
-          <RoundButton label="Bekçi" onClick={p.onBekci}><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg></RoundButton>
-          <RoundButton label="Gökyüzü" onClick={p.onSky}><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z" /><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5 15.5l.6 1.4 1.4.6-1.4.6L5 19.5l-.6-1.4-1.4-.6 1.4-.6z" /></svg></RoundButton>
-          <RoundButton label="Kitaplık" onClick={p.onLibrary}><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM9 4h3v16H9z" /><path d="M14.5 5.2l2.9-.8 3.6 15-2.9.8z" /></svg></RoundButton>
+          <RoundButton label="Modüller" onClick={() => setToolsOpen(v => !v)} active={toolsOpen}><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg></RoundButton>
           <RoundButton label="Ayarlar" onClick={() => p.onDrawer('ayarlar')}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></svg></RoundButton>
         </div>
       </footer>

@@ -254,18 +254,22 @@ export default function StarkWorkshop({ initialModel = 'kask', onClose, onAskJar
         setHandHint('🖐️ El takibi hazırlanıyor…');
         const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
         const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+        let modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+        try {
+          const hr = await fetch('/models/hand_landmarker.task', { method: 'HEAD' });
+          if (hr.ok && !(hr.headers.get('content-type') || '').includes('text/html')) modelAssetPath = '/models/hand_landmarker.task';
+        } catch {}
         let hl: Awaited<ReturnType<typeof HandLandmarker.createFromOptions>> | null = null;
-        for (const modelAssetPath of ['/models/hand_landmarker.task', 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task']) {
+        const delegates: ('CPU' | 'GPU')[] = /Android/i.test(navigator.userAgent) ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
+        for (const delegate of delegates) {
           try {
             hl = await HandLandmarker.createFromOptions(vision, {
-              baseOptions: { modelAssetPath, delegate: 'GPU' },
+              baseOptions: { modelAssetPath, delegate },
               runningMode: 'VIDEO',
               numHands: 2,
             });
             break;
-          } catch {
-            // yedek
-          }
+          } catch {}
         }
         if (!hl || dead) return;
         setHandHint('✋ Tek el: 360° çevir · 🙌 İki el aç: parçaları havada patlat');
