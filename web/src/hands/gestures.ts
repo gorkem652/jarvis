@@ -16,6 +16,7 @@ export type Gesture =
   | 'shaka' // 🤙 Thor yıldırımı (başparmak + serçe açık, diğer 3 parmak kapalı)
   | 'tabanca' // 🔫 Iron Man lazeri (başparmak dışa açık + işaret parmağı L şeklinde)
   | 'dortparmak' // 🔮 Scarlet Witch kaos büyüsü (4 parmak açık, başparmak avuçta kapalı)
+  | 'ortaparmak' // 🛡️ Kaptan Amerika metalik vibranyum kalkanı (yalnızca orta parmak açık)
   | 'diger';
 
 export const GESTURE_LABEL: Record<Gesture, string> = {
@@ -30,6 +31,7 @@ export const GESTURE_LABEL: Record<Gesture, string> = {
   shaka: '🤙 thor yıldırım',
   tabanca: '🔫 iron man lazer',
   dortparmak: '🔮 scarlet witch',
+  ortaparmak: '🛡️ kaptan amerika',
   diger: '—',
 };
 
@@ -82,6 +84,7 @@ export function analyze(p: P[], wasPinching = false, wasSnapReady = false): Hand
   let gesture: Gesture = 'diger';
   const folded4 = !idx && !midF && !ring && !pinky;
   const folded3 = !midF && !ring && !pinky;
+  const onlyMiddle = midF && !idx && !ring && !pinky;
   // 👍: parmaklar kapalı, başparmak açık ve yukarı bakıyor
   const tv = { x: p[4].x - p[2].x, y: p[4].y - p[2].y };
   const thumbUp = (folded4 || (folded3 && d(p[8], p[0]) < size * 1.25)) && thumb &&
@@ -89,7 +92,7 @@ export function analyze(p: P[], wasPinching = false, wasSnapReady = false): Hand
     p[4].y < Math.min(p[9].y, p[13].y, p[17].y) - size * 0.12;
   // 🤏: başparmak ile işaret ucu yakın (histerezis ile gezegen bırakılmaz)
   const pinchLimit = wasPinching ? 0.52 : 0.43;
-  const pinching = pinch < pinchLimit && d(p[8], p[0]) > size * 0.76 && (midF || ring || pinky || d(p[8], p[5]) > size * 0.32);
+  const pinching = !onlyMiddle && pinch < pinchLimit && d(p[8], p[0]) > size * 0.76 && (midF || ring || pinky || d(p[8], p[5]) > size * 0.32);
   // 🫰: başparmak ile orta parmak ucu birleşik, işaret ucu ayrı (Thanos parmak şıklatma)
   const snapLimit = wasSnapReady ? 0.48 : 0.38;
   const snapReady = !pinching && snapDist < snapLimit && pinch > 0.48 && d(p[12], p[0]) > size * 0.78;
@@ -97,6 +100,7 @@ export function analyze(p: P[], wasPinching = false, wasSnapReady = false): Hand
   const fingerGun = thumb && idx && !midF && !ring && !pinky && d(p[4], p[6]) > size * 0.68;
 
   if (thumbUp) gesture = 'basparmak';
+  else if (onlyMiddle && !snapReady) gesture = 'ortaparmak';
   else if (pinching) gesture = 'cimdik';
   else if (snapReady) gesture = 'siklat';
   else if (idx && midF && ring && pinky) gesture = thumbTucked ? 'dortparmak' : 'acik';

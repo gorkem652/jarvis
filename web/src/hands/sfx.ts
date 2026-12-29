@@ -219,6 +219,14 @@ export class Sfx {
     [165, 247.5, 311.1].forEach((f, i) => this.tone(f, 0.7, 0.07, 'sine', f * 0.94, i * 0.04));
     this.burst(0.55, 900, 2600, 0.16, 'bandpass', 2.6);
   }
+  /** 🛡️ Kaptan Amerika: metalik vibranyum kalkan tınlaması */
+  capShield() {
+    // Keskin metal darbe + uzun harmonik vibranyum çınlaması
+    this.burst(0.08, 2800, 6200, 0.32, 'bandpass', 2.2);
+    [418, 628, 1046, 1568].forEach((f, i) => {
+      this.tone(f, 0.75 - i * 0.12, 0.095 - i * 0.015, i === 0 ? 'triangle' : 'sine', f * 1.008, i * 0.012);
+    });
+  }
   /** Basılı tutma tamamlandı: HUD onayı */
   // Haber Modu
   /** Kanal jeneriği: iki akor ve parıltı */

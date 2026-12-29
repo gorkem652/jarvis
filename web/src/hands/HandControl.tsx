@@ -1058,6 +1058,7 @@ export default function HandControl(p: HandControlProps) {
               ['🤙', 'Thor Yıldırım'],
               ['🔫', 'Iron Man Lazer'],
               ['🖐️4', 'Scarlet Witch'],
+              ['🖕', 'Kaptan Kalkan'],
               ['✊✊', 'Wakanda Kalkan'],
               ['✋✋', 'Dr. Strange'],
               ['🤏', 'Gezegen'],

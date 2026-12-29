@@ -31,6 +31,7 @@ interface HandFx {
   thor: number;
   laser: number;
   chaos: number;
+  cap: number;
   lastWeb: number;
   sigilPos: SigilState | null;
   holdDone: number;
@@ -76,7 +77,7 @@ export class Controller {
     this.heldBy = null;
     this.shieldK = 0;
     for (const f of this.hfx.values()) {
-      f.fire = 0; f.sigil = 0; f.gauntlet = 0; f.thor = 0; f.laser = 0; f.chaos = 0; f.sigilPos = null;
+      f.fire = 0; f.sigil = 0; f.gauntlet = 0; f.thor = 0; f.laser = 0; f.chaos = 0; f.cap = 0; f.sigilPos = null;
     }
     this.sfx.setRoar(0);
     this.space?.reset();
@@ -122,7 +123,7 @@ export class Controller {
     let f = this.hfx.get(id);
     if (!f) {
       f = {
-        fire: 0, sigil: 0, gauntlet: 0, thor: 0, laser: 0, chaos: 0,
+        fire: 0, sigil: 0, gauntlet: 0, thor: 0, laser: 0, chaos: 0, cap: 0,
         lastWeb: -1e9, sigilPos: null, holdDone: 0, holdFired: -1, holdTick: 0,
       };
       this.hfx.set(id, f);
@@ -215,6 +216,7 @@ export class Controller {
       const wantThor = !!h && h.gesture === 'shaka' && !cap && !quiet(h);
       const wantLaser = !!h && h.gesture === 'tabanca' && !cap && !quiet(h);
       const wantChaos = !!h && h.gesture === 'dortparmak' && !cap && !quiet(h);
+      const wantCap = !!h && h.gesture === 'ortaparmak' && !cap && !quiet(h);
 
       const before = f.fire;
       f.fire = Math.max(0, Math.min(1, f.fire + (wantFire ? dt * 4.2 : -dt * 6)));
@@ -270,6 +272,15 @@ export class Controller {
         for (const hp of cHits) extraHits.push({ x: hp.x, y: hp.y, r: 52 });
       }
 
+      // 🛡️ Kaptan Amerika Metalik Vibranyum Kalkanı (yalnızca orta parmak açık, %100 opak)
+      const capB = f.cap;
+      f.cap = Math.max(0, Math.min(1, f.cap + (wantCap ? dt * 7.5 : -dt * 6.5)));
+      if (capB === 0 && f.cap > 0) this.sfx.capShield();
+      if (h && f.cap > 0) {
+        const cp = fx.captainAmericaShield(h.pts, h.shape.size, h.shape.roll, f.cap);
+        extraHits.push({ x: cp.x, y: cp.y, r: Math.max(105, h.shape.size * 1.52) });
+      }
+
       // 🤟 Spider-Man: örümcek elini tutarken her 720 ms'de yeni ağ atabilsin (ilk geçişte anında atar)
       if (h && h.gesture === 'orumcek' && !cap && !quiet(h) && now - f.lastWeb > 720) {
         const hit = fx.shootWeb(h.pts, h.shape.size);
@@ -278,7 +289,7 @@ export class Controller {
         extraHits.push({ x: hit.x, y: hit.y, r: Math.max(85, h.shape.size * 1.1) });
       }
 
-      if (!h && f.fire === 0 && f.sigil === 0 && f.gauntlet === 0 && f.thor === 0 && f.laser === 0 && f.chaos === 0) {
+      if (!h && f.fire === 0 && f.sigil === 0 && f.gauntlet === 0 && f.thor === 0 && f.laser === 0 && f.chaos === 0 && f.cap === 0) {
         this.hfx.delete(id);
       }
     }
@@ -395,7 +406,9 @@ export class Controller {
                     ? '🔫 iron man lazer'
                     : live.some(h => h.gesture === 'dortparmak')
                       ? '🔮 scarlet witch'
-                      : fx.planet
+                      : live.some(h => h.gesture === 'ortaparmak')
+                        ? '🛡️ kaptan amerika'
+                        : fx.planet
                         ? (fx.planet.held ? 'gezegen' : 'gezegen · serbest')
                         : twoOpen
                           ? 'dr. strange mühür'

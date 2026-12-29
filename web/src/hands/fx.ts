@@ -5,6 +5,7 @@
 //  · Şimşek         : iki işaret parmağı arasında elektrik
 //  · İz             : tek işaret parmağının ışık izi
 import type { P } from './gestures';
+import { buildCapShieldSprite, drawCapShield } from './capShield';
 
 const TAU = Math.PI * 2;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -302,6 +303,9 @@ export class Fx {
   private ribbons: { pts: P[]; k: number }[] = [];
   /** ❌ Wakanda / Kaptan Amerika Vibranyum Kalkanı */
   private shields: { x: number; y: number; r: number; k: number; cap: boolean }[] = [];
+  /** 🛡️ Orta parmak: %100 opak fırçalanmış metalik Kaptan Amerika kalkanı */
+  private capShields: { x: number; y: number; r: number; roll: number; k: number }[] = [];
+  private capSprite: HTMLCanvasElement | null = null;
   /** 🌀 Dr. Strange tek el rün halkaları */
   private extraSigils: SigilState[] = [];
   private fire: HTMLCanvasElement[];
@@ -625,6 +629,15 @@ export class Fx {
         life: 0, max: rnd(0.22, 0.55), size: rnd(5, 11), pal: 'cyan', spr, drag: 2.2, rise: 0, wobble: 0,
       });
     }
+  }
+
+  /** 🛡️ Orta parmak: %100 opak, saydam olmayan fırçalanmış metalik Kaptan Amerika Vibranyum Kalkanı */
+  captainAmericaShield(pts: P[], size: number, roll: number, k: number): P {
+    const cx = pts[9].x * 0.52 + pts[12].x * 0.28 + pts[0].x * 0.20;
+    const cy = pts[9].y * 0.52 + pts[12].y * 0.28 + pts[0].y * 0.20;
+    const r = Math.max(105, size * 1.52);
+    this.capShields.push({ x: cx, y: cy, r, roll, k });
+    return { x: cx, y: cy };
   }
 
   /** ❌→✋ Wakanda Kinetik Patlama Dalgası (çapraz kollar açılınca biriken mor enerji patlar!) */
@@ -1244,6 +1257,15 @@ export class Fx {
       this.rings[rw++] = r;
     }
     this.rings.length = rw;
+
+    // 🛡️ Kaptan Amerika %100 Opak Fırçalanmış Metalik Kalkan (saydam değil — source-over)
+    if (this.capShields.length) {
+      if (!this.capSprite) this.capSprite = buildCapShieldSprite(512);
+      for (const cs of this.capShields) {
+        drawCapShield(g, cs.x, cs.y, cs.r, cs.roll, cs.k, now, this.capSprite);
+      }
+      this.capShields.length = 0;
+    }
 
     // 🎯 Hedef Avı holografik dronları ve skor HUD'u
     if (this.hedefAvi) {
