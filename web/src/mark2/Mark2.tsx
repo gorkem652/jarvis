@@ -96,6 +96,8 @@ export interface Mark2Props {
   onRadar?: () => void;
   /** Stark Karalama Tahtası (Çiz → 3B / Çalışan Uygulama) */
   onSketch?: () => void;
+  /** 🎮 Stark Efekt Oyun Alanı (7 etkileşimli görsel efekt) */
+  onFxPlay?: () => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -632,6 +634,7 @@ export default function Mark2(p: Mark2Props) {
                 <div className="m2-tools-sec">
                   <span>STARK &amp; AR</span>
                   <div className="m2-tools-grid">
+                    {p.onFxPlay && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onFxPlay?.(); }}><i>🎮</i><b>Efekt Oyun Alanı</b><small>7 canlı görsel efekt</small></button>}
                     {p.onStark && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onStark?.(); }}><i>🦾</i><b>Stark 3B</b><small>Parçalanabilir modeller</small></button>}
                     {p.onVisor && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onVisor?.(); }}><i>🎯</i><b>Mark VI Vizör</b><small>Canlı nesne kilitleme</small></button>}
                     {p.onRadar && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onRadar?.(); }}><i>🛰️</i><b>Gökyüzü Radarı</b><small>Uçaklar · ISS · Starlink</small></button>}

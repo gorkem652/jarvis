@@ -104,13 +104,26 @@ const StarkWorkshop = lazy(() => import('./stark/StarkWorkshop'));
 const Mark6Visor = lazy(() => import('./visor/Mark6Visor'));
 const SkyRadar = lazy(() => import('./radar/SkyRadar'));
 const StarkSketch = lazy(() => import('./sketch/StarkSketch'));
+const FxPlayground = lazy(() => import('./fxplay/FxPlayground'));
+import type { FxModeId } from './fxplay/FxPlayground';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
 const SKETCH_AC = /(karalama\s+tahta|[çc]izimden\s+3b|[çc]izimi\s+canland[ıi]r|stark\s+tahta)/i;
+const FXPLAY_AC = /(efekt\s+oyun|oyun\s+alan[ıi]|s[ıi]v[ıi]\s+plazma|ayna\s+boyutu|mirror\s+dimension|z[ıi]rh[ıi]\s+giy|iron\s*man\s+z[ıi]rh|galaksi\s+kum|tanr[ıi]\s+modu|domain\s+expansion|sonsuz\s+bo[şs]luk|super\s*saiyan|dijital\s+toz|ferrofluid|s[ıi]v[ıi]\s+metal)/i;
+function fxModeSec(t: string): FxModeId {
+  const l = t.toLocaleLowerCase('tr');
+  if (/ayna|mirror/.test(l)) return 'mirror';
+  if (/z[ıi]rh|iron\s*man/.test(l)) return 'armor';
+  if (/galaksi|tanr[ıi]/.test(l)) return 'galaxy';
+  if (/domain|sonsuz|saiyan|aura/.test(l)) return 'domain';
+  if (/toz|matrix/.test(l)) return 'dust';
+  if (/ferro|s[ıi]v[ıi]\s+metal|c[ıi]va/.test(l)) return 'ferro';
+  return 'fluid';
+}
 function starkModelSec(t: string): StarkModelId {
   const l = t.toLocaleLowerCase('tr');
   if (/reakt[öo]r|ark/.test(l)) return 'reaktor';
@@ -260,6 +273,7 @@ export default function App() {
   const [visorOpen, setVisorOpen] = useState(false);
   const [radarOpen, setRadarOpen] = useState(false);
   const [sketchOpen, setSketchOpen] = useState(false);
+  const [fxPlayMode, setFxPlayMode] = useState<FxModeId | null>(null);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
@@ -1407,6 +1421,12 @@ export default function App() {
       speakLine('Stark karalama tahtası hazır efendim. Çiziminizi tek dokunuşla 3B modele ya da çalışan uygulamaya çevirebilirim.');
       return;
     }
+    if (!image && FXPLAY_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setFxPlayMode(fxModeSec(t));
+      speakLine('Efekt oyun alanı açıldı efendim. İyi eğlenceler!');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2271,6 +2291,7 @@ export default function App() {
             onVisor={() => { voice.unlock(); stopHeadTracking(); setVisorOpen(true); }}
             onRadar={() => { voice.unlock(); stopHeadTracking(); setRadarOpen(true); }}
             onSketch={() => { voice.unlock(); stopHeadTracking(); setSketchOpen(true); }}
+            onFxPlay={() => { voice.unlock(); stopHeadTracking(); setFxPlayMode('fluid'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2720,6 +2741,11 @@ export default function App() {
       {sketchOpen && (
         <Suspense fallback={null}>
           <StarkSketch onClose={() => setSketchOpen(false)} />
+        </Suspense>
+      )}
+      {fxPlayMode && (
+        <Suspense fallback={null}>
+          <FxPlayground initialMode={fxPlayMode} onClose={() => setFxPlayMode(null)} />
         </Suspense>
       )}
       {sunumModal && <SunumModu baslangic={sunumModal} onKapat={() => setSunumModal(null)} />}
