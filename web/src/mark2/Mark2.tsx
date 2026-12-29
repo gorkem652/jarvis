@@ -1,7 +1,7 @@
 // Mark 2: yoğun HUD ekranı. Mark 1 ile aynı durum ve veriyi kullanır, yalnızca görünüş farklıdır.
 // İlke: ekrandaki her sayı gerçek bir kaynaktan gelir (TCMB, Open-Meteo, haber kaynakları, RouteLLM, bu cihaz).
 import { AnimatePresence, motion } from 'framer-motion';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Visual } from '../components/Visuals';
 import type { AgendaItem } from '../components/dashboard/agenda';
 import { cityCoord } from '../data/cities';
@@ -10,6 +10,7 @@ import { clockInfo } from '../lib/wake';
 import { EclipseCore3D, EclipseWavePill } from './EclipseCore3D';
 import { Globe, type GlobeMarker } from './Globe';
 import { GyroCore3D } from './GyroCore3D';
+import { headPose, onHeadPose, startHeadTracking, stopHeadTracking } from './headTracker';
 import { HudCore } from './HudCore';
 import { Orbit } from './Orbit';
 import { PrismCore3D } from './PrismCore3D';
@@ -87,6 +88,14 @@ export interface Mark2Props {
   onToplanti(): void;
   /** Ultron (Savaş Modu / Ultron'un Gözü seçimi) */
   onUltron(): void;
+  /** Tony Stark 3B Hologram Atölyesi */
+  onStark?: () => void;
+  /** Mark VI AR Kask Vizörü */
+  onVisor?: () => void;
+  /** Canlı Gökyüzü Radarı (Uçaklar + ISS + Starlink) */
+  onRadar?: () => void;
+  /** Stark Karalama Tahtası (Çiz → 3B / Çalışan Uygulama) */
+  onSketch?: () => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -132,9 +141,48 @@ export default function Mark2(p: Mark2Props) {
   const now = useNow(60_000);
   const st = useClientStats();
   const [hudTema, setHudTema] = useState<HudTema>(loadHudTema);
+  const [headOn, setHeadOn] = useState(headPose.active);
+  const [headLocked, setHeadLocked] = useState(headPose.locked);
+  const [headSource, setHeadSource] = useState(headPose.source);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [srcAcik, setSrcAcik] = useState(false);
   const [srcFiltre, setSrcFiltre] = useState<'hepsi' | 'aktif' | 'kapali'>('hepsi');
   const [srcAra, setSrcAra] = useState('');
+
+  useEffect(() => {
+    return onHeadPose(hp => {
+      setHeadOn(hp.active);
+      setHeadLocked(hp.locked);
+      setHeadSource(hp.source);
+    });
+  }, []);
+
+  // Kafa takibi açıkken HUD panelleri ve ızgara için çok katmanlı 3B pencere paralaksı
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    if (!headOn) {
+      el.style.setProperty('--hx', '0');
+      el.style.setProperty('--hy', '0');
+      el.style.setProperty('--hz', '0');
+      return;
+    }
+    let raf = 0;
+    const tick = () => {
+      el.style.setProperty('--hx', headPose.x.toFixed(4));
+      el.style.setProperty('--hy', headPose.y.toFixed(4));
+      el.style.setProperty('--hz', headPose.z.toFixed(4));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [headOn]);
+
+  const toggleHeadTrack = () => {
+    if (headPose.active) stopHeadTracking();
+    else void startHeadTracking();
+  };
+
   const toggleHudTema = () => {
     setHudTema(prev => {
       const next = HUD_TEMA_SIRA[(HUD_TEMA_SIRA.indexOf(prev) + 1) % HUD_TEMA_SIRA.length];
@@ -192,7 +240,7 @@ export default function Mark2(p: Mark2Props) {
   const acikGorevler = (p.pc?.gorevler ?? []).filter(g => !g.tamam);
 
   return (
-    <div className={`mk2${hudTema === 'eclipse' ? ' m2-obsidian m2-eclipse' : hudTema === 'obsidian' ? ' m2-obsidian' : hudTema === 'prizm' ? ' m2-obsidian m2-prizm' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
+    <div ref={rootRef} className={`mk2${headOn ? ' m2-head3d' : ''}${hudTema === 'eclipse' ? ' m2-obsidian m2-eclipse' : hudTema === 'obsidian' ? ' m2-obsidian' : hudTema === 'prizm' ? ' m2-obsidian m2-prizm' : ''} m2-state-${p.core}${hasVisual ? ' with-visual' : ''}`}>
       <div className="m2-bg"><div className="m2-grid" /><div className="m2-rings-bg" /><div className="m2-vig" /></div>
 
       <header className="m2-top">
@@ -211,6 +259,13 @@ export default function Mark2(p: Mark2Props) {
           </div>
           <DayRuler day={now.getDate()} month={now.getMonth()} year={now.getFullYear()} />
           <div className="m2-top-r">
+            <button
+              className={`m2-tema-btn m2-head-btn${headOn ? ' on' : ''}${headLocked ? ' locked' : ''}`}
+              onClick={toggleHeadTrack}
+              title="Gözlüksüz 3B Hologram: kafanı oynattıkça kara delik ve HUD gerçek 3B derinlikle kayar"
+            >
+              {headOn ? (headSource === 'gyro' ? '🧭 3B JİRO' : headLocked ? '👁️ 3B KİLİTLİ' : '👁️ 3B ARANIYOR') : '👁️ 3B HOLO'}
+            </button>
             <button
               className="m2-tema-btn"
               onClick={toggleHudTema}
@@ -564,6 +619,10 @@ export default function Mark2(p: Mark2Props) {
           <RoundButton label="Devam" onClick={() => p.onSubmit('Devam et')}><svg viewBox="0 0 24 24"><path d="M6 5l7 7-7 7M13 5l7 7-7 7" /></svg></RoundButton>
           <RoundButton label="Durdur" onClick={p.onStop} disabled={p.core !== 'speaking'}><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" /></svg></RoundButton>
           <RoundButton label="El" onClick={p.onHands}><svg viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V13M8 11.5a1.5 1.5 0 0 0-3 0V14a7 7 0 0 0 7 7h1a6 6 0 0 0 6-6V9.5a1.5 1.5 0 0 0-3 0" /></svg></RoundButton>
+          {p.onStark && <RoundButton label="Stark 3B" onClick={p.onStark}><svg viewBox="0 0 24 24"><path d="M12 2.5l8 4.6v9.8l-8 4.6-8-4.6V7.1zM12 12l8-4.9M12 12L4 7.1M12 12v9.5" /></svg></RoundButton>}
+          {p.onVisor && <RoundButton label="Vizör" onClick={p.onVisor}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg></RoundButton>}
+          {p.onRadar && <RoundButton label="Radar" onClick={p.onRadar}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><path d="M12 12l6.2-6.2" /><circle cx="16.5" cy="7.5" r="1.3" /></svg></RoundButton>}
+          {p.onSketch && <RoundButton label="Çiz→3B" onClick={p.onSketch}><svg viewBox="0 0 24 24"><path d="M3 17.5L14.5 6l3.5 3.5L6.5 21H3zM14 6l2-2 3.5 3.5-2 2M15 18l3-2 3 2v3l-3 1.5L15 21z" /></svg></RoundButton>}
           <RoundButton label="Toplantı" onClick={p.onToplanti}><svg viewBox="0 0 24 24"><circle cx="7.5" cy="10" r="3.5" /><circle cx="16.5" cy="10" r="3.5" /><path d="M2.5 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5M11.5 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5" /></svg></RoundButton>
           <RoundButton label="Ultron" onClick={p.onUltron}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.9 2.9M15.8 15.8l2.9 2.9M5.3 18.7l2.9-2.9M15.8 8.2l2.9-2.9" /></svg></RoundButton>
           {p.onTahta && <RoundButton label="Tahta" onClick={p.onTahta}><svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4zM13 7l4 4" /></svg></RoundButton>}

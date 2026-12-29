@@ -1,0 +1,247 @@
+.vz-root {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  background: #020408;
+  color: #f8eed9;
+  font-family: 'Rajdhani', 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+.vz-vid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vz-vid.mirror { transform: scaleX(-1); }
+
+.vz-hud {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+.vz-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 48%, rgba(4, 10, 18, 0.72) 100%);
+  box-shadow: inset 0 0 0 2px rgba(240, 190, 106, 0.25);
+}
+.vz-horizon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(72vw, 560px);
+  height: 2px;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-between;
+  transition: transform 0.08s linear;
+}
+.vz-hl, .vz-hr {
+  width: 28%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(94, 242, 255, 0.72), transparent);
+}
+
+.vz-lockbox {
+  position: absolute;
+  border: 2px solid #f0be6a;
+  border-radius: 10px;
+  box-shadow: 0 0 24px rgba(240, 190, 106, 0.4), inset 0 0 18px rgba(240, 190, 106, 0.14);
+  pointer-events: none;
+  transition: all 0.35s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.vz-locktag {
+  position: absolute;
+  top: -24px;
+  left: 0;
+  background: rgba(12, 16, 22, 0.88);
+  border: 1px solid #f0be6a;
+  color: #f6cf86;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 2px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.vz-reticle {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: left 0.2s, top 0.2s;
+}
+.vz-r1, .vz-r2 {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px dashed rgba(240, 190, 106, 0.9);
+  animation: vz-spin 11s linear infinite;
+}
+.vz-r2 {
+  inset: 14px;
+  border: 1.5px solid rgba(94, 242, 255, 0.85);
+  border-left-color: transparent;
+  border-right-color: transparent;
+  animation: vz-spin 5s linear infinite reverse;
+}
+.vz-reticle.busy .vz-r1 { animation-duration: 1.6s; border-color: #5ef2ff; }
+.vz-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff4d2;
+  box-shadow: 0 0 12px #f0be6a;
+  transform: translate(-50%, -50%);
+}
+.vz-laser {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #5ef2ff, #f0be6a, #5ef2ff, transparent);
+  box-shadow: 0 0 22px #5ef2ff;
+  animation: vz-sweep 1.2s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes vz-spin { to { transform: rotate(360deg); } }
+@keyframes vz-sweep { from { top: 14%; } to { top: 82%; } }
+
+.vz-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  padding: max(14px, env(safe-area-inset-top)) 16px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 5;
+}
+.vz-pill {
+  pointer-events: auto;
+  background: rgba(8, 12, 20, 0.78);
+  border: 1px solid rgba(240, 190, 106, 0.42);
+  backdrop-filter: blur(12px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+}
+.vz-pill b { color: #f0be6a; }
+.vz-btns { display: flex; gap: 7px; flex-wrap: wrap; pointer-events: auto; }
+.vz-btn {
+  background: rgba(8, 12, 20, 0.78);
+  border: 1px solid rgba(240, 190, 106, 0.35);
+  color: #f4ebd8;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+}
+.vz-btn.on { background: rgba(94, 242, 255, 0.22); border-color: #5ef2ff; color: #fff; }
+.vz-btn.close { border-color: rgba(255, 95, 105, 0.48); color: #ffb3ba; }
+
+.vz-card {
+  position: absolute;
+  right: 16px;
+  top: 76px;
+  width: min(335px, calc(100vw - 32px));
+  background: rgba(6, 11, 18, 0.86);
+  border: 1px solid rgba(240, 190, 106, 0.52);
+  border-radius: 14px;
+  padding: 14px 16px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+  z-index: 6;
+}
+.vz-card-h {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+.vz-cat { color: #5ef2ff; }
+.vz-conf { color: #f0be6a; }
+.vz-card h3 { margin: 4px 0 6px; font-size: 20px; color: #fff; }
+.vz-card p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.42; color: rgba(244, 238, 224, 0.9); }
+.vz-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.vz-m {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(240, 190, 106, 0.22);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.vz-m span { display: block; font-size: 10px; color: rgba(240, 190, 106, 0.85); letter-spacing: 0.08em; }
+.vz-m b { font-size: 13px; color: #fff; }
+
+.vz-err {
+  position: absolute;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  background: rgba(120, 18, 28, 0.88);
+  border: 1px solid #ff6b7a;
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  z-index: 7;
+}
+
+.vz-foot {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  background: linear-gradient(to top, rgba(2, 5, 10, 0.92), transparent);
+  z-index: 5;
+}
+.vz-modes { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
+.vz-mbtn {
+  background: rgba(10, 15, 24, 0.8);
+  border: 1px solid rgba(240, 190, 106, 0.28);
+  color: #e8dec8;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.vz-mbtn.on { background: rgba(240, 190, 106, 0.24); border-color: #f0be6a; color: #fff; }
+.vz-scanbtn {
+  background: linear-gradient(135deg, #f0be6a, #c78b2d);
+  color: #0b0d12;
+  border: none;
+  padding: 11px 28px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 0 28px rgba(240, 190, 106, 0.45);
+}
+.vz-scanbtn:disabled { opacity: 0.6; }
+.vz-tip { font-size: 12px; color: rgba(235, 224, 200, 0.72); }

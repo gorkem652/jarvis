@@ -100,6 +100,26 @@ const SavasModu = lazy(() => import('./ultron/SavasModu'));
 const UltronGozu = lazy(() => import('./ultron/goz/UltronGozu'));
 const UltronKayit = lazy(() => import('./ultron/UltronKayit'));
 const UltronSecici = lazy(() => import('./ultron/UltronSecici'));
+const StarkWorkshop = lazy(() => import('./stark/StarkWorkshop'));
+const Mark6Visor = lazy(() => import('./visor/Mark6Visor'));
+const SkyRadar = lazy(() => import('./radar/SkyRadar'));
+const StarkSketch = lazy(() => import('./sketch/StarkSketch'));
+import type { StarkModelId } from './stark/models';
+import { stopHeadTracking } from './mark2/headTracker';
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası */
+const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
+const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
+const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
+const SKETCH_AC = /(karalama\s+tahta|[çc]izimden\s+3b|[çc]izimi\s+canland[ıi]r|stark\s+tahta)/i;
+function starkModelSec(t: string): StarkModelId {
+  const l = t.toLocaleLowerCase('tr');
+  if (/reakt[öo]r|ark/.test(l)) return 'reaktor';
+  if (/jet|turbofan/.test(l)) return 'jet';
+  if (/kalp|anatom/.test(l)) return 'kalp';
+  if (/dna|genetik|sarmal/.test(l)) return 'dna';
+  if (/v8|piston|araba/.test(l)) return 'v8';
+  return 'kask';
+}
 /** ?el=1 açılışta el kontrolünü açar, ?el=demo kamerasız sentetik ellerle gösterir */
 const EL_PARAM = ((q: string | null) => (q === 'demo' ? 'demo' : q === '1' || q === 'kamera' ? 'kamera' : null))(new URLSearchParams(location.search).get('el'));
 /** "Jarvis, el kontrolünü aç / kapat" — sunucuya gitmeden arayüzde karşılanır */
@@ -236,6 +256,10 @@ export default function App() {
   const openPc = useCallback((sekme: PcSekme = 'sistem') => { setPcTab(sekme); setPcOpen(true); }, []);
   // Tablet & Günlük Ekstralar: S-Pen Beyaz Tahta, Hatırlatıcı/Finans, Başucu Stand Modu, Eller Serbest "Hey Jarvis"
   const [tahtaAcik, setTahtaAcik] = useState(false);
+  const [starkModel, setStarkModel] = useState<StarkModelId | null>(null);
+  const [visorOpen, setVisorOpen] = useState(false);
+  const [radarOpen, setRadarOpen] = useState(false);
+  const [sketchOpen, setSketchOpen] = useState(false);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
@@ -1358,6 +1382,31 @@ export default function App() {
       else { voice.stop(); void toplantiKes(null); }
       return;
     }
+    if (!image && STARK_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      const m = starkModelSec(t);
+      setStarkModel(m);
+      speakLine('Stark 3B hologram atölyesi hazır efendim. İki elinizle parçaları havada ayırabilirsiniz.');
+      return;
+    }
+    if (!image && VISOR_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setVisorOpen(true);
+      speakLine('Mark 6 kask vizörü devrede efendim. Kilitlemek istediğiniz nesneye dokunun.');
+      return;
+    }
+    if (!image && RADAR_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setRadarOpen(true);
+      speakLine('Canlı gökyüzü radarı açıldı efendim. Çevrenizdeki uçaklar, ISS ve Starlink uyduları taranıyor.');
+      return;
+    }
+    if (!image && SKETCH_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setSketchOpen(true);
+      speakLine('Stark karalama tahtası hazır efendim. Çiziminizi tek dokunuşla 3B modele ya da çalışan uygulamaya çevirebilirim.');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2217,7 +2266,11 @@ export default function App() {
             onHome={() => setHomeOpen(o => !o)}
             pc={pc}
             onPc={openPc}
-            onHands={toggleHands}
+            onHands={() => { stopHeadTracking(); toggleHands(); }}
+            onStark={() => { voice.unlock(); stopHeadTracking(); setStarkModel('kask'); }}
+            onVisor={() => { voice.unlock(); stopHeadTracking(); setVisorOpen(true); }}
+            onRadar={() => { voice.unlock(); stopHeadTracking(); setRadarOpen(true); }}
+            onSketch={() => { voice.unlock(); stopHeadTracking(); setSketchOpen(true); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2645,6 +2698,30 @@ export default function App() {
       )}
 
       {tahtaAcik && <BeyazTahta onGonder={(soru, img) => void submit(soru, img)} onKapat={() => setTahtaAcik(false)} />}
+      {starkModel && (
+        <Suspense fallback={null}>
+          <StarkWorkshop
+            initialModel={starkModel}
+            onClose={() => setStarkModel(null)}
+            onAskJarvis={prompt => { setStarkModel(null); void submit(prompt); }}
+          />
+        </Suspense>
+      )}
+      {visorOpen && (
+        <Suspense fallback={null}>
+          <Mark6Visor onClose={() => setVisorOpen(false)} />
+        </Suspense>
+      )}
+      {radarOpen && (
+        <Suspense fallback={null}>
+          <SkyRadar onClose={() => setRadarOpen(false)} />
+        </Suspense>
+      )}
+      {sketchOpen && (
+        <Suspense fallback={null}>
+          <StarkSketch onClose={() => setSketchOpen(false)} />
+        </Suspense>
+      )}
       {sunumModal && <SunumModu baslangic={sunumModal} onKapat={() => setSunumModal(null)} />}
       {hermesAcik && <HermesPanel canliAdimlar={hermesAdimlar} onMesaj={flash} onKapat={() => setHermesAcik(false)} />}
       {mark6Sekme && (

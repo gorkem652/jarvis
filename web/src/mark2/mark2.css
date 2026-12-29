@@ -1013,6 +1013,36 @@
   }
 }
 
+/* 👁️ Gözlüksüz 3B Hologram: kafa takibi açıkken çok katmanlı derinlik paralaksı */
+.mk2.m2-head3d {
+  --hx: 0;
+  --hy: 0;
+  --hz: 0;
+}
+.mk2.m2-head3d .m2-grid {
+  transform: translate3d(calc(var(--hx) * 28px), calc(var(--hy) * -22px), 0) scale(1.06);
+  transition: transform 0.06s linear;
+}
+.mk2.m2-head3d .m2-left,
+.mk2.m2-head3d .m2-right {
+  transform: translate3d(calc(var(--hx) * -10px), calc(var(--hy) * 8px), 0);
+  transition: transform 0.08s linear;
+}
+.mk2.m2-head3d .m2-center {
+  transform: translate3d(calc(var(--hx) * 14px), calc(var(--hy) * -10px), 0);
+  transition: transform 0.08s linear;
+}
+.m2-head-btn.on {
+  border-color: rgba(94, 242, 255, 0.72) !important;
+  color: #bdf7ff !important;
+  box-shadow: 0 0 14px rgba(94, 242, 255, 0.3);
+}
+.m2-head-btn.locked {
+  border-color: rgba(240, 190, 106, 0.9) !important;
+  color: #fff6dc !important;
+  box-shadow: 0 0 16px rgba(240, 190, 106, 0.42);
+}
+
 
 
 

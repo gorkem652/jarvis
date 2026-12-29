@@ -272,13 +272,23 @@ export class Controller {
         for (const hp of cHits) extraHits.push({ x: hp.x, y: hp.y, r: 52 });
       }
 
-      // 🛡️ Kaptan Amerika Metalik Vibranyum Kalkanı (yalnızca orta parmak açık, %100 opak)
+      // 🛡️ Kaptan Amerika Metalik Vibranyum Kalkanı (orta parmak açık: tut + hızlı savurunca fırlat & sektir!)
       const capB = f.cap;
-      f.cap = Math.max(0, Math.min(1, f.cap + (wantCap ? dt * 7.5 : -dt * 6.5)));
+      const flyingThisHand = fx.thrownCap?.handId === id;
+      f.cap = Math.max(0, Math.min(1, f.cap + (wantCap && !flyingThisHand ? dt * 7.5 : -dt * 6.5)));
       if (capB === 0 && f.cap > 0) this.sfx.capShield();
-      if (h && f.cap > 0) {
-        const cp = fx.captainAmericaShield(h.pts, h.shape.size, h.shape.roll, f.cap);
-        extraHits.push({ x: cp.x, y: cp.y, r: Math.max(105, h.shape.size * 1.52) });
+      if (h && f.cap > 0 && !flyingThisHand) {
+        const flickSpeed = Math.hypot(h.vel.x, h.vel.y);
+        if (f.cap > 0.55 && flickSpeed > 780 && !fx.thrownCap) {
+          const cx = h.pts[9].x * 0.52 + h.pts[12].x * 0.28 + h.pts[0].x * 0.20;
+          const cy = h.pts[9].y * 0.52 + h.pts[12].y * 0.28 + h.pts[0].y * 0.20;
+          fx.throwCaptainShield(cx, cy, h.vel.x, h.vel.y, Math.max(105, h.shape.size * 1.52), id);
+          this.sfx.capThrow();
+          f.cap = 0;
+        } else {
+          const cp = fx.captainAmericaShield(h.pts, h.shape.size, h.shape.roll, f.cap);
+          extraHits.push({ x: cp.x, y: cp.y, r: Math.max(105, h.shape.size * 1.52) });
+        }
       }
 
       // 🤟 Spider-Man: örümcek elini tutarken her 720 ms'de yeni ağ atabilsin (ilk geçişte anında atar)
@@ -294,6 +304,18 @@ export class Controller {
       }
     }
     this.sfx.setRoar(roar);
+
+    // Fırlatılmış Kaptan Amerika kalkanının duvar sekmeleri ve ele bumerang dönüşü
+    if (fx.thrownCap) {
+      const owner = this.hands.get(fx.thrownCap.handId) ?? live[0];
+      const hit = fx.stepThrownCap(
+        dt,
+        owner ? owner.shape.palm : null,
+        () => this.sfx.capBounce(),
+        () => this.sfx.capShield(),
+      );
+      if (hit) extraHits.push(hit);
+    }
 
     // 3) Gezegen: çimdikle oluştur/tut, iki çimdikle ger, bırakınca süzülür, hızlı bırakınca fırlar
     let pl = fx.planet;

@@ -45,6 +45,9 @@ import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
 import { ekranCanliCevirVeYorumla, ekranEylemiPlanla, lensAnaliz } from './ekranKontrol.js';
+import { visorTara, type VisorMode } from './visorScan.js';
+import { radarGetir } from './radar.js';
+import { cizimiCanlandir, type SketchTarget } from './starkSketch.js';
 import {
   dersDurum,
   dersSetiSil,
@@ -714,6 +717,55 @@ app.post('/api/asistan/ekran-cevir', async (req, res) => {
     return res.json(sonuc);
   } catch (e: any) {
     return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+// 🎯 Mark VI Kask Vizörü: canlı nesne kilitleme & teknik analiz
+app.post('/api/visor/scan', async (req, res) => {
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
+  if (!imageBase64) return res.status(400).json({ ok: false, error: 'Görüntü gerekli.' });
+  const mode = (['genel', 'fiyat', 'kalori', 'ceviri'].includes(req.body?.mode) ? req.body.mode : 'genel') as VisorMode;
+  try {
+    const sonuc = await visorTara({
+      imageBase64,
+      mimeType: typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'image/jpeg',
+      targetX: Number(req.body?.targetX ?? 0.5),
+      targetY: Number(req.body?.targetY ?? 0.5),
+      mode,
+    });
+    return res.json({ ok: true, sonuc });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// 🛰️ Canlı Gökyüzü Radarı: gerçek ADS-B uçaklar + ISS + Starlink
+app.get('/api/radar', async (req, res) => {
+  try {
+    const lat = Number(req.query?.lat ?? 41.0082);
+    const lon = Number(req.query?.lon ?? 28.9784);
+    const data = await radarGetir(lat, lon);
+    return res.json(data);
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+// ✍️ Stark Karalama Tahtası: çizimi 3B modele veya çalışan HTML5 uygulamasına çevir
+app.post('/api/sketch/transform', async (req, res) => {
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
+  if (!imageBase64) return res.status(400).json({ ok: false, error: 'Çizim görüntüsü gerekli.' });
+  const hedef: SketchTarget = req.body?.hedef === 'app' ? 'app' : '3d';
+  try {
+    const sonuc = await cizimiCanlandir({
+      imageBase64,
+      mimeType: typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'image/png',
+      hedef,
+      not: typeof req.body?.not === 'string' ? req.body.not : undefined,
+    });
+    return res.json({ ok: true, sonuc });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
   }
 });
 

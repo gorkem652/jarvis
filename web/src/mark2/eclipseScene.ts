@@ -4,6 +4,7 @@
 // - Titanyum bezel: LatheGeometry eğimli koyu fırçalanmış titanyum profil (PBR + özel koyu stüdyo yansıması) + altın şeritler.
 // - Dış kılavuz teli, altın düğümler, teknik nişangah ve 3B yıldız tozu gerçek 3B nesnelerdir; kamera paralaksla döner.
 import * as THREE from 'three';
+import { headPose } from './headTracker';
 
 export type EclipseState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -547,8 +548,9 @@ export function createEclipseScene(host: HTMLElement, opts: EclipseSceneOpts): (
 
   // ── Kamera yerleşimi ──
   const target = new THREE.Vector3(0, 0, 0);
-  const placeCamera = (az: number, el: number) => {
-    camera.position.set(Math.sin(az) * Math.cos(el) * camDist, Math.sin(el) * camDist, Math.cos(az) * Math.cos(el) * camDist);
+  const placeCamera = (az: number, el: number, zoom = 1) => {
+    const d = camDist / zoom;
+    camera.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
     camera.rotateZ(-ROLL);
@@ -558,7 +560,7 @@ export function createEclipseScene(host: HTMLElement, opts: EclipseSceneOpts): (
   const fitPts = circlePoints(WIRE_R + 0.55, 72, 'xz').map(p => p.applyAxisAngle(new THREE.Vector3(1, 0, 0), RING_PITCH));
   const fit = () => {
     for (let it = 0; it < 4; it++) {
-      placeCamera(0, ELEV);
+      placeCamera(0, ELEV, 1);
       camera.updateProjectionMatrix();
       let mx = 0;
       let my = 0;
@@ -608,6 +610,7 @@ export function createEclipseScene(host: HTMLElement, opts: EclipseSceneOpts): (
   let smooth = 0;
   let curX = 0;
   let curY = 0;
+  let curZ = 0;
   const curTint = new THREE.Color(1, 1, 1);
   const tgtTint = new THREE.Color(1, 1, 1);
   let slowFrames = 0;
@@ -637,11 +640,19 @@ export function createEclipseScene(host: HTMLElement, opts: EclipseSceneOpts): (
     holeUniforms.uFlow.value = flow;
     holeUniforms.uLevel.value = smooth;
 
-    curX += (targetX - curX) * 0.06;
-    curY += (targetY - curY) * 0.06;
-    const az = curX * 0.22 + Math.sin(time * 0.11) * 0.05;
-    const el = ELEV + curY * 0.07 + Math.sin(time * 0.17) * 0.015;
-    placeCamera(az, el);
+    const hx = headPose.active ? headPose.x : targetX;
+    const hy = headPose.active ? -headPose.y : targetY;
+    const hz = headPose.active ? headPose.z : 0;
+    curX += (hx - curX) * (headPose.active ? 0.14 : 0.06);
+    curY += (hy - curY) * (headPose.active ? 0.14 : 0.06);
+    curZ += (hz - curZ) * 0.10;
+
+    const azScale = headPose.active ? 0.58 : 0.22;
+    const elScale = headPose.active ? 0.22 : 0.07;
+    const az = curX * azScale + Math.sin(time * 0.11) * (headPose.active ? 0.015 : 0.05);
+    const el = Math.max(-0.08, Math.min(0.68, ELEV + curY * elScale + Math.sin(time * 0.17) * 0.012));
+    const zoom = 1 + curZ * 0.26;
+    placeCamera(az, el, zoom);
 
     hole.quaternion.copy(camera.quaternion);
     reticle.quaternion.copy(camera.quaternion);

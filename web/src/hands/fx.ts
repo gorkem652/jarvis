@@ -306,6 +306,13 @@ export class Fx {
   /** 🛡️ Orta parmak: %100 opak fırçalanmış metalik Kaptan Amerika kalkanı */
   private capShields: { x: number; y: number; r: number; roll: number; k: number }[] = [];
   private capSprite: HTMLCanvasElement | null = null;
+  /** 🛡️💨 Fırlatılmış, duvarlardan seken ve bumerang gibi ele dönen metalik kalkan */
+  thrownCap: {
+    x: number; y: number; vx: number; vy: number; r: number;
+    ang: number; spin: number; bounces: number; maxBounces: number;
+    returning: boolean; age: number; handId: string;
+    trail: { x: number; y: number; r: number; ang: number }[];
+  } | null = null;
   /** 🌀 Dr. Strange tek el rün halkaları */
   private extraSigils: SigilState[] = [];
   private fire: HTMLCanvasElement[];
@@ -638,6 +645,99 @@ export class Fx {
     const r = Math.max(105, size * 1.52);
     this.capShields.push({ x: cx, y: cy, r, roll, k });
     return { x: cx, y: cy };
+  }
+
+  /** 🛡️💨 Kalkanı el hızıyla fırlat: duvarlardan 4 kez seker, sonra bumerang gibi ele geri döner! */
+  throwCaptainShield(x: number, y: number, vx: number, vy: number, r: number, handId: string) {
+    const sp = Math.hypot(vx, vy) || 1;
+    const targetSp = Math.max(1350, Math.min(2250, sp * 1.55));
+    this.thrownCap = {
+      x, y,
+      vx: (vx / sp) * targetSp,
+      vy: (vy / sp) * targetSp,
+      r,
+      ang: 0,
+      spin: (vx >= 0 ? 1 : -1) * 18.5,
+      bounces: 0,
+      maxBounces: 4,
+      returning: false,
+      age: 0,
+      handId,
+      trail: [],
+    };
+    this.rings.push({ x, y, r0: r * 0.4, r1: r * 1.75, life: 0, max: 0.28, color: '215,230,255', width: 5.5 });
+    this.popups.push({ x, y: Math.max(90, y - r * 0.8), text: '🛡️ KALKAN FIRLATILDI!', color: '#f8fafc', life: 0, max: 0.85 });
+  }
+
+  /** Fırlatılmış kalkanı 1 kare ilerlet: duvar sekmeleri + 3B perspektif + bumerang dönüşü */
+  stepThrownCap(dt: number, handPos: P | null, onBounce: () => void, onCatch: () => void): (P & { r: number }) | null {
+    const tc = this.thrownCap;
+    if (!tc) return null;
+    tc.age += dt;
+    tc.ang += tc.spin * dt;
+
+    // 3B derinlik hissi: uzağa uçarken hafif küçülür, dönerken tekrar büyür
+    const depthScale = tc.returning
+      ? 0.72 + Math.min(0.28, (tc.age - 0.6) * 0.22)
+      : Math.max(0.68, 1 - tc.age * 0.24);
+    const drawR = tc.r * depthScale;
+
+    tc.trail.push({ x: tc.x, y: tc.y, r: drawR, ang: tc.ang });
+    if (tc.trail.length > 7) tc.trail.shift();
+
+    if (!tc.returning) {
+      tc.x += tc.vx * dt;
+      tc.y += tc.vy * dt;
+
+      const pad = Math.max(46, drawR * 0.65);
+      let bounced = false;
+      let bx = tc.x;
+      let by = tc.y;
+      if (tc.x < pad) { tc.x = pad; tc.vx = Math.abs(tc.vx); bounced = true; bx = 6; }
+      else if (tc.x > this.W - pad) { tc.x = this.W - pad; tc.vx = -Math.abs(tc.vx); bounced = true; bx = this.W - 6; }
+      if (tc.y < pad) { tc.y = pad; tc.vy = Math.abs(tc.vy); bounced = true; by = 6; }
+      else if (tc.y > this.H - pad) { tc.y = this.H - pad; tc.vy = -Math.abs(tc.vy); bounced = true; by = this.H - 6; }
+
+      if (bounced) {
+        tc.bounces++;
+        tc.spin = -tc.spin * 1.04;
+        onBounce();
+        this.shake = Math.max(this.shake, 0.55);
+        this.rings.push({ x: bx, y: by, r0: 18, r1: tc.r * 2.1, life: 0, max: 0.34, color: '220,235,255', width: 7 });
+        this.rings.push({ x: bx, y: by, r0: 10, r1: tc.r * 1.4, life: 0, max: 0.26, color: '235,55,70', width: 4.5 });
+        const sparkSpr = this.sprite([240, 245, 255], 0.28);
+        for (let n = 0; n < 28; n++) {
+          const a = Math.random() * TAU;
+          const sp = rnd(220, 880);
+          this.add({ x: bx, y: by, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rnd(0.22, 0.52), size: rnd(4, 10), pal: 'white', spr: sparkSpr, drag: 2.4, rise: 140, wobble: 0 });
+        }
+        if (tc.bounces >= tc.maxBounces) tc.returning = true;
+      }
+      if (tc.age > 1.35) tc.returning = true;
+    } else {
+      // Bumerang dönüşü: doğrudan elin merkezine (veya el yoksa ekran ortasına) kavisle döner!
+      const tx = handPos ? handPos.x : this.W * 0.5;
+      const ty = handPos ? handPos.y : this.H * 0.52;
+      const dx = tx - tc.x;
+      const dy = ty - tc.y;
+      const distToHand = Math.hypot(dx, dy) || 1;
+      const desiredSp = 1950;
+      const steer = Math.min(1, dt * 8.5);
+      tc.vx = tc.vx * (1 - steer) + (dx / distToHand) * desiredSp * steer;
+      tc.vy = tc.vy * (1 - steer) + (dy / distToHand) * desiredSp * steer;
+      tc.x += tc.vx * dt;
+      tc.y += tc.vy * dt;
+
+      if (distToHand < Math.max(68, tc.r * 0.62) || tc.age > 3.2) {
+        onCatch();
+        this.shake = Math.max(this.shake, 0.42);
+        this.rings.push({ x: tx, y: ty, r0: tc.r * 0.35, r1: tc.r * 2.25, life: 0, max: 0.36, color: '205,232,255', width: 7.5 });
+        this.popups.push({ x: tx, y: Math.max(90, ty - tc.r * 0.85), text: '🛡️ KALKAN YAKALANDI!', color: '#93c5fd', life: 0, max: 0.85 });
+        this.thrownCap = null;
+        return { x: tx, y: ty, r: tc.r * 1.4 };
+      }
+    }
+    return { x: tc.x, y: tc.y, r: drawR * 1.15 };
   }
 
   /** ❌→✋ Wakanda Kinetik Patlama Dalgası (çapraz kollar açılınca biriken mor enerji patlar!) */
@@ -1258,13 +1358,35 @@ export class Fx {
     }
     this.rings.length = rw;
 
-    // 🛡️ Kaptan Amerika %100 Opak Fırçalanmış Metalik Kalkan (saydam değil — source-over)
-    if (this.capShields.length) {
+    // 🛡️ Kaptan Amerika %100 Opak Fırçalanmış Metalik Kalkan (elde tutulan + fırlatılıp seken bumerang)
+    if (this.capShields.length || this.thrownCap) {
       if (!this.capSprite) this.capSprite = buildCapShieldSprite(512);
       for (const cs of this.capShields) {
         drawCapShield(g, cs.x, cs.y, cs.r, cs.roll, cs.k, now, this.capSprite);
       }
       this.capShields.length = 0;
+
+      const tc = this.thrownCap;
+      if (tc) {
+        // Metalik hız izi (kırmızı-gümüş-mavi şerit halkaları)
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < tc.trail.length; i++) {
+          const tr = tc.trail[i];
+          const f = (i + 1) / (tc.trail.length + 1);
+          g.globalAlpha = f * 0.26;
+          g.strokeStyle = i % 2 === 0 ? 'rgba(235,55,70,0.9)' : 'rgba(130,200,255,0.9)';
+          g.lineWidth = 4.5 * f;
+          g.beginPath();
+          g.arc(tr.x, tr.y, tr.r * 0.92, 0, TAU);
+          g.stroke();
+        }
+        g.restore();
+        const depthScale = tc.returning
+          ? 0.72 + Math.min(0.28, (tc.age - 0.6) * 0.22)
+          : Math.max(0.68, 1 - tc.age * 0.24);
+        drawCapShield(g, tc.x, tc.y, tc.r * depthScale, tc.ang, 1, now, this.capSprite);
+      }
     }
 
     // 🎯 Hedef Avı holografik dronları ve skor HUD'u

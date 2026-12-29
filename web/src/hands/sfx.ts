@@ -227,6 +227,19 @@ export class Sfx {
       this.tone(f, 0.75 - i * 0.12, 0.095 - i * 0.015, i === 0 ? 'triangle' : 'sine', f * 1.008, i * 0.012);
     });
   }
+  /** 🛡️💨 Kalkan fırlatma vınlaması */
+  capThrow() {
+    this.burst(0.24, 900, 4800, 0.34, 'bandpass', 1.6);
+    this.tone(280, 0.28, 0.14, 'triangle', 760);
+    this.tone(840, 0.22, 0.07, 'sine', 1320, 0.03);
+  }
+  /** 🛡️💥 Kalkan duvardan sekme: keskin metalik vibranyum çınlaması */
+  capBounce() {
+    this.burst(0.07, 3600, 8200, 0.42, 'bandpass', 2.8);
+    [520, 880, 1480, 2210].forEach((f, i) => {
+      this.tone(f, 0.52 - i * 0.08, 0.11 - i * 0.018, i === 0 ? 'triangle' : 'sine', f * 0.992, i * 0.008);
+    });
+  }
   /** Basılı tutma tamamlandı: HUD onayı */
   // Haber Modu
   /** Kanal jeneriği: iki akor ve parıltı */
