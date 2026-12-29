@@ -5,17 +5,50 @@
 import type { ChatMessage, ChatResponse, ContentPart, StreamResult } from './routellm.js';
 
 export const VERTEX_BASE_URL = 'https://aiplatform.googleapis.com/v1/publishers/google/models';
+export const VERTEX_BETA_BASE_URL = 'https://aiplatform.googleapis.com/v1beta1/publishers/google/models';
 export const GEMINI_NATIVE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export const VERTEX_MODELLER = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-pro',
   'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
   'gemini-3.5-flash',
+  'gemini-2.5-flash-lite',
   'gemini-3-flash-preview',
+  'gemini-2.5-pro',
   'gemini-2.0-flash',
 ];
+
+export function vertexProjectBaseUrl(projectId: string, location = 'global'): string {
+  const pid = projectId.trim().replace(/[^a-zA-Z0-9._:-]/g, '');
+  const loc = location.trim().replace(/[^a-zA-Z0-9-]/g, '') || 'global';
+  const host = loc === 'global' ? 'aiplatform.googleapis.com' : `${loc}-aiplatform.googleapis.com`;
+  return `https://${host}/v1/projects/${encodeURIComponent(pid)}/locations/${encodeURIComponent(loc)}/publishers/google/models`;
+}
+
+export function gecerliVertexAdresiMi(url: string): boolean {
+  return (
+    url === VERTEX_BASE_URL ||
+    url === VERTEX_BETA_BASE_URL ||
+    url === GEMINI_NATIVE_BASE_URL ||
+    /^https:\/\/(?:[a-z0-9-]+-)?aiplatform\.googleapis\.com\/v1(?:beta1)?\/projects\/[a-zA-Z0-9._:-]+\/locations\/[a-z0-9-]+\/publishers\/google\/models$/.test(url)
+  );
+}
+
+/** Google REST API JSON hata gövdesinden insan okunur kısa mesajı ayıklar (anahtar asla dönmez) */
+export function googleHataMesajiAyikla(raw: string): string {
+  const temiz = (raw || '').trim();
+  if (!temiz) return '';
+  try {
+    const parsed = JSON.parse(temiz);
+    const err = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
+    if (err) {
+      const code = err.status || err.code || '';
+      const msg = String(err.message || '').replace(/\s+/g, ' ').trim();
+      return [code, msg].filter(Boolean).join(': ').slice(0, 260);
+    }
+  } catch {}
+  return temiz.replace(/\s+/g, ' ').slice(0, 220);
+}
 
 function schemaTemizle(obj: any): any {
   if (Array.isArray(obj)) return obj.map(schemaTemizle);

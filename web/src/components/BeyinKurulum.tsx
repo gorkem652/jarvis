@@ -147,6 +147,14 @@ export function BeyinKurulum({ ilk, onClose, flash }: { ilk: boolean; onClose: (
                   placeholder={ayniSaglayici ? `kayıtlı anahtar ${d?.aktif.anahtar} · boş bırakırsanız aynı kalır` : (sec.id === 'vertex' ? 'Google Cloud / Vertex AI API anahtarı (AQ. veya AIza...)' : 'API anahtarı')}
                   autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus
                 />
+                {sec.id === 'vertex' && (
+                  <input
+                    value={adres.startsWith('http') ? '' : adres}
+                    onChange={e => { setAdres(e.target.value); setTest(null); }}
+                    placeholder="Google Cloud Proje ID (isteğe bağlı · ör. my-project-123, Express anahtarda boş bırakın)"
+                    autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  />
+                )}
               </>
             )}
             {sec.adresGirilir && (
