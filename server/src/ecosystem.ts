@@ -103,6 +103,15 @@ export function ekosistemAyarAl() {
   };
 }
 
+/** Sunucu içi yardımcı (HTTP'ye asla dönülmez): Code Studio GitHub push için */
+export function githubKimlikAl(): { repo: string; token: string } {
+  const c = yukle().config;
+  return {
+    repo: (c.githubRepo || 'gorkem652/jarvis').trim(),
+    token: (c.githubToken || '').trim(),
+  };
+}
+
 export function ekosistemAyarKaydet(patch: Partial<EcoConfig>) {
   const s = yukle();
   if (typeof patch.imapHost === 'string') s.config.imapHost = patch.imapHost.trim() || 'imap.gmail.com';

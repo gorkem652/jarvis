@@ -98,8 +98,8 @@ export interface Mark2Props {
   onSketch?: () => void;
   /** 🎮 Stark Efekt Oyun Alanı (7 etkileşimli görsel efekt) */
   onFxPlay?: () => void;
-  /** ⚡ Stark Komuta Merkezi (Görev Komutanı, Veri Lab, Otonom Tablet, Ekosistem) */
-  onCommand?: (tab?: 'mission' | 'datalab' | 'tablet' | 'eco') => void;
+  /** ⚡ Stark Komuta Merkezi (Görev Komutanı, Kod Stüdyosu, Veri Lab, Otonom Tablet, Ekosistem) */
+  onCommand?: (tab?: 'mission' | 'studio' | 'datalab' | 'tablet' | 'eco') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -638,6 +638,7 @@ export default function Mark2(p: Mark2Props) {
                     <span>⚡ STARK KOMUTA MERKEZİ</span>
                     <div className="m2-tools-grid">
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('mission'); }}><i>🧠</i><b>Görev Komutanı</b><small>4 ajanlı istihbarat raporu</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('studio'); }}><i>💻</i><b>Kod Stüdyosu</b><small>Canlı oyun &amp; uygulama kodla</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('datalab'); }}><i>⚡</i><b>Veri &amp; Kod Lab</b><small>Kendini onaran analiz</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('tablet'); }}><i>📱</i><b>Otonom Tablet</b><small>Gör · karar ver · uygula</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onCommand?.('eco'); }}><i>🔗</i><b>Ekosistem</b><small>Mail · Takvim · GitHub · PC</small></button>

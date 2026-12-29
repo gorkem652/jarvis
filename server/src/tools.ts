@@ -26,6 +26,7 @@ import {
   takvimEtkinlikEkle,
   takvimGetir,
 } from './ecosystem.js';
+import { studioProjeUret } from './codeStudio.js';
 
 let tabletYayin: ((ev: object) => void) | null = null;
 export function setTabletKontrolYayinci(fn: (ev: object) => void) {
@@ -601,6 +602,21 @@ export const TOOLS = [
       parameters: { type: 'object', properties: {} },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'kod_studyo_uret',
+      description: 'Stark Kod Stüdyosu ile çalışan 2B/3B oyun, web uygulaması, Python/JS script veya başka dilde tam kaynak kod üretip kaydeder. Kullanıcı "bana X oyunu/uygulaması/kodu yaz" dediğinde kullanılır.',
+      parameters: {
+        type: 'object',
+        properties: {
+          istek: { type: 'string', description: 'Kodlanacak oyun, web uygulaması veya programın detaylı tarifi' },
+          mod: { type: 'string', enum: ['web', 'python', 'js', 'source'], description: 'Canlı oyun/site/uygulama için web; Python için python; JS için js; Kotlin/C++/Unity vb. için source' },
+        },
+        required: ['istek'],
+      },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -984,6 +1000,23 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     const r = await githubDurumAl();
     progress(r.ok && r.repo ? `GitHub hazır (${r.repo.ad})` : (r.error || 'GitHub hatası'));
     return JSON.stringify(r);
+  }
+  if (name === 'kod_studyo_uret') {
+    const istek = String(args.istek || '').trim();
+    const mod = ['web', 'python', 'js', 'source'].includes(args.mod) ? args.mod : 'web';
+    progress(`💻 Stark Kod Stüdyosu kodluyor: ${istek.slice(0, 46)}`);
+    const p = await studioProjeUret({ istek, mod });
+    progress(`✓ Hazır: ${p.baslik} (v${p.surum})`);
+    return JSON.stringify({
+      ok: true,
+      id: p.id,
+      baslik: p.baslik,
+      ozet: p.ozet,
+      dosyaAdi: p.dosyaAdi,
+      surum: p.surum,
+      cikti: p.cikti,
+      not: 'Proje Stark Komuta Merkezi → Kod Stüdyosu sekmesine kaydedildi, oradan canlı oynanabilir veya indirilebilir.',
+    });
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }

@@ -533,6 +533,60 @@
   border: 1px solid rgba(240, 190, 106, 0.5);
 }
 
+/* 💻 Stark Kod Stüdyosu Canlı Önizleme */
+.cmd-studio-stage {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.cmd-studio-stage.split {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.cmd-studio-frame-wrap {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(94, 242, 255, 0.35);
+  background: #02040a;
+  height: 500px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+}
+.cmd-studio-frame-wrap.full {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  height: 100dvh;
+  border-radius: 0;
+  border: none;
+}
+.cmd-studio-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #04070d;
+  display: block;
+}
+.cmd-studio-full-exit {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(240, 190, 106, 0.65);
+  background: rgba(5, 9, 18, 0.86);
+  color: #fff4d6;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+}
+
+@media (max-width: 820px) {
+  .cmd-studio-stage.split { grid-template-columns: 1fr; }
+  .cmd-studio-frame-wrap { height: 420px; }
+}
 @media (max-width: 640px) {
   .cmd-header { padding: 11px 13px; }
   .cmd-tabs { padding: 8px 13px; }

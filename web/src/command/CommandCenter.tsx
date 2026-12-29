@@ -8,7 +8,64 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { headers as authHeaders } from '../lib/api';
 import './command.css';
 
-export type CommandTab = 'mission' | 'datalab' | 'tablet' | 'eco';
+export type CommandTab = 'mission' | 'studio' | 'datalab' | 'tablet' | 'eco';
+
+type StudioMode = 'web' | 'python' | 'js' | 'source';
+
+interface StudioProject {
+  id: string;
+  baslik: string;
+  ozet: string;
+  mod: StudioMode;
+  dosyaAdi: string;
+  surum: number;
+  kod: string;
+  cikti?: string;
+  iyilestirmeSayisi: number;
+  sonIstek: string;
+  tarih: string;
+  konusma: string;
+}
+
+const STUDIO_PRESETS: { label: string; mod: StudioMode; istek: string }[] = [
+  {
+    label: '🚀 3B Uzay Savaşı Oyunu',
+    mod: 'web',
+    istek: 'Three.js ile neon yıldızlı 3B uzay savaşı oyunu yap. Dokunmatik joystick + ateş butonu + klavye desteği, düşman dalgaları, lazer ses efektleri, can barı, kombo skoru ve yeniden başlat butonu olsun.',
+  },
+  {
+    label: '🏎️ Neon Drift Yarışı',
+    mod: 'web',
+    istek: 'Cyberpunk gece temalı akıcı dokunmatik kontrollü araba yarışı oyunu yap. Turbo nitro, trafik engelleri, hız göstergesi, en yüksek skor kaydı ve sentetik motor/drift sesleri olsun.',
+  },
+  {
+    label: '♟️ Yapay Zekâlı Satranç',
+    mod: 'web',
+    istek: 'Tam kurallı, şık altın-siyah Stark temalı satranç oyunu yap. Geçerli hamle vurguları, yapay zekâ rakip (minimax), hamle geri alma ve şah-mat algılama olsun.',
+  },
+  {
+    label: '🎛️ Stark Beat Maker & Synth',
+    mod: 'web',
+    istek: 'Web Audio API ile çalışan 16 adımlı davul sequencer + neon piyano/synth pad uygulaması yap. BPM ayarı, hazır ritim şablonları ve canlı ses dalgası görselleştirici olsun.',
+  },
+];
+
+function injectErrorBridge(html: string): string {
+  const bridge = `<script>(function(){function s(m){try{parent.postMessage({type:'jarvis-studio-err',msg:String(m).slice(0,500)},'*');}catch(e){}}window.addEventListener('error',function(e){s((e.message||'Hata')+(e.lineno?' (satır '+e.lineno+')':''));});window.addEventListener('unhandledrejection',function(e){s('Promise: '+(e.reason&&e.reason.message?e.reason.message:e.reason));});})();</script>`;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, m => `${m}${bridge}`);
+  return `${bridge}${html}`;
+}
+
+function downloadTextFile(filename: string, content: string) {
+  const mime = filename.endsWith('.html') ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 interface MissionStepEvent {
   ajan: 'planlayici' | 'arastirmaci' | 'muhendis' | 'tasarimci';
@@ -599,6 +656,142 @@ export default function CommandCenter({ initialTab = 'mission', onClose, onSpeak
     }
   };
 
+  // ── 5) STARK KOD STÜDYOSU STATE & HANDLERS ──
+  const [studioPrompt, setStudioPrompt] = useState('');
+  const [studioEdit, setStudioEdit] = useState('');
+  const [studioMode, setStudioMode] = useState<StudioMode>('web');
+  const [studioBusy, setStudioBusy] = useState(false);
+  const [studioErr, setStudioErr] = useState('');
+  const [studioProjects, setStudioProjects] = useState<StudioProject[]>([]);
+  const [activeProj, setActiveProj] = useState<StudioProject | null>(null);
+  const [studioView, setStudioView] = useState<'preview' | 'split' | 'code'>('preview');
+  const [studioFull, setStudioFull] = useState(false);
+  const [frameKey, setFrameKey] = useState(0);
+  const [runtimeErr, setRuntimeErr] = useState('');
+  const [fixBusy, setFixBusy] = useState(false);
+  const [ghBusy, setGhBusy] = useState(false);
+  const [ghMsg, setGhMsg] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
+  const autoFixedRef = useRef<string>('');
+
+  useEffect(() => {
+    fetch('/api/studio/projects', { headers: authHeaders() })
+      .then(r => r.json())
+      .then(d => {
+        if (d?.ok && Array.isArray(d.projeler)) {
+          setStudioProjects(d.projeler);
+          if (d.projeler.length && !activeProj) setActiveProj(d.projeler[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const runStudioFix = async (proj: StudioProject, errText: string) => {
+    if (fixBusy) return;
+    setFixBusy(true);
+    setStudioErr('');
+    try {
+      const r = await fetch('/api/studio/fix', {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projeId: proj.id, kod: proj.kod, hata: errText }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d?.ok) throw new Error(d?.error || `HTTP ${r.status}`);
+      setActiveProj(d.proje);
+      setStudioProjects(prev => [d.proje, ...prev.filter(x => x.id !== d.proje.id)]);
+      setRuntimeErr('');
+      setFrameKey(k => k + 1);
+    } catch (e: any) {
+      setStudioErr(`Onarım hatası: ${String(e?.message || e)}`);
+    } finally {
+      setFixBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.data?.type === 'jarvis-studio-err' && typeof ev.data.msg === 'string') {
+        const msg = ev.data.msg.slice(0, 400);
+        setRuntimeErr(msg);
+        if (activeProj && activeProj.mod === 'web' && autoFixedRef.current !== `${activeProj.id}:${activeProj.surum}`) {
+          autoFixedRef.current = `${activeProj.id}:${activeProj.surum}`;
+          void runStudioFix(activeProj, msg);
+        }
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [activeProj, fixBusy]);
+
+  const runStudioBuild = async (opts?: { istek?: string; mod?: StudioMode; iterate?: boolean }) => {
+    const iterate = Boolean(opts?.iterate && activeProj);
+    const istek = (opts?.istek ?? (iterate ? studioEdit : studioPrompt)).trim();
+    if (!istek || studioBusy) return;
+    const mod = opts?.mod ?? (iterate ? activeProj!.mod : studioMode);
+    if (!iterate && opts?.istek) setStudioPrompt(opts.istek);
+    if (!iterate && opts?.mod) setStudioMode(opts.mod);
+
+    setStudioBusy(true);
+    setStudioErr('');
+    setRuntimeErr('');
+    setGhMsg(null);
+    try {
+      const r = await fetch('/api/studio/build', {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          istek,
+          mod,
+          mevcutId: iterate ? activeProj!.id : undefined,
+          mevcutKod: iterate ? activeProj!.kod : undefined,
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d?.ok) throw new Error(d?.error || `HTTP ${r.status}`);
+      setActiveProj(d.proje);
+      setStudioProjects(prev => [d.proje, ...prev.filter(x => x.id !== d.proje.id)]);
+      if (iterate) setStudioEdit('');
+      setFrameKey(k => k + 1);
+      setStudioView(d.proje.mod === 'web' ? 'preview' : 'code');
+    } catch (e: any) {
+      setStudioErr(String(e?.message || e));
+    } finally {
+      setStudioBusy(false);
+    }
+  };
+
+  const pushStudioGithub = async () => {
+    if (!activeProj || ghBusy) return;
+    setGhBusy(true);
+    setGhMsg(null);
+    try {
+      const r = await fetch('/api/studio/github', {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projeId: activeProj.id }),
+      });
+      const d = await r.json();
+      if (d?.ok) {
+        setGhMsg({ ok: true, text: 'GitHub deposuna başarıyla yüklendi!', url: d.url });
+      } else {
+        setGhMsg({ ok: false, text: d?.error || 'GitHub yükleme başarısız.' });
+      }
+    } catch (e: any) {
+      setGhMsg({ ok: false, text: String(e?.message || e) });
+    } finally {
+      setGhBusy(false);
+    }
+  };
+
+  const deleteStudioProject = async (id: string) => {
+    await fetch(`/api/studio/projects/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() });
+    setStudioProjects(prev => {
+      const next = prev.filter(p => p.id !== id);
+      if (activeProj?.id === id) setActiveProj(next[0] || null);
+      return next;
+    });
+  };
+
   return (
     <div className="cmd-overlay" role="dialog" aria-label="Stark Komuta Merkezi">
       <div className="cmd-header">
@@ -606,7 +799,7 @@ export default function CommandCenter({ initialTab = 'mission', onClose, onSpeak
           <div className="cmd-logo">⚡</div>
           <div>
             <div className="cmd-title">STARK KOMUTA MERKEZİ</div>
-            <div className="cmd-sub">Otonom Ajanlar · Kendini İyileştiren Kod Lab · Tablet Kontrol · Ekosistem</div>
+            <div className="cmd-sub">Görev Komutanı · Kod Stüdyosu · Veri Lab · Tablet Ajanı · Ekosistem</div>
           </div>
         </div>
         <button className="cmd-close" onClick={onClose}>✕ Kapat</button>
@@ -615,6 +808,9 @@ export default function CommandCenter({ initialTab = 'mission', onClose, onSpeak
       <div className="cmd-tabs">
         <button className={`cmd-tab ${tab === 'mission' ? 'active' : ''}`} onClick={() => setTab('mission')}>
           🧠 Görev Komutanı
+        </button>
+        <button className={`cmd-tab ${tab === 'studio' ? 'active' : ''}`} onClick={() => setTab('studio')}>
+          💻 Kod Stüdyosu
         </button>
         <button className={`cmd-tab ${tab === 'datalab' ? 'active' : ''}`} onClick={() => setTab('datalab')}>
           ⚡ Veri &amp; Kod Lab
@@ -1248,6 +1444,186 @@ export default function CommandCenter({ initialTab = 'mission', onClose, onSpeak
                 <div className="cmd-row" style={{ marginTop: 14 }}>
                   <button className="cmd-btn" onClick={saveEcoConfig}>💾 Bağlantıları Kaydet</button>
                   {cfgSavedMsg && <span style={{ fontSize: 13, color: '#86efac' }}>{cfgSavedMsg}</span>}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ═══════════════════ 5) 💻 STARK KOD STÜDYOSU ═══════════════════ */}
+        {tab === 'studio' && (
+          <>
+            <div className="cmd-card gold">
+              <div className="cmd-section-title">
+                <span>💻 Stark Kod Stüdyosu · AI Yazılım Mühendisi</span>
+                <span className="cmd-badge ok">Canlı Çalıştır + Oto-Onarım + GitHub</span>
+              </div>
+
+              <textarea
+                className="cmd-textarea"
+                placeholder="Ne kodlayayım? Ör: 'Dokunmatik kontrollü 3B uzay savaşı oyunu yap', 'Kişisel bütçe takip uygulaması kodla', 'Python ile şifre üretici script yaz'..."
+                value={studioPrompt}
+                onChange={e => setStudioPrompt(e.target.value)}
+              />
+
+              <div className="cmd-row" style={{ marginTop: 10 }}>
+                <select className="cmd-select" style={{ width: 230 }} value={studioMode} onChange={e => setStudioMode(e.target.value as StudioMode)}>
+                  <option value="web">🎮 Canlı Oyun / Web / 3B Uygulama</option>
+                  <option value="python">🐍 Python Script (Sandbox Testli)</option>
+                  <option value="js">⚡ JavaScript (Sandbox Testli)</option>
+                  <option value="source">📦 Diğer Dil (Kotlin / C++ / Unity / React)</option>
+                </select>
+                <button className="cmd-btn" disabled={studioBusy || !studioPrompt.trim()} onClick={() => runStudioBuild()}>
+                  {studioBusy ? '⚙️ Kodlanıyor & Hazırlanıyor…' : '🚀 Sıfırdan Kodla'}
+                </button>
+              </div>
+
+              <div className="cmd-chips">
+                {STUDIO_PRESETS.map((p, i) => (
+                  <button
+                    key={i}
+                    className="cmd-chip"
+                    disabled={studioBusy}
+                    onClick={() => runStudioBuild({ istek: p.istek, mod: p.mod, iterate: false })}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {studioErr && <div className="cmd-error">⚠ {studioErr}</div>}
+
+            {activeProj && (
+              <div className="cmd-card">
+                <div className="cmd-section-title">
+                  <span>🚀 {activeProj.baslik}</span>
+                  <div className="cmd-row" style={{ gap: 6 }}>
+                    <span className="cmd-badge cyan">v{activeProj.surum}</span>
+                    <span className="cmd-badge">{activeProj.dosyaAdi}</span>
+                    {activeProj.iyilestirmeSayisi > 0 && (
+                      <span className="cmd-badge ok">🛠 {activeProj.iyilestirmeSayisi}x onarıldı</span>
+                    )}
+                  </div>
+                </div>
+                <p style={{ margin: '0 0 10px', fontSize: 13.5, color: '#cbd5e1' }}>{activeProj.ozet}</p>
+
+                <div className="cmd-row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                  <div className="cmd-row" style={{ gap: 6 }}>
+                    {activeProj.mod === 'web' && (
+                      <>
+                        <button className={`cmd-btn sm ${studioView === 'preview' ? '' : 'ghost'}`} onClick={() => setStudioView('preview')}>👁 Canlı</button>
+                        <button className={`cmd-btn sm ${studioView === 'split' ? '' : 'ghost'}`} onClick={() => setStudioView('split')}>◫ Bölünmüş</button>
+                        <button className={`cmd-btn sm ${studioView === 'code' ? '' : 'ghost'}`} onClick={() => setStudioView('code')}>💻 Kod</button>
+                        <button className="cmd-btn secondary sm" onClick={() => setStudioFull(true)}>⛶ Tam Ekran Oyna</button>
+                        <button className="cmd-btn ghost sm" onClick={() => { setRuntimeErr(''); setFrameKey(k => k + 1); }}>↻ Yenile</button>
+                      </>
+                    )}
+                  </div>
+                  <div className="cmd-row" style={{ gap: 6 }}>
+                    <button className="cmd-btn ghost sm" onClick={() => onSpeak?.(activeProj.konusma || activeProj.ozet)}>🔊</button>
+                    <button className="cmd-btn ghost sm" onClick={() => navigator.clipboard?.writeText(activeProj.kod)}>📋 Kopyala</button>
+                    <button className="cmd-btn ghost sm" onClick={() => downloadTextFile(activeProj.dosyaAdi, activeProj.kod)}>⬇ İndir</button>
+                    <button className="cmd-btn secondary sm" disabled={ghBusy} onClick={pushStudioGithub}>
+                      {ghBusy ? '⏳' : '🐙 GitHub’a At'}
+                    </button>
+                  </div>
+                </div>
+
+                {ghMsg && (
+                  <div className={ghMsg.ok ? 'cmd-badge ok' : 'cmd-error'} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span>{ghMsg.text}</span>
+                    {ghMsg.url && (
+                      <a href={ghMsg.url} target="_blank" rel="noreferrer" style={{ color: '#fff', marginLeft: 10 }}>
+                        GitHub’da Aç ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {(runtimeErr || fixBusy) && (
+                  <div className="cmd-error" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span>{fixBusy ? '🛠 Canlı hata yakalandı — Jarvis kodu otomatik onarıyor…' : `⚠ Çalışma hatası: ${runtimeErr}`}</span>
+                    {!fixBusy && runtimeErr && (
+                      <button className="cmd-btn sm" onClick={() => runStudioFix(activeProj, runtimeErr)}>
+                        🛠 Tek Tıkla Onar
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className={`cmd-studio-stage ${activeProj.mod === 'web' && studioView === 'split' ? 'split' : ''}`}>
+                  {activeProj.mod === 'web' && (studioView === 'preview' || studioView === 'split') && (
+                    <div className={`cmd-studio-frame-wrap ${studioFull ? 'full' : ''}`}>
+                      {studioFull && (
+                        <button className="cmd-studio-full-exit" onClick={() => setStudioFull(false)}>
+                          ✕ Tam Ekrandan Çık
+                        </button>
+                      )}
+                      <iframe
+                        key={`${activeProj.id}-${activeProj.surum}-${frameKey}`}
+                        title={activeProj.baslik}
+                        className="cmd-studio-iframe"
+                        sandbox="allow-scripts allow-pointer-lock"
+                        srcDoc={injectErrorBridge(activeProj.kod)}
+                      />
+                    </div>
+                  )}
+
+                  {(activeProj.mod !== 'web' || studioView === 'code' || studioView === 'split') && (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {activeProj.cikti && (
+                        <div>
+                          <div className="cmd-section-title"><span>▶ Sandbox Doğrulama Çıktısı</span></div>
+                          <pre className="cmd-code" style={{ color: '#86efac' }}>{activeProj.cikti}</pre>
+                        </div>
+                      )}
+                      <div>
+                        <div className="cmd-section-title"><span>📄 Kaynak Kod ({activeProj.kod.length.toLocaleString('tr-TR')} karakter)</span></div>
+                        <pre className="cmd-code" style={{ maxHeight: 440 }}>{activeProj.kod}</pre>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Mevcut proje üzerinde sonsuz iteratif geliştirme */}
+                <div className="cmd-row" style={{ marginTop: 12 }}>
+                  <input
+                    className="cmd-input"
+                    style={{ flex: 1, minWidth: 220 }}
+                    placeholder="Mevcut proje üzerinde geliştir: ör. 'Zorluğu artır, boss ekle, ses efektlerini güçlendir, temayı neon kırmızı yap'..."
+                    value={studioEdit}
+                    onChange={e => setStudioEdit(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && runStudioBuild({ iterate: true })}
+                  />
+                  <button className="cmd-btn" disabled={studioBusy || !studioEdit.trim()} onClick={() => runStudioBuild({ iterate: true })}>
+                    {studioBusy ? '⏳ Güncelleniyor…' : '✨ Üzerinde Geliştir'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {studioProjects.length > 0 && (
+              <div className="cmd-card">
+                <div className="cmd-section-title"><span>🗂 Kayıtlı Projelerim ({studioProjects.length})</span></div>
+                <div className="cmd-chips">
+                  {studioProjects.map(p => (
+                    <div key={p.id} className="cmd-row" style={{ gap: 4 }}>
+                      <button
+                        className="cmd-chip"
+                        style={activeProj?.id === p.id ? { borderColor: '#f0be6a', color: '#fff4d6' } : undefined}
+                        onClick={() => {
+                          setActiveProj(p);
+                          setRuntimeErr('');
+                          setGhMsg(null);
+                          setStudioView(p.mod === 'web' ? 'preview' : 'code');
+                        }}
+                      >
+                        {p.mod === 'web' ? '🎮' : p.mod === 'python' ? '🐍' : p.mod === 'js' ? '⚡' : '📦'} {p.baslik.slice(0, 36)} (v{p.surum})
+                      </button>
+                      <button className="cmd-btn danger sm" style={{ padding: '4px 8px' }} onClick={() => deleteStudioProject(p.id)} title="Sil">✕</button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

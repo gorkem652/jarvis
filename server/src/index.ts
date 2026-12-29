@@ -62,6 +62,14 @@ import {
   takvimGetir,
 } from './ecosystem.js';
 import {
+  studioGithubaAt,
+  studioHataOnar,
+  studioProjeSil,
+  studioProjeUret,
+  studioProjeleriListele,
+  type StudioMode,
+} from './codeStudio.js';
+import {
   dersDurum,
   dersSetiSil,
   dersSetiUret,
@@ -931,6 +939,58 @@ app.get('/api/eco/github', async (_req, res) => {
     return res.json(await githubDurumAl());
   } catch (e: any) {
     return res.status(500).json({ ok: false, hata: String(e?.message || e).slice(0, 200) });
+  }
+});
+
+// 💻 STARK KOD STÜDYOSU (AI Yazılım Mühendisi · Canlı Web/3B Oyun · İteratif Geliştirme · Auto-Fix · GitHub Push)
+app.get('/api/studio/projects', (_req, res) => {
+  return res.json({ ok: true, projeler: studioProjeleriListele() });
+});
+
+app.delete('/api/studio/projects/:id', (req, res) => {
+  return res.json({ ok: studioProjeSil(String(req.params.id || '')) });
+});
+
+app.post('/api/studio/build', async (req, res) => {
+  const istek = String(req.body?.istek || '').trim().slice(0, 1200);
+  if (!istek) return res.status(400).json({ ok: false, error: 'Ne kodlanacağını yazın.' });
+  const mod: StudioMode = ['web', 'python', 'js', 'source'].includes(req.body?.mod) ? req.body.mod : 'web';
+  try {
+    const proje = await studioProjeUret({
+      istek,
+      mod,
+      mevcutId: typeof req.body?.mevcutId === 'string' ? req.body.mevcutId : undefined,
+      mevcutKod: typeof req.body?.mevcutKod === 'string' ? req.body.mevcutKod : undefined,
+    });
+    return res.json({ ok: true, proje });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 240) });
+  }
+});
+
+app.post('/api/studio/fix', async (req, res) => {
+  const kod = String(req.body?.kod || '');
+  const hata = String(req.body?.hata || '').trim();
+  if (!kod || !hata) return res.status(400).json({ ok: false, error: 'Kod ve hata mesajı gerekli.' });
+  try {
+    const proje = await studioHataOnar({
+      projeId: typeof req.body?.projeId === 'string' ? req.body.projeId : undefined,
+      kod,
+      hata,
+    });
+    return res.json({ ok: true, proje });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 240) });
+  }
+});
+
+app.post('/api/studio/github', async (req, res) => {
+  const projeId = String(req.body?.projeId || '').trim();
+  if (!projeId) return res.status(400).json({ ok: false, error: 'Proje kimliği gerekli.' });
+  try {
+    return res.json(await studioGithubaAt(projeId));
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
   }
 });
 

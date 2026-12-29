@@ -116,9 +116,10 @@ const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[ç
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
 const SKETCH_AC = /(karalama\s+tahta|[çc]izimden\s+3b|[çc]izimi\s+canland[ıi]r|stark\s+tahta)/i;
 const FXPLAY_AC = /(efekt\s+oyun|oyun\s+alan[ıi]|s[ıi]v[ıi]\s+plazma|ayna\s+boyutu|mirror\s+dimension|z[ıi]rh[ıi]\s+giy|iron\s*man\s+z[ıi]rh|galaksi\s+kum|tanr[ıi]\s+modu|domain\s+expansion|sonsuz\s+bo[şs]luk|super\s*saiyan|dijital\s+toz|ferrofluid|s[ıi]v[ıi]\s+metal)/i;
-const COMMAND_AC = /(komuta\s+merkezi|g[öo]rev\s+komutan[ıi]|istihbarat\s+rapor\s+panel|veri\s+(ve\s+kod\s+)?lab|kod\s+lab[ıi]?|otonom\s+tablet\s+ajan|tablet\s+ajan[ıi]n[ıi]\s+a[çc]|ekosistem\s+(panel|merkez))/i;
+const COMMAND_AC = /(komuta\s+merkezi|g[öo]rev\s+komutan[ıi]|kod\s+st[üu]dyo|yaz[ıi]l[ıi]m\s+st[üu]dyo|istihbarat\s+rapor\s+panel|veri\s+(ve\s+kod\s+)?lab|kod\s+lab[ıi]?|otonom\s+tablet\s+ajan|tablet\s+ajan[ıi]n[ıi]\s+a[çc]|ekosistem\s+(panel|merkez))/i;
 function commandTabSec(t: string): CommandTab {
   const l = t.toLocaleLowerCase('tr');
+  if (/kod\s+st[üu]dyo|yaz[ıi]l[ıi]m\s+st[üu]dyo/.test(l)) return 'studio';
   if (/veri|kod\s+lab|analiz\s+lab/.test(l)) return 'datalab';
   if (/tablet\s+ajan/.test(l)) return 'tablet';
   if (/ekosistem|mail|takvim|github/.test(l)) return 'eco';
