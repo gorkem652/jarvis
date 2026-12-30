@@ -102,6 +102,12 @@ export interface Mark2Props {
   onCommand?: (tab?: 'mission' | 'studio' | 'datalab' | 'tablet' | 'eco') => void;
   /** 🌟 Stark Mark VII Suite (3B İkinci Beyin, Video Stüdyosu, Siber Kalkan, 3B Fizik Lab, Canlı Koç, Brifing & Nöbetçi) */
   onMark7?: (tab?: 'brain' | 'video' | 'shield' | 'sim' | 'coach' | 'briefing') => void;
+  /** 🌌 Stark Mark VIII — Dünya, Konser, Zaman Makinesi, S-Pen AI Sanat & 3B Holo-Oyunlar */
+  onWorld?: (tab?: 'globe' | 'audio' | 'time' | 'art' | 'games') => void;
+  /** ⚡ Stark Mark VIII — Yaşam & Üretkenlik (Toplantı, Sözleşme, Finans, Seyahat, Spor) */
+  onLife?: (tab?: 'meeting' | 'contract' | 'finance' | 'travel' | 'health') => void;
+  /** 🤖 Stark Mark VIII — İleri Teknoloji (Çoklu AI Konseyi, Şifreli Kasa, Ağ Radarı, Görsel Akışlar) */
+  onTech?: (tab?: 'council' | 'vault' | 'net' | 'flows') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -658,6 +664,44 @@ export default function Mark2(p: Mark2Props) {
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('sim'); }}><i>🧬</i><b>3B Fizik Lab</b><small>4 canlı mühendislik deneyi</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('coach'); }}><i>🎭</i><b>Canlı Koç</b><small>Dil · Mülakat · Göz teması</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark7?.('briefing'); }}><i>📡</i><b>Stark Brifing</b><small>Günlük özet &amp; nöbetçiler</small></button>
+                    </div>
+                  </div>
+                )}
+
+                {p.onWorld && (
+                  <div className="m2-tools-sec">
+                    <span>🌌 DÜNYA &amp; HOLO-ARENA</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onWorld?.('globe'); }}><i>🌍</i><b>3B Dünya Küresi</b><small>Deprem · ISS · İstihbarat</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onWorld?.('audio'); }}><i>🎵</i><b>3B Konser &amp; DJ</b><small>Mikrofon FFT + synth pad</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onWorld?.('time'); }}><i>⏳</i><b>Zaman Makinesi</b><small>Tarih &amp; gelecek sohbeti</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onWorld?.('art'); }}><i>🎨</i><b>S-Pen AI Sanat</b><small>Eskiz → 6 sanat stili</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onWorld?.('games'); }}><i>🎮</i><b>3B Holo-Oyunlar</b><small>Satranç &amp; Dünya Fethi</small></button>
+                    </div>
+                  </div>
+                )}
+
+                {p.onLife && (
+                  <div className="m2-tools-sec">
+                    <span>⚡ YAŞAM &amp; ÜRETKENLİK</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onLife?.('meeting'); }}><i>🎙️</i><b>Ders &amp; Toplantı</b><small>Canlı not &amp; sınav sorusu</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onLife?.('contract'); }}><i>📄</i><b>Sözleşme Avukatı</b><small>0-100 risk &amp; madde analizi</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onLife?.('finance'); }}><i>💰</i><b>Finans &amp; Portföy</b><small>Canlı kur &amp; hedef simülasyonu</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onLife?.('travel'); }}><i>✈️</i><b>Seyahat Mimarı</b><small>Haritalı rota &amp; cep rehberi</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onLife?.('health'); }}><i>🏋️</i><b>Spor &amp; Beslenme</b><small>Kamera sayacı &amp; kalori</small></button>
+                    </div>
+                  </div>
+                )}
+
+                {p.onTech && (
+                  <div className="m2-tools-sec">
+                    <span>🤖 İLERİ TEKNOLOJİ &amp; OPS</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('council'); }}><i>🧬</i><b>Çoklu AI Konseyi</b><small>3 uzman → ortak karar</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('vault'); }}><i>🔐</i><b>Şifreli Kasa</b><small>AES-256 cihaz içi kasa</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('net'); }}><i>📡</i><b>Ağ &amp; Sensör Lab</b><small>Hız · Ping · Uptime · Sensör</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('flows'); }}><i>🧩</i><b>Görsel Akışlar</b><small>Blok tabanlı otomasyon</small></button>
                     </div>
                   </div>
                 )}

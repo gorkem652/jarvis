@@ -107,12 +107,18 @@ const StarkSketch = lazy(() => import('./sketch/StarkSketch'));
 const FxPlayground = lazy(() => import('./fxplay/FxPlayground'));
 const CommandCenter = lazy(() => import('./command/CommandCenter'));
 const StarkSuite = lazy(() => import('./mark7/StarkSuite'));
+const WorldArenaSuite = lazy(() => import('./mark8/WorldArenaSuite'));
+const LifeProSuite = lazy(() => import('./mark8/LifeProSuite'));
+const TechOpsSuite = lazy(() => import('./mark8/TechOpsSuite'));
 import type { FxModeId } from './fxplay/FxPlayground';
 import type { CommandTab } from './command/CommandCenter';
 import type { Mark7Tab } from './mark7/StarkSuite';
+import type { WorldTab } from './mark8/WorldArenaSuite';
+import type { LifeTab } from './mark8/LifeProSuite';
+import type { TechTab } from './mark8/TechOpsSuite';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII Suite */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII & VIII Süitleri */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
@@ -120,6 +126,32 @@ const SKETCH_AC = /(karalama\s+tahta|[çc]izimden\s+3b|[çc]izimi\s+canland[ıi]
 const FXPLAY_AC = /(efekt\s+oyun|oyun\s+alan[ıi]|s[ıi]v[ıi]\s+plazma|ayna\s+boyutu|mirror\s+dimension|z[ıi]rh[ıi]\s+giy|iron\s*man\s+z[ıi]rh|galaksi\s+kum|tanr[ıi]\s+modu|domain\s+expansion|sonsuz\s+bo[şs]luk|super\s*saiyan|dijital\s+toz|ferrofluid|s[ıi]v[ıi]\s+metal)/i;
 const COMMAND_AC = /(komuta\s+merkezi|g[öo]rev\s+komutan[ıi]|kod\s+st[üu]dyo|yaz[ıi]l[ıi]m\s+st[üu]dyo|istihbarat\s+rapor\s+panel|veri\s+(ve\s+kod\s+)?lab|kod\s+lab[ıi]?|otonom\s+tablet\s+ajan|tablet\s+ajan[ıi]n[ıi]\s+a[çc]|ekosistem\s+(panel|merkez))/i;
 const MARK7_AC = /(ikinci\s+beyin|haf[ıi]za\s+evreni|video\s+st[üu]dyo|fragman\s+st[üu]dyo|siber\s+kalkan|doland[ıi]r[ıi]c[ıi]l[ıi]k\s+kalkan|fizik\s+(lab|sim[üu]lat[öo]r)|r[üu]zgar\s+t[üu]neli|deprem\s+sim[üu]lasyon|konu[şs]ma\s+ko[çc]|m[üu]lakat\s+ko[çc]|ingilizce\s+prati[ğg]|stark\s+brifing|n[öo]bet[çc]i\s+kurallar)/i;
+const WORLD_AC = /(d[üu]nya\s+(k[üu]resi|istihbarat)|konser\s+arena|dj\s+arena|zaman\s+makinesi|sanat\s+st[üu]dyo|eskiz\s+render|holo\s*satran[çc]|holo\s*oyun|d[üu]nya\s+fethi)/i;
+const LIFE_AC = /(ders\s+kaydedici|toplant[ıi]\s+notu|s[öo]zle[şs]me\s+(avukat|analiz|risk)|portf[öo]y\s+komuta|finans\s+komuta|seyahat\s+(mimar|planla)|kalori\s+taray[ıi]c[ıi]|beslenme\s+ko[çc]|tekrar\s+sayac[ıi]|spor\s+ko[çc])/i;
+const TECH_AC = /([çc]oklu\s+ai\s+konsey|ai\s+konsey|[şs]ifreli\s+kasa|stark\s+kasa|h[ıi]z\s+testi|a[ğg]\s+radar|sens[öo]r\s+lab|g[öo]rsel\s+ak[ıi][şs]|otomasyon\s+ak[ıi][şs])/i;
+function worldTabSec(t: string): WorldTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/konser|dj/.test(l)) return 'audio';
+  if (/zaman/.test(l)) return 'time';
+  if (/sanat|eskiz/.test(l)) return 'art';
+  if (/satran[çc]|oyun|fethi/.test(l)) return 'games';
+  return 'globe';
+}
+function lifeTabSec(t: string): LifeTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/s[öo]zle[şs]me/.test(l)) return 'contract';
+  if (/finans|portf[öo]y/.test(l)) return 'finance';
+  if (/seyahat/.test(l)) return 'travel';
+  if (/kalori|beslenme|tekrar|spor/.test(l)) return 'health';
+  return 'meeting';
+}
+function techTabSec(t: string): TechTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/kasa/.test(l)) return 'vault';
+  if (/h[ıi]z|a[ğg]|sens[öo]r/.test(l)) return 'net';
+  if (/ak[ıi][şs]|otomasyon/.test(l)) return 'flows';
+  return 'council';
+}
 function mark7TabSec(t: string): Mark7Tab {
   const l = t.toLocaleLowerCase('tr');
   if (/video|fragman/.test(l)) return 'video';
@@ -299,6 +331,9 @@ export default function App() {
   const [fxPlayMode, setFxPlayMode] = useState<FxModeId | null>(null);
   const [commandTab, setCommandTab] = useState<CommandTab | null>(null);
   const [mark7Tab, setMark7Tab] = useState<Mark7Tab | null>(null);
+  const [worldTab, setWorldTab] = useState<WorldTab | null>(null);
+  const [lifeTab, setLifeTab] = useState<LifeTab | null>(null);
+  const [techTab, setTechTab] = useState<TechTab | null>(null);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
@@ -1466,6 +1501,24 @@ export default function App() {
       speakLine('Stark Mark 7 Suite açıldı efendim.');
       return;
     }
+    if (!image && WORLD_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setWorldTab(worldTabSec(t));
+      speakLine('Dünya ve Holo-Arena açıldı efendim.');
+      return;
+    }
+    if (!image && LIFE_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setLifeTab(lifeTabSec(t));
+      speakLine('Yaşam ve Üretkenlik komuta merkezi hazır efendim.');
+      return;
+    }
+    if (!image && TECH_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setTechTab(techTabSec(t));
+      speakLine('İleri Teknoloji ve Otomasyon merkezi açıldı efendim.');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2333,6 +2386,9 @@ export default function App() {
             onFxPlay={() => { voice.unlock(); stopHeadTracking(); setFxPlayMode('fluid'); }}
             onCommand={tab => { voice.unlock(); setCommandTab(tab ?? 'mission'); }}
             onMark7={tab => { voice.unlock(); stopHeadTracking(); setMark7Tab(tab ?? 'brain'); }}
+            onWorld={tab => { voice.unlock(); stopHeadTracking(); setWorldTab(tab ?? 'globe'); }}
+            onLife={tab => { voice.unlock(); stopHeadTracking(); setLifeTab(tab ?? 'meeting'); }}
+            onTech={tab => { voice.unlock(); stopHeadTracking(); setTechTab(tab ?? 'council'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2804,6 +2860,33 @@ export default function App() {
           <StarkSuite
             initialTab={mark7Tab}
             onClose={() => setMark7Tab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {worldTab && (
+        <Suspense fallback={null}>
+          <WorldArenaSuite
+            initialTab={worldTab}
+            onClose={() => setWorldTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {lifeTab && (
+        <Suspense fallback={null}>
+          <LifeProSuite
+            initialTab={lifeTab}
+            onClose={() => setLifeTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {techTab && (
+        <Suspense fallback={null}>
+          <TechOpsSuite
+            initialTab={techTab}
+            onClose={() => setTechTab(null)}
             onSpeak={txt => speakLine(txt)}
           />
         </Suspense>

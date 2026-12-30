@@ -85,6 +85,33 @@ import {
   type SentinelType,
 } from './mark7Suite.js';
 import {
+  aiKonseyCalistir,
+  dunyaBolgeBrifingi,
+  dunyaCanliVeri,
+  sanatEskizRender,
+  zamanMakinesiBaslat,
+  zamanMakinesiSohbet,
+} from './mark8World.js';
+import {
+  akisCalistir,
+  akisKaydet,
+  akisSil,
+  akislariListele,
+  antrenmanEkle,
+  finansDurumAl,
+  finansHedefKaydet,
+  finansIslemEkle,
+  finansIslemSil,
+  finansVarlikEkle,
+  finansVarlikSil,
+  saglikDurumAl,
+  seyahatPlanla,
+  sozlesmeAnalizEt,
+  toplantiNotuUret,
+  uptimeKontrol,
+  yemekAnalizVeEkle,
+} from './mark8Life.js';
+import {
   dersDurum,
   dersSetiSil,
   dersSetiUret,
@@ -1134,6 +1161,177 @@ app.post('/api/sentinel/check', async (_req, res) => {
   }
 });
 initSentinels(broadcast);
+
+// 🚀 STARK MARK VIII SUITE (14 Yeni Sistem: #1-#13 + #15)
+app.get('/api/globe/live', async (_req, res) => {
+  try { return res.json(await dunyaCanliVeri()); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) }); }
+});
+app.post('/api/globe/country', async (req, res) => {
+  try {
+    return res.json(await dunyaBolgeBrifingi({
+      lat: Number(req.body?.lat ?? 41.01),
+      lon: Number(req.body?.lon ?? 28.97),
+      yer: typeof req.body?.yer === 'string' ? req.body.yer : undefined,
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) }); }
+});
+
+app.post('/api/timemachine/enter', async (req, res) => {
+  const hedef = String(req.body?.hedef || '').trim();
+  if (!hedef) return res.status(400).json({ ok: false, error: 'Zaman hedefi gerekli.' });
+  try { return res.json(await zamanMakinesiBaslat(hedef)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) }); }
+});
+app.post('/api/timemachine/chat', async (req, res) => {
+  try {
+    return res.json(await zamanMakinesiSohbet({
+      donem: String(req.body?.donem || ''),
+      karakter: String(req.body?.karakter || 'Rehber'),
+      unvan: String(req.body?.unvan || ''),
+      gecmis: Array.isArray(req.body?.gecmis) ? req.body.gecmis : [],
+      mesaj: String(req.body?.mesaj || ''),
+      alternatifMi: Boolean(req.body?.alternatifMi),
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) }); }
+});
+
+app.post('/api/art/render', async (req, res) => {
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
+  if (!imageBase64) return res.status(400).json({ ok: false, error: 'Eskiz görüntüsü gerekli.' });
+  try {
+    return res.json(await sanatEskizRender({
+      imageBase64,
+      stil: String(req.body?.stil || 'fotogerçekçi'),
+      not: typeof req.body?.not === 'string' ? req.body.not : undefined,
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/council/debate', async (req, res) => {
+  const soru = String(req.body?.soru || '').trim();
+  if (!soru) return res.status(400).json({ ok: false, error: 'Konsey sorusu gerekli.' });
+  try { return res.json(await aiKonseyCalistir(soru)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/meeting/notes', async (req, res) => {
+  const transkript = String(req.body?.transkript || '').trim();
+  if (!transkript) return res.status(400).json({ ok: false, error: 'Toplantı/ders metni boş.' });
+  try { return res.json(await toplantiNotuUret(String(req.body?.baslik || ''), transkript)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/contract/analyze', async (req, res) => {
+  const metin = typeof req.body?.metin === 'string' ? req.body.metin : '';
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64.length < 8_000_000 ? req.body.imageBase64 : undefined;
+  if (!metin.trim() && !imageBase64) return res.status(400).json({ ok: false, error: 'Belge metni veya fotoğrafı gerekli.' });
+  try { return res.json(await sozlesmeAnalizEt({ metin, imageBase64 })); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/finance', async (_req, res) => {
+  try { return res.json(await finansDurumAl()); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 200) }); }
+});
+app.post('/api/finance/asset', async (req, res) => {
+  finansVarlikEkle({
+    ad: String(req.body?.ad || ''),
+    tur: req.body?.tur || 'TL',
+    miktar: Number(req.body?.miktar || 0),
+    birimFiyatTl: req.body?.birimFiyatTl ? Number(req.body.birimFiyatTl) : undefined,
+  });
+  return res.json(await finansDurumAl());
+});
+app.delete('/api/finance/asset/:id', async (req, res) => {
+  finansVarlikSil(String(req.params.id || ''));
+  return res.json(await finansDurumAl());
+});
+app.post('/api/finance/tx', async (req, res) => {
+  finansIslemEkle({
+    baslik: String(req.body?.baslik || ''),
+    tip: req.body?.tip === 'gelir' ? 'gelir' : 'gider',
+    tutarTl: Number(req.body?.tutarTl || 0),
+    kategori: String(req.body?.kategori || 'Genel'),
+  });
+  return res.json(await finansDurumAl());
+});
+app.delete('/api/finance/tx/:id', async (req, res) => {
+  finansIslemSil(String(req.params.id || ''));
+  return res.json(await finansDurumAl());
+});
+app.post('/api/finance/goal', async (req, res) => {
+  finansHedefKaydet({
+    ad: String(req.body?.ad || 'Hedef'),
+    hedefTl: Number(req.body?.hedefTl || 0),
+    aylikBirikimTl: Number(req.body?.aylikBirikimTl || 0),
+  });
+  return res.json(await finansDurumAl());
+});
+
+app.post('/api/travel/plan', async (req, res) => {
+  const sehir = String(req.body?.sehir || '').trim();
+  if (!sehir) return res.status(400).json({ ok: false, error: 'Şehir/ülke gerekli.' });
+  try {
+    return res.json(await seyahatPlanla({
+      sehir,
+      gun: Number(req.body?.gun || 3),
+      butce: String(req.body?.butce || ''),
+      ilgi: String(req.body?.ilgi || ''),
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/health-coach', (_req, res) => res.json(saglikDurumAl()));
+app.post('/api/health-coach/meal', async (req, res) => {
+  try {
+    return res.json(await yemekAnalizVeEkle({
+      metin: typeof req.body?.metin === 'string' ? req.body.metin : undefined,
+      imageBase64: typeof req.body?.imageBase64 === 'string' && req.body.imageBase64.length < 8_000_000 ? req.body.imageBase64 : undefined,
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.post('/api/health-coach/workout', (req, res) => {
+  return res.json(antrenmanEkle({
+    hareket: String(req.body?.hareket || 'Şınav'),
+    tekrar: Number(req.body?.tekrar || 10),
+    sureSn: Number(req.body?.sureSn || 30),
+  }));
+});
+
+app.get('/api/net/ping', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    ok: true,
+    ts: Date.now(),
+    ip: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(),
+    bolge: process.env.K_SERVICE ? 'europe-west1 (Cloud Run)' : 'yerel',
+  });
+});
+app.get('/api/net/speed-blob', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.end(Buffer.alloc(512 * 1024, 0x5a)); // 512 KB gerçek indirme testi paketi
+});
+app.post('/api/net/uptime', async (req, res) => {
+  const urls = Array.isArray(req.body?.urls) ? req.body.urls.map(String) : [];
+  return res.json(await uptimeKontrol(urls));
+});
+
+app.get('/api/flows', (_req, res) => res.json({ ok: true, akislar: akislariListele() }));
+app.post('/api/flows', (req, res) => {
+  const akislar = akisKaydet({
+    id: typeof req.body?.id === 'string' ? req.body.id : undefined,
+    ad: String(req.body?.ad || 'Yeni Akış'),
+    bloklar: Array.isArray(req.body?.bloklar) ? req.body.bloklar : [],
+  });
+  return res.json({ ok: true, akislar });
+});
+app.delete('/api/flows/:id', (req, res) => res.json({ ok: true, akislar: akisSil(String(req.params.id || '')) }));
+app.post('/api/flows/:id/run', async (req, res) => {
+  try { return res.json(await akisCalistir(String(req.params.id || ''))); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
 
 // 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu
 app.get('/api/podcast', (_req, res) => res.json({ ok: true, podcasts: podcastListele() }));
