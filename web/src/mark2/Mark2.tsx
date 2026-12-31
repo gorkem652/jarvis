@@ -112,6 +112,8 @@ export interface Mark2Props {
   onDeviceHub?: () => void;
   /** 🚀 Stark Mark IX İnovasyon Lab (3B CAD .STL Tasarımcı, GitHub/YouTube Radar, Bilimsel Hesap, Proaktif Hafıza) */
   onMark9?: (tab?: 'cad' | 'radar' | 'tools' | 'memory') => void;
+  /** ⚡ Stark Mark X Apex Edition (Canlı Söz Kesmeli Görüşme, Generative UI, SKILL.md Beceri Mağazası, Otonom Web Ajanı) */
+  onMark10?: (tab?: 'duplex' | 'genui' | 'skills' | 'webagent') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -644,6 +646,18 @@ export default function Mark2(p: Mark2Props) {
                   <b>MODÜLLER &amp; ARAÇLAR</b>
                   <button className="m2-src-close" onClick={() => setToolsOpen(false)} aria-label="Kapat">✕</button>
                 </div>
+
+                {p.onMark10 && (
+                  <div className="m2-tools-sec">
+                    <span>⚡ STARK MARK X · APEX EDITION</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark10?.('duplex'); }}><i>🎙️</i><b>Canlı Görüşme</b><small>Söz kesmeli full-duplex ses</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark10?.('genui'); }}><i>🎨</i><b>Generative UI</b><small>Anlık canlı arayüz &amp; simülatör</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark10?.('skills'); }}><i>🧩</i><b>Beceri Mağazası</b><small>SKILL.md · GitHub içe aktar</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark10?.('webagent'); }}><i>🌐</i><b>Web Ajanı</b><small>Sayfa gezen otonom araştırmacı</small></button>
+                    </div>
+                  </div>
+                )}
 
                 {p.onMark9 && (
                   <div className="m2-tools-sec">

@@ -95,6 +95,18 @@ import {
   youtubeVideoOzetle,
 } from './mark9Engine.js';
 import {
+  beceriDurumDegistir,
+  beceriEkle,
+  beceriGithubdanYukle,
+  beceriSil,
+  becerileriAl,
+  duplexSesTuru,
+  genUiListele,
+  genUiSil,
+  generativeUiUret,
+  otonomWebAjaniCalistir,
+} from './mark10Apex.js';
+import {
   initSentinels,
   kocKarnesiUret,
   kocTuru,
@@ -1497,6 +1509,66 @@ app.post('/api/memory/add', (req, res) => {
 app.delete('/api/memory/:id', (req, res) => {
   const removed = removeMemory(String(req.params.id || ''));
   return res.json({ ok: !!removed, hafiza: getMemory() });
+});
+
+// ⚡ STARK MARK X · APEX EDITION (Full-Duplex Ses · Generative UI · SKILL.md Mağazası · Otonom Web Ajanı)
+app.post('/api/voice/duplex', async (req, res) => {
+  const mesaj = String(req.body?.mesaj || '').trim();
+  if (!mesaj) return res.status(400).json({ ok: false, error: 'Mesaj boş.' });
+  try {
+    return res.json(await duplexSesTuru({
+      mesaj,
+      gecmis: Array.isArray(req.body?.gecmis) ? req.body.gecmis : [],
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/genui', (_req, res) => res.json({ ok: true, liste: genUiListele() }));
+app.post('/api/genui/generate', async (req, res) => {
+  const istek = String(req.body?.istek || '').trim();
+  if (!istek) return res.status(400).json({ ok: false, error: 'Arayüz isteği boş.' });
+  try {
+    return res.json(await generativeUiUret({
+      istek,
+      oncekiHtml: typeof req.body?.oncekiHtml === 'string' ? req.body.oncekiHtml : undefined,
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.delete('/api/genui/:id', (req, res) => res.json({ ok: true, liste: genUiSil(String(req.params.id || '')) }));
+
+app.get('/api/skills-hub', (_req, res) => res.json({ ok: true, beceriler: becerileriAl() }));
+app.post('/api/skills-hub/toggle', (req, res) => {
+  const id = String(req.body?.id || '');
+  return res.json({ ok: true, beceriler: beceriDurumDegistir(id, Boolean(req.body?.aktif)) });
+});
+app.post('/api/skills-hub/add', (req, res) => {
+  const ad = String(req.body?.ad || '').trim();
+  const talimat = String(req.body?.talimat || '').trim();
+  if (!ad || !talimat) return res.status(400).json({ ok: false, error: 'Beceri adı ve talimatı gerekli.' });
+  return res.json({
+    ok: true,
+    beceriler: beceriEkle({
+      ad,
+      ikon: req.body?.ikon,
+      kategori: req.body?.kategori,
+      aciklama: req.body?.aciklama,
+      talimat,
+    }),
+  });
+});
+app.post('/api/skills-hub/import', async (req, res) => {
+  const url = String(req.body?.url || '').trim();
+  if (!url) return res.status(400).json({ ok: false, error: 'GitHub SKILL.md adresi gerekli.' });
+  try { return res.json(await beceriGithubdanYukle(url)); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.delete('/api/skills-hub/:id', (req, res) => res.json({ ok: true, beceriler: beceriSil(String(req.params.id || '')) }));
+
+app.post('/api/webagent/run', async (req, res) => {
+  const gorev = String(req.body?.gorev || '').trim();
+  if (!gorev) return res.status(400).json({ ok: false, error: 'Web ajanı görevi boş.' });
+  try { return res.json(await otonomWebAjaniCalistir(gorev)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
 });
 
 // 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu

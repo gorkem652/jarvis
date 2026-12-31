@@ -113,6 +113,7 @@ const LifeProSuite = lazy(() => import('./mark8/LifeProSuite'));
 const TechOpsSuite = lazy(() => import('./mark8/TechOpsSuite'));
 const DeviceHubSuite = lazy(() => import('./mark8/DeviceHubSuite'));
 const Mark9Lab = lazy(() => import('./mark9/Mark9Lab'));
+const Mark10Apex = lazy(() => import('./mark10/Mark10Apex'));
 import type { FxModeId } from './fxplay/FxPlayground';
 import type { CommandTab } from './command/CommandCenter';
 import type { Mark7Tab } from './mark7/StarkSuite';
@@ -120,9 +121,10 @@ import type { WorldTab } from './mark8/WorldArenaSuite';
 import type { LifeTab } from './mark8/LifeProSuite';
 import type { TechTab } from './mark8/TechOpsSuite';
 import type { Mark9Tab } from './mark9/Mark9Lab';
+import type { Mark10Tab } from './mark10/Mark10Apex';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII, VIII & IX Süitleri */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII, VIII, IX & X Süitleri */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
@@ -141,6 +143,14 @@ function mark9TabSec(t: string): Mark9Tab {
   if (/hesap|saya[çc]|birim/.test(l)) return 'tools';
   if (/haf[ıi]za|proaktif/.test(l)) return 'memory';
   return 'cad';
+}
+const MARK10_AC = /(canl[ıi]\s+g[öo]r[üu][şs]me|sesli\s+g[öo]r[üu][şs]me|barge|generative\s+ui|canl[ıi]\s+aray[üu]z|beceri\s+ma[ğg]aza|skill\s*md|otonom\s+web\s+ajan|web\s+ajan[ıi]|mark\s*10|apex)/i;
+function mark10TabSec(t: string): Mark10Tab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/generative|aray[üu]z|ui/.test(l)) return 'genui';
+  if (/beceri|skill|ma[ğg]aza/.test(l)) return 'skills';
+  if (/web\s+ajan|taray[ıi]c[ıi]\s+ajan/.test(l)) return 'webagent';
+  return 'duplex';
 }
 function worldTabSec(t: string): WorldTab {
   const l = t.toLocaleLowerCase('tr');
@@ -349,6 +359,7 @@ export default function App() {
   const [techTab, setTechTab] = useState<TechTab | null>(null);
   const [deviceHubOpen, setDeviceHubOpen] = useState(false);
   const [mark9Tab, setMark9Tab] = useState<Mark9Tab | null>(null);
+  const [mark10Tab, setMark10Tab] = useState<Mark10Tab | null>(null);
   useEffect(() => {
     void sendDeviceHeartbeat(device);
     const id = window.setInterval(() => { void sendDeviceHeartbeat(device); }, 25_000);
@@ -1598,6 +1609,12 @@ export default function App() {
       speakLine('Stark Mark 9 İnovasyon Laboratuvarı açıldı efendim.');
       return;
     }
+    if (!image && MARK10_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setMark10Tab(mark10TabSec(t));
+      speakLine('Stark Mark 10 Apex Edition açıldı efendim.');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2470,6 +2487,7 @@ export default function App() {
             onTech={tab => { voice.unlock(); stopHeadTracking(); setTechTab(tab ?? 'council'); }}
             onDeviceHub={() => { voice.unlock(); setDeviceHubOpen(true); }}
             onMark9={tab => { voice.unlock(); stopHeadTracking(); setMark9Tab(tab ?? 'cad'); }}
+            onMark10={tab => { voice.unlock(); stopHeadTracking(); setMark10Tab(tab ?? 'duplex'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2989,6 +3007,15 @@ export default function App() {
             onClose={() => setMark9Tab(null)}
             onSpeak={txt => speakLine(txt)}
             onSendChat={txt => { setMark9Tab(null); void submit(txt); }}
+          />
+        </Suspense>
+      )}
+      {mark10Tab && (
+        <Suspense fallback={null}>
+          <Mark10Apex
+            initialTab={mark10Tab}
+            onClose={() => setMark10Tab(null)}
+            onSpeak={txt => speakLine(txt)}
           />
         </Suspense>
       )}

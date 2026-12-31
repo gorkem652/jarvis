@@ -38,6 +38,7 @@ import {
   githubVeYoutubeArastir,
   youtubeVideoOzetle,
 } from './mark9Engine.js';
+import { otonomWebAjaniCalistir } from './mark10Apex.js';
 
 let tabletYayin: ((ev: object) => void) | null = null;
 export function setTabletKontrolYayinci(fn: (ev: object) => void) {
@@ -759,7 +760,68 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'web_ajani_calistir',
+      description:
+        "Otonom çok adımlı web tarayıcı ajanı: arama stratejisi kurar, canlı web sayfalarını tek tek ziyaret edip okur, karşılaştırma tablosu ve kesin satın alma/teknik karar çıkarır.",
+      parameters: {
+        type: 'object',
+        properties: {
+          gorev: { type: 'string', description: 'Web üzerinde araştırılıp karşılaştırılacak kapsamlı görev' },
+        },
+        required: ['gorev'],
+      },
+    },
+  },
 ] as const;
+
+const CORE_TOOLS = new Set([
+  'get_news',
+  'get_markets',
+  'get_weather',
+  'wiki_lookup',
+  'web_ara',
+  'web_sayfa_oku',
+  'bilimsel_hesapla',
+  'hafiza_ekle',
+  'gorsel_goster',
+]);
+
+const TOOL_CLUSTERS: { rx: RegExp; names: string[] }[] = [
+  { rx: /(youtube|video|ma[çc]|[öo]zet|kanal|m[üu]zik|[şs]ark[ıi]|spotify|dinle|alb[üu]m)/i, names: ['youtube_ara', 'youtube_ac', 'youtube_ozetle', 'mac_ozeti_bul', 'muzik_ara'] },
+  { rx: /(kamera|ev|i[şs][ıi]k|kahve|priz|home\s*assistant|cihaz|telefon|bilgisayar|pc|[çc]ald[ıi]r|kilitle|tablet|uygulama|ayar)/i, names: ['kameraya_bak', 'ev_kontrol', 'home_assistant_kontrol', 'bilgisayar_kontrol', 'tablet_kontrol', 'cihaz_kontrol_et'] },
+  { rx: /(dosya|klas[öo]r|g[öo]rev|yap[ıi]lacak|not\s+sil|unut|haf[ıi]za|ikinci\s+beyin)/i, names: ['dosya_islem', 'gorev_yonet', 'hafiza_sil', 'ikinci_beyin'] },
+  { rx: /(kitap|roman|okuma|raf|yazar|al[ıi]nt[ıi])/i, names: ['kitaplik_ekle', 'kitap_oner', 'okuma_tarzi', 'kitaplik_doldur', 'kitaplik_not_ekle', 'kitaplik_durum'] },
+  { rx: /(uzay|gezegen|mars|europa|y[ıi]ld[ıi]z|g[öo]ky[üu]z[üu]|ya[şs]am\s+izi|toplant[ıi]|friday|bek[çc]i|doland[ıi]r|kalkan|link|sms|g[üu]venli\s+mi)/i, names: ['yasam_izi_tara', 'gokyuzu', 'toplanti', 'bekci', 'siber_kalkan'] },
+  { rx: /(kod|python|javascript|program|oyun\s+yap|uygulama\s+yap|veri|analiz|grafik|tablo|github|repo|3b|cad|stl|par[çc]a\s+tasarla|mcp)/i, names: ['kod_calistir', 'kod_studyo_uret', 'veri_analiz', 'github_durum', 'github_youtube_arastir', 'parca_tasarla_3d', 'mcp_arac_cagir'] },
+  { rx: /(mail|e-?posta|takvim|randevu|plan|g[öo]rev\s+komutan|ara[şs]t[ıi]r|kar[şs][ıi]la[şs]t[ıi]r|rapor|konsey|karar|brifing|ayd[ıi]nlat)/i, names: ['mail_oku', 'takvim_yonet', 'otonom_gorev', 'web_ajani_calistir', 'coklu_konsey_sor', 'stark_brifing'] },
+];
+
+/**
+ * Akıllı Araç Yönlendiricisi (ankitjha67/JARVIS & isair/jarvis mimarisi):
+ * Her turda 40+ aracın tamamını göndermek yerine yalnızca ilgili uzman araçları seçerek
+ * ilk yanıt süresini hızlandırır ve araç seçim isabetini artırır.
+ */
+export function selectToolsForPrompt(text: string): readonly (typeof TOOLS)[number][] {
+  const chosen = new Set<string>(CORE_TOOLS);
+  let matchedCluster = false;
+  for (const c of TOOL_CLUSTERS) {
+    if (c.rx.test(text)) {
+      matchedCluster = true;
+      for (const n of c.names) chosen.add(n);
+    }
+  }
+  // Çok genel/belirsiz uzun isteklerde temel ajan araçlarını da hazır tut
+  if (!matchedCluster && text.length > 60) {
+    chosen.add('otonom_gorev');
+    chosen.add('web_ajani_calistir');
+    chosen.add('github_youtube_arastir');
+    chosen.add('coklu_konsey_sor');
+  }
+  return TOOLS.filter(t => chosen.has(t.function.name));
+}
 
 export type ToolProgress = (line: string) => void;
 
@@ -1243,6 +1305,13 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     progress(`🧬 3 uzmandan oluşan AI Konseyi toplanıyor`);
     const r = await aiKonseyCalistir(soru);
     progress(`✓ Konsey ortak kararı hazır`);
+    return JSON.stringify(r);
+  }
+  if (name === 'web_ajani_calistir') {
+    const gorev = String(args.gorev || '').trim();
+    progress(`🌐 Otonom Web Ajanı sayfaları ziyaret ediyor: ${gorev.slice(0, 44)}`);
+    const r = await otonomWebAjaniCalistir(gorev);
+    progress(`✓ ${r.kaynaklar.length} web sayfası okundu ve karşılaştırıldı`);
     return JSON.stringify(r);
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });

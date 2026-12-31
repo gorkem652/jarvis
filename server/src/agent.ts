@@ -3,7 +3,7 @@ import { buildSystemPrompt } from './prompt.js';
 import { yedekSohbetModelleri } from './providers.js';
 import { yogunlukHatasi } from './beyin.js';
 import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, geminiReasoningEffort, modelBozukIsaretle, modelBozukMu, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
-import { TOOLS, runTool, type ToolProgress } from './tools.js';
+import { TOOLS, runTool, selectToolsForPrompt, type ToolProgress } from './tools.js';
 import { findNewsById } from './news.js';
 import { resolveAsyncPhoto, resolveInstantPhoto, type PhotoMode } from './photos.js';
 import { findWiki } from './wiki.js';
@@ -20,6 +20,7 @@ import { cameraList } from './camera.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import { aktifProfilPromptNotu, becerileriPromptIcin, gecmisBaglamNotu, injectionTemizle, mcpPromptNotu } from './hermes.js';
 import { otomatikHafizaCikar } from './mark9Engine.js';
+import { aktifMark10BecerilerPrompt } from './mark10Apex.js';
 import type { Device, Gorsel, GorselWithPhoto, JarvisReply, Photo, Sahne, StoredMessage } from './types.js';
 
 const MAX_ROUNDS = 5;
@@ -43,7 +44,7 @@ function contextVars(device: Device, prevDevice: Device | null, kullaniciMetni =
     profil: getProfile().text,
     hafiza: memoryForPrompt(),
     aktif_profil: aktifProfilPromptNotu(),
-    beceriler: becerileriPromptIcin(kullaniciMetni),
+    beceriler: [becerileriPromptIcin(kullaniciMetni), aktifMark10BecerilerPrompt()].filter(Boolean).join('\n'),
     mcp_araclar: mcpPromptNotu() || '(bağlı harici MCP sunucusu yok)',
     kitaplik: libraryForPrompt(),
     gorevler: promptIcinGorevler(),
@@ -424,8 +425,9 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   }
   let yogunTekrar = 0;
 
-  // Tüm araçlar her zaman açık; brifing verisi zaten ön-çekildiyse tek turda araçsız tamamla.
-  const tools = TOOLS;
+  // Akıllı Araç Yönlendiricisi: yalnızca ilgili uzman araçları gönder (2-3x hızlı ilk yanıt); brifingde araçsız tamamla.
+  const tools = selectToolsForPrompt(temizText);
+  void TOOLS;
   const derinMi = Boolean(
     opts.image ||
     temizText.length >= 110 ||
