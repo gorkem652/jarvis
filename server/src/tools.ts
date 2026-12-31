@@ -30,6 +30,14 @@ import { studioProjeUret } from './codeStudio.js';
 import { beyinNotEkle, beyinSorgula } from './brainGraph.js';
 import { kalkanAnalizEt } from './shield.js';
 import { starkBrifingUret } from './mark7Suite.js';
+import { aiKonseyCalistir } from './mark8World.js';
+import { cihazKomutGonder, type RemoteAction } from './deviceHub.js';
+import {
+  bilimselHesapla,
+  cadParcaTasarla,
+  githubVeYoutubeArastir,
+  youtubeVideoOzetle,
+} from './mark9Engine.js';
 
 let tabletYayin: ((ev: object) => void) | null = null;
 export function setTabletKontrolYayinci(fn: (ev: object) => void) {
@@ -659,6 +667,98 @@ export const TOOLS = [
       parameters: { type: 'object', properties: {} },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'github_youtube_arastir',
+      description:
+        "GitHub'daki en popüler açık kaynak projeleri (yıldız sayısı, dil, README özeti) ve YouTube videolarını aynı anda canlı araştırıp sentezlenmiş mühendislik raporu çıkarır. 'GitHub'da X araştır', 'YouTube ve GitHub'da en iyi AI projelerini bul' gibi isteklerde kullanılır.",
+      parameters: {
+        type: 'object',
+        properties: {
+          konu: { type: 'string', description: 'Araştırılacak teknoloji, kütüphane veya proje konusu' },
+        },
+        required: ['konu'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'youtube_ozetle',
+      description:
+        "Verilen YouTube video linkini veya arama konusunu bulur, açıklama/altyazısını inceleyip Türkçe özet ve ana noktaları çıkarır. 'Bu YouTube videosunu özetle' isteklerinde kullanılır.",
+      parameters: {
+        type: 'object',
+        properties: {
+          girdi: { type: 'string', description: 'YouTube video URL’si, video kimliği veya arama başlığı' },
+        },
+        required: ['girdi'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'parca_tasarla_3d',
+      description:
+        "Kullanıcının tarif ettiği fiziksel bir nesneyi veya mekanik parçayı (tablet standı, dişli çark, telefon tutucu, drone gövdesi, kutu vb.) 3B yazıcıya uygun parametrik 3B CAD modeli (.STL indirilebilir) olarak tasarlar.",
+      parameters: {
+        type: 'object',
+        properties: {
+          istek: { type: 'string', description: 'Tasarlanacak 3B parçanın tarifi' },
+        },
+        required: ['istek'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'bilimsel_hesapla',
+      description:
+        "Sıfır halüsinasyonla kesin matematiksel ifadeleri (trigonometri, karekök, üs, logaritma), birim dönüşümlerini (km/mil, C/F, kg/lb, GB/MB) ve canlı kur dönüşümlerini (USD/EUR/GBP ↔ TL) hesaplar.",
+      parameters: {
+        type: 'object',
+        properties: {
+          ifade: { type: 'string', description: 'Matematiksel ifade veya dönüşüm (ör. "sqrt(2025) + 14^2", "150 usd to tl", "32 c to f")' },
+        },
+        required: ['ifade'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'cihaz_kontrol_et',
+      description:
+        "Bağlı başka bir cihaza (telefon, bilgisayar/PC, başka tablet) anlık uzaktan komut gönderir: çaldır/bul (ring), sesli konuştur (speak), uygulama aç (open_app), link aç (open_url), panoya gönder (clipboard), PC ses/kilitle (pc_action).",
+      parameters: {
+        type: 'object',
+        properties: {
+          hedef: { type: 'string', enum: ['tip:telefon', 'tip:pc', 'tip:tablet', 'all'], description: 'Hedef cihaz grubu' },
+          komut: { type: 'string', enum: ['ring', 'speak', 'open_app', 'open_url', 'clipboard', 'pc_action', 'camera_snap'] },
+          deger: { type: 'string', description: 'Uygulama adı, söylenecek metin, URL, pano metni veya pcAction (lock/vol_up/vol_down/mute/media_play)' },
+        },
+        required: ['hedef', 'komut'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'coklu_konsey_sor',
+      description:
+        "Büyük veya kritik bir kararda 3 paralel AI uzmanını (Baş Mühendis, Stratejist, Şeytanın Avukatı) tartıştırıp ortak karar ve aksiyon planı çıkarır.",
+      parameters: {
+        type: 'object',
+        properties: {
+          soru: { type: 'string', description: 'Konseye sorulacak karar veya ikilem' },
+        },
+        required: ['soru'],
+      },
+    },
+  },
 ] as const;
 
 export type ToolProgress = (line: string) => void;
@@ -1080,6 +1180,70 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
   if (name === 'stark_brifing') {
     progress('📡 Sinematik Stark Brifingi hazırlanıyor');
     return JSON.stringify(await starkBrifingUret());
+  }
+  if (name === 'github_youtube_arastir') {
+    const konu = String(args.konu || '').trim();
+    progress(`🐙 GitHub & YouTube taranıyor: ${konu.slice(0, 44)}`);
+    const r = await githubVeYoutubeArastir(konu);
+    progress(`✓ ${r.repolar.length} GitHub repo · ${r.videolar.length} YouTube videosu analiz edildi`);
+    return JSON.stringify(r);
+  }
+  if (name === 'youtube_ozetle') {
+    const girdi = String(args.girdi || '').trim();
+    progress(`▶️ YouTube videosu analiz ediliyor: ${girdi.slice(0, 44)}`);
+    const r = await youtubeVideoOzetle(girdi);
+    progress(`✓ Video özetlendi: ${r.baslik.slice(0, 40)}`);
+    return JSON.stringify(r);
+  }
+  if (name === 'parca_tasarla_3d') {
+    const istek = String(args.istek || '').trim();
+    progress(`🛠️ 3B CAD parça tasarlanıyor: ${istek.slice(0, 44)}`);
+    const d = await cadParcaTasarla(istek);
+    progress(`✓ ${d.ad} (${d.parcalar.length} parça · .STL hazır)`);
+    return JSON.stringify({
+      ok: true,
+      id: d.id,
+      ad: d.ad,
+      ozet: d.ozet,
+      malzeme: d.malzeme,
+      boyutMm: d.boyutMm,
+      parcaSayisi: d.parcalar.length,
+      montajAdimlari: d.montajAdimlari,
+      not: 'Tasarım Mark IX İnovasyon Lab → 3B CAD Tasarımcısı sekmesine kaydedildi; oradan canlı incelenip .STL olarak indirilebilir.',
+    });
+  }
+  if (name === 'bilimsel_hesapla') {
+    const ifade = String(args.ifade || '').trim();
+    progress(`🧮 Hesaplanıyor: ${ifade.slice(0, 40)}`);
+    try {
+      const r = await bilimselHesapla(ifade);
+      progress(`✓ Sonuç: ${r.sonuc}`);
+      return JSON.stringify(r);
+    } catch (e: any) {
+      return JSON.stringify({ ok: false, hata: String(e?.message || e) });
+    }
+  }
+  if (name === 'cihaz_kontrol_et') {
+    const hedef = String(args.hedef || 'tip:telefon');
+    const komut = String(args.komut || 'ring') as RemoteAction;
+    const deger = String(args.deger || '').trim();
+    const payload: Record<string, unknown> =
+      komut === 'speak' ? { text: deger }
+      : komut === 'open_app' ? { app: deger }
+      : komut === 'open_url' ? { url: deger }
+      : komut === 'clipboard' ? { text: deger }
+      : komut === 'pc_action' ? { pcAction: deger || 'lock' }
+      : {};
+    progress(`📡 Uzaktan cihaz komutu: ${hedef} → ${komut}`);
+    const cmd = cihazKomutGonder({ targetId: hedef, fromId: 'jarvis-ai', fromAd: 'Jarvis AI', action: komut, payload });
+    return JSON.stringify({ ok: true, cmdId: cmd.id, hedef, komut, deger });
+  }
+  if (name === 'coklu_konsey_sor') {
+    const soru = String(args.soru || '').trim();
+    progress(`🧬 3 uzmandan oluşan AI Konseyi toplanıyor`);
+    const r = await aiKonseyCalistir(soru);
+    progress(`✓ Konsey ortak kararı hazır`);
+    return JSON.stringify(r);
   }
   return JSON.stringify({ error: `Bilinmeyen araç: ${name}` });
 }

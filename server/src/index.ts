@@ -86,6 +86,15 @@ import {
   type RemoteAction,
 } from './deviceHub.js';
 import {
+  bilimselHesapla,
+  cadListele,
+  cadParcaTasarla,
+  cadSil,
+  githubVeYoutubeArastir,
+  proaktifOneriUret,
+  youtubeVideoOzetle,
+} from './mark9Engine.js';
+import {
   initSentinels,
   kocKarnesiUret,
   kocTuru,
@@ -1443,6 +1452,51 @@ app.get('/api/devices/pc-agent.mjs', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="jarvis-pc-agent.mjs"');
   res.send(pcAgentScriptUret(`${proto}://${host}`, k));
+});
+
+// 🚀 STARK MARK IX — 3B CAD TASARIMCI (.STL) · GITHUB/YOUTUBE RADAR · BİLİMSEL HESAP · PROAKTİF HAFIZA
+app.get('/api/cad', (_req, res) => res.json({ ok: true, tasarimlar: cadListele() }));
+app.post('/api/cad/design', async (req, res) => {
+  const istek = String(req.body?.istek || '').trim();
+  if (!istek) return res.status(400).json({ ok: false, error: 'Tasarım tarifi boş olamaz.' });
+  try {
+    const tasarim = await cadParcaTasarla(istek);
+    return res.json({ ok: true, tasarim, tasarimlar: cadListele() });
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.delete('/api/cad/:id', (req, res) => res.json({ ok: true, tasarimlar: cadSil(String(req.params.id || '')) }));
+
+app.post('/api/research/tech', async (req, res) => {
+  const konu = String(req.body?.konu || '').trim();
+  if (!konu) return res.status(400).json({ ok: false, error: 'Araştırma konusu gerekli.' });
+  try { return res.json(await githubVeYoutubeArastir(konu)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.post('/api/research/youtube', async (req, res) => {
+  const girdi = String(req.body?.girdi || '').trim();
+  if (!girdi) return res.status(400).json({ ok: false, error: 'YouTube linki veya konusu gerekli.' });
+  try { return res.json(await youtubeVideoOzetle(girdi)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/calc', async (req, res) => {
+  const ifade = String(req.body?.ifade || '').trim();
+  if (!ifade) return res.status(400).json({ ok: false, error: 'İfade gerekli.' });
+  try { return res.json(await bilimselHesapla(ifade)); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 180) }); }
+});
+
+app.get('/api/memory/proactive', async (_req, res) => {
+  try { return res.json(await proaktifOneriUret()); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.post('/api/memory/add', (req, res) => {
+  const item = addMemory(String(req.body?.not || ''));
+  return res.json({ ok: !!item, item, hafiza: getMemory() });
+});
+app.delete('/api/memory/:id', (req, res) => {
+  const removed = removeMemory(String(req.params.id || ''));
+  return res.json({ ok: !!removed, hafiza: getMemory() });
 });
 
 // 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu

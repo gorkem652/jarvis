@@ -156,23 +156,55 @@ export async function webAra(sorgu: string, limit = 6): Promise<WebAramaSonucu[]
     }
   } catch { /* Wikipedia yedeğine geç */ }
 
-  if (sonuclar.length < 2) {
-    try {
-      const wr = await fetch(
-        `https://tr.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&srlimit=4`,
-        { signal: AbortSignal.timeout(6_000) },
-      );
-      if (wr.ok) {
-        const wj: any = await wr.json();
-        for (const item of wj?.query?.search ?? []) {
-          sonuclar.push({
+  if (sonuclar.length < 3) {
+    const extras = await Promise.all([
+      fetch(
+        `https://tr.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&srlimit=3`,
+        { signal: AbortSignal.timeout(5_000) },
+      )
+        .then(r => (r.ok ? r.json() : null))
+        .then((wj: any): WebAramaSonucu[] =>
+          (wj?.query?.search ?? []).map((item: any) => ({
             baslik: String(item.title || ''),
             url: `https://tr.wikipedia.org/wiki/${encodeURIComponent(String(item.title || '').replace(/\s+/g, '_'))}`,
             ozet: htmlTemizle(String(item.snippet || '')).metin,
-          });
-        }
+          })),
+        )
+        .catch(() => [] as WebAramaSonucu[]),
+      fetch(
+        `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&hitsPerPage=3&tags=story`,
+        { signal: AbortSignal.timeout(5_000) },
+      )
+        .then(r => (r.ok ? r.json() : null))
+        .then((hj: any): WebAramaSonucu[] =>
+          (hj?.hits ?? [])
+            .filter((h: any) => h?.title && (h?.url || h?.objectID))
+            .map((h: any) => ({
+              baslik: String(h.title),
+              url: String(h.url || `https://news.ycombinator.com/item?id=${h.objectID}`),
+              ozet: `HN (${h.points ?? 0} puan · ${h.num_comments ?? 0} yorum)`,
+            })),
+        )
+        .catch(() => [] as WebAramaSonucu[]),
+      fetch(
+        `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=3`,
+        { headers: { 'User-Agent': 'JarvisMarkIX/1.0', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5_000) },
+      )
+        .then(r => (r.ok ? r.json() : null))
+        .then((gj: any): WebAramaSonucu[] =>
+          (gj?.items ?? []).map((repo: any) => ({
+            baslik: `GitHub: ${repo.full_name} (⭐ ${repo.stargazers_count})`,
+            url: String(repo.html_url || ''),
+            ozet: String(repo.description || '').slice(0, 180),
+          })),
+        )
+        .catch(() => [] as WebAramaSonucu[]),
+    ]);
+    for (const grp of extras) {
+      for (const item of grp) {
+        if (item.baslik && item.url && !sonuclar.some(s => s.url === item.url)) sonuclar.push(item);
       }
-    } catch { /* */ }
+    }
   }
 
   return sonuclar.slice(0, limit);

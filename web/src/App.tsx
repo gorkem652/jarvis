@@ -112,15 +112,17 @@ const WorldArenaSuite = lazy(() => import('./mark8/WorldArenaSuite'));
 const LifeProSuite = lazy(() => import('./mark8/LifeProSuite'));
 const TechOpsSuite = lazy(() => import('./mark8/TechOpsSuite'));
 const DeviceHubSuite = lazy(() => import('./mark8/DeviceHubSuite'));
+const Mark9Lab = lazy(() => import('./mark9/Mark9Lab'));
 import type { FxModeId } from './fxplay/FxPlayground';
 import type { CommandTab } from './command/CommandCenter';
 import type { Mark7Tab } from './mark7/StarkSuite';
 import type { WorldTab } from './mark8/WorldArenaSuite';
 import type { LifeTab } from './mark8/LifeProSuite';
 import type { TechTab } from './mark8/TechOpsSuite';
+import type { Mark9Tab } from './mark9/Mark9Lab';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII & VIII Süitleri */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII, VIII & IX Süitleri */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
@@ -132,6 +134,14 @@ const WORLD_AC = /(d[üu]nya\s+(k[üu]resi|istihbarat)|konser\s+arena|dj\s+arena
 const LIFE_AC = /(ders\s+kaydedici|toplant[ıi]\s+notu|s[öo]zle[şs]me\s+(avukat|analiz|risk)|portf[öo]y\s+komuta|finans\s+komuta|seyahat\s+(mimar|planla)|kalori\s+taray[ıi]c[ıi]|beslenme\s+ko[çc]|tekrar\s+sayac[ıi]|spor\s+ko[çc])/i;
 const TECH_AC = /([çc]oklu\s+ai\s+konsey|ai\s+konsey|[şs]ifreli\s+kasa|stark\s+kasa|h[ıi]z\s+testi|a[ğg]\s+radar|sens[öo]r\s+lab|g[öo]rsel\s+ak[ıi][şs]|otomasyon\s+ak[ıi][şs])/i;
 const CANLI_GORUS_AC = /(masam[aı]\s+bak|masaya\s+bak|elimde\s+ne\s+(var|tutuyorum)|ne\s+tutuyorum|elimdekine\s+bak|buna\s+(bir\s+)?bak|[şs]una\s+(bir\s+)?bak|kameradan\s+bak|canl[ıi]\s+g[öo]r[üu][şs]|canl[ıi]\s+kamera|kameray[ıi]\s+a[çc]|jarvis\s+g[öo]z[üu])/i;
+const MARK9_AC = /(3b\s+cad|par[çc]a\s+tasarla|stl\s+tasarla|github\s+(ve\s+youtube\s+)?radar|proaktif\s+haf[ıi]za|mark\s*9|inovasyon\s+lab|bilimsel\s+hesap\s+makinesi)/i;
+function mark9TabSec(t: string): Mark9Tab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/github|youtube|radar/.test(l)) return 'radar';
+  if (/hesap|saya[çc]|birim/.test(l)) return 'tools';
+  if (/haf[ıi]za|proaktif/.test(l)) return 'memory';
+  return 'cad';
+}
 function worldTabSec(t: string): WorldTab {
   const l = t.toLocaleLowerCase('tr');
   if (/konser|dj/.test(l)) return 'audio';
@@ -338,6 +348,7 @@ export default function App() {
   const [lifeTab, setLifeTab] = useState<LifeTab | null>(null);
   const [techTab, setTechTab] = useState<TechTab | null>(null);
   const [deviceHubOpen, setDeviceHubOpen] = useState(false);
+  const [mark9Tab, setMark9Tab] = useState<Mark9Tab | null>(null);
   useEffect(() => {
     void sendDeviceHeartbeat(device);
     const id = window.setInterval(() => { void sendDeviceHeartbeat(device); }, 25_000);
@@ -1581,6 +1592,12 @@ export default function App() {
       }
       return;
     }
+    if (!image && MARK9_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setMark9Tab(mark9TabSec(t));
+      speakLine('Stark Mark 9 İnovasyon Laboratuvarı açıldı efendim.');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2452,6 +2469,7 @@ export default function App() {
             onLife={tab => { voice.unlock(); stopHeadTracking(); setLifeTab(tab ?? 'meeting'); }}
             onTech={tab => { voice.unlock(); stopHeadTracking(); setTechTab(tab ?? 'council'); }}
             onDeviceHub={() => { voice.unlock(); setDeviceHubOpen(true); }}
+            onMark9={tab => { voice.unlock(); stopHeadTracking(); setMark9Tab(tab ?? 'cad'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2961,6 +2979,16 @@ export default function App() {
             currentDevice={device}
             onClose={() => setDeviceHubOpen(false)}
             onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {mark9Tab && (
+        <Suspense fallback={null}>
+          <Mark9Lab
+            initialTab={mark9Tab}
+            onClose={() => setMark9Tab(null)}
+            onSpeak={txt => speakLine(txt)}
+            onSendChat={txt => { setMark9Tab(null); void submit(txt); }}
           />
         </Suspense>
       )}

@@ -110,6 +110,8 @@ export interface Mark2Props {
   onTech?: (tab?: 'council' | 'vault' | 'net' | 'flows') => void;
   /** 📡 Stark Cihaz Ağı (Tabletten Telefon / PC / Tablet / IoT Kontrolü) */
   onDeviceHub?: () => void;
+  /** 🚀 Stark Mark IX İnovasyon Lab (3B CAD .STL Tasarımcı, GitHub/YouTube Radar, Bilimsel Hesap, Proaktif Hafıza) */
+  onMark9?: (tab?: 'cad' | 'radar' | 'tools' | 'memory') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -642,6 +644,18 @@ export default function Mark2(p: Mark2Props) {
                   <b>MODÜLLER &amp; ARAÇLAR</b>
                   <button className="m2-src-close" onClick={() => setToolsOpen(false)} aria-label="Kapat">✕</button>
                 </div>
+
+                {p.onMark9 && (
+                  <div className="m2-tools-sec">
+                    <span>🚀 STARK MARK IX · İNOVASYON LAB</span>
+                    <div className="m2-tools-grid">
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark9?.('cad'); }}><i>🛠️</i><b>3B CAD Tasarımcı</b><small>AI parça çiz · .STL indir</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark9?.('radar'); }}><i>🐙</i><b>GitHub &amp; YT Radar</b><small>Canlı repo &amp; video özeti</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark9?.('tools'); }}><i>🧮</i><b>Bilimsel Hesap</b><small>Kur · birim · çoklu sayaç</small></button>
+                      <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onMark9?.('memory'); }}><i>🧠</i><b>Proaktif Hafıza</b><small>Oto-öğrenme &amp; öneriler</small></button>
+                    </div>
+                  </div>
+                )}
 
                 {p.onCommand && (
                   <div className="m2-tools-sec">

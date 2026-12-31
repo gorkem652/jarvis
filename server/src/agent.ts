@@ -19,6 +19,7 @@ import { FAL_SON, findScripted, isFalTurn } from './scripted.js';
 import { cameraList } from './camera.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import { aktifProfilPromptNotu, becerileriPromptIcin, gecmisBaglamNotu, injectionTemizle, mcpPromptNotu } from './hermes.js';
+import { otomatikHafizaCikar } from './mark9Engine.js';
 import type { Device, Gorsel, GorselWithPhoto, JarvisReply, Photo, Sahne, StoredMessage } from './types.js';
 
 const MAX_ROUNDS = 5;
@@ -256,6 +257,8 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   const t0 = Date.now();
   const since = () => `${Date.now() - t0} ms`;
   const isBrief = BRIEF_TRIGGER.test(text);
+  const otoNot = otomatikHafizaCikar(text);
+  if (otoNot) console.log(`[oto-hafıza] kaydedildi: ${otoNot}`);
 
   const toolLog: string[] = [];
   const log: ToolProgress = line => {
