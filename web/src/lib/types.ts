@@ -93,7 +93,10 @@ export type ServerEvent =
   | { type: 'kitap_oner'; id: string | null; ad: string | null; ruhHali: string }
   | { type: 'kitap_tarzi' }
   /** Takipteki haberde gelişme (server/src/newsFollow.ts): yeni kaynak ya da olayın yeni bir kümesi */
-  | { type: 'haber_takip'; takip: { id: string; baslik: string }; kume: { id: string; baslik: string; kaynakSayisi: number; kaynak: string }; yeniKaynaklar: string[]; yeniKume: boolean };
+  | { type: 'haber_takip'; takip: { id: string; baslik: string }; kume: { id: string; baslik: string; kaynakSayisi: number; kaynak: string }; yeniKaynaklar: string[]; yeniKume: boolean }
+  /** Çoklu cihaz uzaktan kontrol komutu & yürütme sonucu */
+  | { type: 'device-cmd'; cmd: { id: string; targetId: string; fromId: string; fromAd: string; action: string; payload: Record<string, any>; createdAt: number } }
+  | { type: 'device-cmd-result'; sonuc: { cmdId: string; deviceId: string; deviceAd: string; action: string; ok: boolean; mesaj: string; at: string } };
 
 /** Ekran: mark1 sade, mark2 yoğun HUD (tüm cihazlarda ortak) */
 export type UiMode = 'mark1' | 'mark2';

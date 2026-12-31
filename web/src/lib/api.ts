@@ -20,7 +20,28 @@ export const clientId = (() => {
   return id;
 })();
 
+export const deviceUid = (() => {
+  let id = safeGet('jarvis.device.uid');
+  if (!id) {
+    id = 'dev-' + Math.random().toString(36).slice(2, 10);
+    safeSet('jarvis.device.uid', id);
+  }
+  return id;
+})();
+
+export function getDeviceCustomName(): string {
+  return safeGet('jarvis.device.name') || '';
+}
+export function setDeviceCustomName(name: string) {
+  safeSet('jarvis.device.name', name.trim().slice(0, 48));
+}
+
 export function detectDevice(): Device {
+  const qDev = new URLSearchParams(location.search).get('device');
+  if (qDev === 'tablet' || qDev === 'telefon' || qDev === 'masaustu') {
+    safeSet('jarvis.device', qDev);
+    return qDev;
+  }
   const saved = safeGet('jarvis.device') as Device | null;
   if (saved) return saved;
   const ua = navigator.userAgent;

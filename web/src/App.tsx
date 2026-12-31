@@ -37,7 +37,8 @@ import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { CanliTabletKamerasi } from './components/CanliTabletKamerasi';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
-import { type AppState, type ElevenUsage, clearConversation, headers, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
+import { type AppState, type ElevenUsage, clearConversation, headers, setServerStt, serverStt, detectDevice, deviceUid, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
+import { executeRemoteCommand, getThisDeviceName, matchDeviceVoiceCommand, sendDeviceHeartbeat } from './lib/deviceBridge';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
 import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
 import { gucKomutu } from './lib/guc';
@@ -110,6 +111,7 @@ const StarkSuite = lazy(() => import('./mark7/StarkSuite'));
 const WorldArenaSuite = lazy(() => import('./mark8/WorldArenaSuite'));
 const LifeProSuite = lazy(() => import('./mark8/LifeProSuite'));
 const TechOpsSuite = lazy(() => import('./mark8/TechOpsSuite'));
+const DeviceHubSuite = lazy(() => import('./mark8/DeviceHubSuite'));
 import type { FxModeId } from './fxplay/FxPlayground';
 import type { CommandTab } from './command/CommandCenter';
 import type { Mark7Tab } from './mark7/StarkSuite';
@@ -335,6 +337,12 @@ export default function App() {
   const [worldTab, setWorldTab] = useState<WorldTab | null>(null);
   const [lifeTab, setLifeTab] = useState<LifeTab | null>(null);
   const [techTab, setTechTab] = useState<TechTab | null>(null);
+  const [deviceHubOpen, setDeviceHubOpen] = useState(false);
+  useEffect(() => {
+    void sendDeviceHeartbeat(device);
+    const id = window.setInterval(() => { void sendDeviceHeartbeat(device); }, 25_000);
+    return () => window.clearInterval(id);
+  }, [device]);
   const [hatirModal, setHatirModal] = useState<null | 'hatirlatici' | 'finans'>(null);
   const [standAcik, setStandAcik] = useState(false);
   const [sunumModal, setSunumModal] = useState<SunumBaslangic | null>(null);
@@ -1022,6 +1030,25 @@ export default function App() {
         }
         return;
       }
+      if (e.type === 'device-cmd') {
+        void executeRemoteCommand(e.cmd, {
+          device,
+          speak: txt => { voice.unlock(); speakLine(txt); },
+          toast: txt => flash(txt),
+          openCamera: () => { stopHeadTracking(); setTabletCamSoru(undefined); setTabletCamAcik(true); },
+          setSleep: asleep => {
+            if (asleep) { setWstate('sleep'); setKaranlik(true); }
+            else { setKaranlik(false); setWstate('awake'); }
+          },
+        });
+        return;
+      }
+      if (e.type === 'device-cmd-result') {
+        if (e.sonuc.deviceId !== deviceUid) {
+          flash(`${e.sonuc.ok ? '✅' : '⚠️'} ${e.sonuc.deviceAd}: ${e.sonuc.mesaj}`);
+        }
+        return;
+      }
       // Bekçi: gelen mesaj analizi canlı; tehlikelide masaüstü uyarıyı seçili sesle söyler, çekirdek kırmızıya döner
       // Toplantı Odası: olaylar panele; panel yalnızca toplantıyı başlatan cihazda açılır
       // Sahne Modu: olaylar panele (panel yalnızca sahneyi başlatan cihazda açıktır)
@@ -1529,6 +1556,29 @@ export default function App() {
       setTabletCamSoru(anlikSoru);
       setTabletCamAcik(true);
       if (!anlikSoru) speakLine('Canlı masa görüşü açıldı efendim. Gösterin, hemen inceleyeyim.');
+      return;
+    }
+    const devCmd = !image ? matchDeviceVoiceCommand(t) : null;
+    if (devCmd) {
+      voice.unlock(); setInput(''); setInterim(''); setCore('idle');
+      if (devCmd.kind === 'open_hub') {
+        setDeviceHubOpen(true);
+        speakLine('Stark Cihaz Ağı açıldı efendim. Bağlı telefon, bilgisayar ve akıllı cihazları buradan yönetebilirsiniz.');
+      } else {
+        void fetch('/api/devices/command', {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify({
+            targetId: devCmd.targetId,
+            fromId: deviceUid,
+            fromAd: getThisDeviceName(device),
+            action: devCmd.action,
+            payload: devCmd.payload,
+          }),
+        }).catch(() => {});
+        flash(`📡 ${devCmd.confirmSpeech}`);
+        speakLine(devCmd.confirmSpeech);
+      }
       return;
     }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
@@ -2401,6 +2451,7 @@ export default function App() {
             onWorld={tab => { voice.unlock(); stopHeadTracking(); setWorldTab(tab ?? 'globe'); }}
             onLife={tab => { voice.unlock(); stopHeadTracking(); setLifeTab(tab ?? 'meeting'); }}
             onTech={tab => { voice.unlock(); stopHeadTracking(); setTechTab(tab ?? 'council'); }}
+            onDeviceHub={() => { voice.unlock(); setDeviceHubOpen(true); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -2900,6 +2951,15 @@ export default function App() {
           <TechOpsSuite
             initialTab={techTab}
             onClose={() => setTechTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {deviceHubOpen && (
+        <Suspense fallback={null}>
+          <DeviceHubSuite
+            currentDevice={device}
+            onClose={() => setDeviceHubOpen(false)}
             onSpeak={txt => speakLine(txt)}
           />
         </Suspense>

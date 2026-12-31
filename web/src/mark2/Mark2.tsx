@@ -108,6 +108,8 @@ export interface Mark2Props {
   onLife?: (tab?: 'meeting' | 'contract' | 'finance' | 'travel' | 'health') => void;
   /** 🤖 Stark Mark VIII — İleri Teknoloji (Çoklu AI Konseyi, Şifreli Kasa, Ağ Radarı, Görsel Akışlar) */
   onTech?: (tab?: 'council' | 'vault' | 'net' | 'flows') => void;
+  /** 📡 Stark Cihaz Ağı (Tabletten Telefon / PC / Tablet / IoT Kontrolü) */
+  onDeviceHub?: () => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -698,6 +700,7 @@ export default function Mark2(p: Mark2Props) {
                   <div className="m2-tools-sec">
                     <span>🤖 İLERİ TEKNOLOJİ &amp; OPS</span>
                     <div className="m2-tools-grid">
+                      {p.onDeviceHub && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onDeviceHub?.(); }}><i>📲</i><b>Cihaz Ağı</b><small>Telefon · PC · Akıllı Ev kontrolü</small></button>}
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('council'); }}><i>🧬</i><b>Çoklu AI Konseyi</b><small>3 uzman → ortak karar</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('vault'); }}><i>🔐</i><b>Şifreli Kasa</b><small>AES-256 cihaz içi kasa</small></button>
                       <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onTech?.('net'); }}><i>📡</i><b>Ağ &amp; Sensör Lab</b><small>Hız · Ping · Uptime · Sensör</small></button>

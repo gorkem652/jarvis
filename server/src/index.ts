@@ -72,6 +72,20 @@ import {
 import { beyinAgiGetir, beyinNotEkle, beyinNotSil, beyinSorgula } from './brainGraph.js';
 import { kalkanAnalizEt } from './shield.js';
 import {
+  cihazHeartbeat,
+  cihazKomutAl,
+  cihazKomutGonder,
+  cihazSonucKaydet,
+  cihazlariListele,
+  initDeviceHub,
+  iotCihazEkle,
+  iotCihazSil,
+  iotCihazTetikle,
+  pcAgentScriptUret,
+  type HubDeviceType,
+  type RemoteAction,
+} from './deviceHub.js';
+import {
   initSentinels,
   kocKarnesiUret,
   kocTuru,
@@ -250,6 +264,7 @@ function presence() {
 }
 initCameras({ broadcast, sendTo });
 initHome(broadcast);
+initDeviceHub(broadcast);
 initPc(broadcast);
 initLab(broadcast);
 initGok(broadcast);
@@ -1348,6 +1363,86 @@ app.delete('/api/flows/:id', (req, res) => res.json({ ok: true, akislar: akisSil
 app.post('/api/flows/:id/run', async (req, res) => {
   try { return res.json(await akisCalistir(String(req.params.id || ''))); }
   catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+// 📡 STARK CİHAZ AĞI · ÇOKLU CİHAZ KONTROL MERKEZİ (Tablet → Telefon / PC / Tablet / IoT)
+app.get('/api/devices', (_req, res) => res.json(cihazlariListele()));
+app.post('/api/devices/heartbeat', (req, res) => {
+  const id = String(req.body?.id || '').trim();
+  if (!id) return res.status(400).json({ ok: false, error: 'Cihaz kimliği gerekli.' });
+  const cihaz = cihazHeartbeat({
+    id,
+    ad: req.body?.ad,
+    tip: req.body?.tip,
+    platform: req.body?.platform,
+    hasAndroidBridge: req.body?.hasAndroidBridge,
+    hasAccessibility: req.body?.hasAccessibility,
+    pilYuzde: req.body?.pilYuzde,
+    sarjOluyor: req.body?.sarjOluyor,
+    cpuYuzde: req.body?.cpuYuzde,
+    ramYuzde: req.body?.ramYuzde,
+  });
+  return res.json({ ok: true, cihaz });
+});
+app.post('/api/devices/command', (req, res) => {
+  const action = String(req.body?.action || '').trim() as RemoteAction;
+  const allowed: RemoteAction[] = ['ring', 'speak', 'open_url', 'open_app', 'open_settings', 'agent_task', 'clipboard', 'camera_snap', 'pc_action', 'sleep', 'wake'];
+  if (!allowed.includes(action)) return res.status(400).json({ ok: false, error: 'Geçersiz komut.' });
+  const cmd = cihazKomutGonder({
+    targetId: String(req.body?.targetId || 'all'),
+    fromId: String(req.body?.fromId || 'tablet'),
+    fromAd: String(req.body?.fromAd || 'Tablet'),
+    action,
+    payload: req.body?.payload && typeof req.body.payload === 'object' ? req.body.payload : {},
+  });
+  return res.json({ ok: true, cmd });
+});
+app.get('/api/devices/poll', (req, res) => {
+  const deviceId = String(req.query?.deviceId || '').trim();
+  if (!deviceId) return res.status(400).json({ ok: false, error: 'deviceId gerekli.' });
+  const tip = typeof req.query?.tip === 'string' ? (req.query.tip as HubDeviceType) : undefined;
+  return res.json({ ok: true, komutlar: cihazKomutAl(deviceId, tip) });
+});
+app.post('/api/devices/result', (req, res) => {
+  const sonuc = cihazSonucKaydet({
+    cmdId: String(req.body?.cmdId || ''),
+    deviceId: String(req.body?.deviceId || ''),
+    deviceAd: typeof req.body?.deviceAd === 'string' ? req.body.deviceAd : undefined,
+    action: typeof req.body?.action === 'string' ? req.body.action : undefined,
+    ok: Boolean(req.body?.ok),
+    mesaj: String(req.body?.mesaj || ''),
+  });
+  return res.json({ ok: true, sonuc });
+});
+app.post('/api/devices/iot', (req, res) => {
+  const ad = String(req.body?.ad || '').trim();
+  const url = String(req.body?.url || '').trim();
+  if (!ad || !url) return res.status(400).json({ ok: false, error: 'Cihaz adı ve URL gerekli.' });
+  const iotCihazlar = iotCihazEkle({
+    ad,
+    tur: req.body?.tur,
+    url,
+    method: req.body?.method,
+    headersJson: req.body?.headersJson,
+    bodyJson: req.body?.bodyJson,
+    aciklama: req.body?.aciklama,
+  });
+  return res.json({ ok: true, iotCihazlar });
+});
+app.delete('/api/devices/iot/:id', (req, res) => {
+  return res.json({ ok: true, iotCihazlar: iotCihazSil(String(req.params.id || '')) });
+});
+app.post('/api/devices/iot/:id/trigger', async (req, res) => {
+  try { return res.json(await iotCihazTetikle(String(req.params.id || ''))); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.get('/api/devices/pc-agent.mjs', (req, res) => {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https');
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'jarvis-gorkem.cloud.run');
+  const k = String(req.headers['x-jarvis-key'] || process.env.JARVIS_COMPANION_KEY || '').trim();
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="jarvis-pc-agent.mjs"');
+  res.send(pcAgentScriptUret(`${proto}://${host}`, k));
 });
 
 // 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu
