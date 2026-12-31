@@ -143,3 +143,109 @@ export async function visorTara(opts: {
   }
   throw lastErr instanceof Error ? lastErr : new Error('Vizör taraması başarısız oldu.');
 }
+
+// ════════════════════════════════════════════════════════════════
+// 👁️ CANLI GÖRÜŞ · ANLIK MASA & NESNE TANIMA (Gerçek Zamanlı Jarvis Gözü)
+// ════════════════════════════════════════════════════════════════
+export interface LiveVisionResult {
+  nesne: string;
+  guven: number;
+  /** [ymin, xmin, ymax, xmax] 0..1 normalize */
+  kutu: [number, number, number, number] | null;
+  konusma: string;
+}
+
+const CANLI_SISTEM = `Sen Iron Man'deki JARVIS'in canlı kamera görüş sistemisin. Kullanıcın Görkem sana canlı kameradan elindeki nesneyi, masasını veya önündeki bir şeyi gösterip doğrudan konuşuyor.
+
+KURALLAR:
+- Görüntüye çok dikkatli bak: Özellikle kullanıcının elinde tuttuğu, kameraya yaklaştırdığı veya işaret ettiği ana nesneye odaklan.
+- Elektronik kart (Raspberry Pi, Arduino, ESP32, sensör, kablo), telefon/tablet, kitap, yiyecek, marka/model, yazı veya matematik sorusu varsa doğrudan ve net tanımla.
+- Yanıtın GERÇEK ZAMANLI SESLİ KONUŞMA için ultra kısa, akıcı ve karizmatik olsun: 1-2 cümle, Markdown yok, liste yok, doğrudan "efendim" diye hitap et. (Örn: "Elinizde küçük bir devre kartı tutuyorsunuz efendim, bir Raspberry Pi 4 veya tek kartlı bilgisayar modülüne benziyor.")
+- Kullanıcı sadece sohbet/onay cümlesi söylüyorsa ("doğru, bu bir Raspberry Pi 4") önceki konuşmayı hatırla, görüntüyü de görerek doğal devam et.
+
+SADECE geçerli JSON döndür:
+{
+  "nesne": "Kısa HUD etiketi (max 4 kelime, ör. Raspberry Pi 4)",
+  "guven": 93,
+  "box_2d": [ymin, xmin, ymax, xmax],
+  "konusma": "1-2 kısa doğal Türkçe sesli yanıt cümlesi"
+}
+Not: box_2d 0-1000 tamsayı koordinatındadır ve odak nesneyi sarar.`;
+
+export async function canliGorusAnaliz(opts: {
+  imageBase64: string;
+  soru?: string;
+  gecmis?: { rol: 'user' | 'jarvis'; metin: string }[];
+  otoAlgila?: boolean;
+}): Promise<LiveVisionResult> {
+  const soru = (opts.soru || '').trim().slice(0, 500);
+  if (MOCK) {
+    return {
+      nesne: 'Canlı Demo Hedef',
+      guven: 94,
+      kutu: [0.22, 0.26, 0.78, 0.74],
+      konusma: soru
+        ? `Canlı görüş demo modunda efendim; "${soru}" sorunuz alındı, gerçek yapay zekâ anahtarı bağlıyken gösterdiğiniz nesneyi anında tanırım.`
+        : 'Kameraya gösterdiğiniz nesne kilitlendi efendim.',
+    };
+  }
+
+  const clean = opts.imageBase64.replace(/^data:[^;]+;base64,/, '');
+  const dataUrl = `data:image/jpeg;base64,${clean}`;
+  const gecmis = Array.isArray(opts.gecmis) ? opts.gecmis.slice(-6) : [];
+
+  const promptText = soru
+    ? soru
+    : opts.otoAlgila
+      ? 'Kullanıcı kameraya yeni bir nesne gösterdi. Elinde tuttuğu veya kameraya yaklaştırdığı ana nesnenin ne olduğunu 1-2 kısa cümleyle hemen söyle.'
+      : 'Şu an kamerada ne görüyorsun? Özellikle eldeki veya ortadaki ana nesneyi 1-2 cümleyle söyle.';
+
+  const messages: ChatMessage[] = [
+    { role: 'system', content: CANLI_SISTEM },
+    ...gecmis.map(g => ({
+      role: (g.rol === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: String(g.metin || '').slice(0, 300),
+    })),
+    {
+      role: 'user',
+      content: [
+        { type: 'image_url', image_url: { url: dataUrl } },
+        { type: 'text', text: promptText },
+      ],
+    },
+  ];
+
+  const baseModel = PHOTO_MODEL || CHAT_MODEL;
+  const adaylar = [baseModel, ...yedekSohbetModelleri(PROVIDER, baseModel)]
+    .filter((m, i, a) => !!m && a.indexOf(m) === i && !modelBozukMu(m));
+
+  let lastErr: unknown = null;
+  for (const model of adaylar.slice(0, 4)) {
+    try {
+      const r = await routellmStream({ model, messages, max_tokens: 340, temperature: 0.25 });
+      const raw = (r.content || '').trim();
+      if (!raw) continue;
+      const parsed = extractJson(raw) as Record<string, unknown> | null;
+      if (parsed && typeof parsed === 'object') {
+        return {
+          nesne: String(parsed.nesne ?? parsed.ad ?? 'Canlı Hedef').slice(0, 52),
+          guven: Math.max(45, Math.min(99, Math.round(Number(parsed.guven) || 91))),
+          kutu: normalizeBox(parsed.box_2d ?? parsed.kutu),
+          konusma: String(parsed.konusma ?? parsed.ozet ?? raw).replace(/[*#`]/g, '').slice(0, 340),
+        };
+      }
+      // JSON gelmezse bile anında metni seslendir
+      return {
+        nesne: 'Canlı Görüş',
+        guven: 88,
+        kutu: null,
+        konusma: raw.replace(/[*#`]/g, '').slice(0, 340),
+      };
+    } catch (e) {
+      lastErr = e;
+      if (e instanceof RouteLLMError && (e.status === 400 || e.status === 404)) modelBozukIsaretle(model);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Canlı görüş analizi alınamadı.');
+}
+

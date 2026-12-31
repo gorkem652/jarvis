@@ -45,7 +45,7 @@ import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
 import { ekranAjanLogAl, ekranCanliCevirVeYorumla, ekranEylemiPlanla, lensAnaliz } from './ekranKontrol.js';
-import { visorTara, type VisorMode } from './visorScan.js';
+import { canliGorusAnaliz, visorTara, type VisorMode } from './visorScan.js';
 import { radarGetir } from './radar.js';
 import { cizimiCanlandir, type SketchTarget } from './starkSketch.js';
 import { gorevleriListele, otonomGorevCalistir } from './missionControl.js';
@@ -795,6 +795,23 @@ app.post('/api/visor/scan', async (req, res) => {
       targetX: Number(req.body?.targetX ?? 0.5),
       targetY: Number(req.body?.targetY ?? 0.5),
       mode,
+    });
+    return res.json({ ok: true, sonuc });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) });
+  }
+});
+
+// 👁️ Canlı Görüş · Anlık Masa & Nesne Tanıma (Gerçek Zamanlı Jarvis Gözü)
+app.post('/api/vision/live', async (req, res) => {
+  const imageBase64 = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64.length < 4_000_000 ? req.body.imageBase64 : '';
+  if (!imageBase64) return res.status(400).json({ ok: false, error: 'Kamera karesi gerekli.' });
+  try {
+    const sonuc = await canliGorusAnaliz({
+      imageBase64,
+      soru: typeof req.body?.soru === 'string' ? req.body.soru : '',
+      gecmis: Array.isArray(req.body?.gecmis) ? req.body.gecmis : [],
+      otoAlgila: Boolean(req.body?.otoAlgila),
     });
     return res.json({ ok: true, sonuc });
   } catch (e: any) {

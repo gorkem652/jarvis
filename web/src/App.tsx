@@ -129,6 +129,7 @@ const MARK7_AC = /(ikinci\s+beyin|haf[ıi]za\s+evreni|video\s+st[üu]dyo|fragman
 const WORLD_AC = /(d[üu]nya\s+(k[üu]resi|istihbarat)|konser\s+arena|dj\s+arena|zaman\s+makinesi|sanat\s+st[üu]dyo|eskiz\s+render|holo\s*satran[çc]|holo\s*oyun|d[üu]nya\s+fethi)/i;
 const LIFE_AC = /(ders\s+kaydedici|toplant[ıi]\s+notu|s[öo]zle[şs]me\s+(avukat|analiz|risk)|portf[öo]y\s+komuta|finans\s+komuta|seyahat\s+(mimar|planla)|kalori\s+taray[ıi]c[ıi]|beslenme\s+ko[çc]|tekrar\s+sayac[ıi]|spor\s+ko[çc])/i;
 const TECH_AC = /([çc]oklu\s+ai\s+konsey|ai\s+konsey|[şs]ifreli\s+kasa|stark\s+kasa|h[ıi]z\s+testi|a[ğg]\s+radar|sens[öo]r\s+lab|g[öo]rsel\s+ak[ıi][şs]|otomasyon\s+ak[ıi][şs])/i;
+const CANLI_GORUS_AC = /(masam[aı]\s+bak|masaya\s+bak|elimde\s+ne\s+(var|tutuyorum)|ne\s+tutuyorum|elimdekine\s+bak|buna\s+(bir\s+)?bak|[şs]una\s+(bir\s+)?bak|kameradan\s+bak|canl[ıi]\s+g[öo]r[üu][şs]|canl[ıi]\s+kamera|kameray[ıi]\s+a[çc]|jarvis\s+g[öo]z[üu])/i;
 function worldTabSec(t: string): WorldTab {
   const l = t.toLocaleLowerCase('tr');
   if (/konser|dj/.test(l)) return 'audio';
@@ -454,18 +455,21 @@ export default function App() {
   }, []);
   const [camCount, setCamCount] = useState(0);
   const [tabletCamAcik, setTabletCamAcik] = useState(false);
+  const [tabletCamSoru, setTabletCamSoru] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (!cameraEnabled) return;
     getCameras().then(r => r && setCamCount(r.cameras.length));
     return onCamera(e => { if (e.type === 'cameras') setCamCount(e.cameras.length); });
   }, [cameraEnabled]);
-  /** "Kamera" düğmesi: bağlı harici kamera varsa onu, yoksa doğrudan tabletin canlı kamerasını açar */
+  /** "Kamera" düğmesi: bağlı harici kamera varsa onu, yoksa doğrudan tabletin canlı görüş kamerasını açar */
   const openLiveCamera = () => {
     if (cameraEnabled && camCount > 0) {
       toggleCameraPanel();
       return;
     }
     voice.unlock();
+    stopHeadTracking();
+    setTabletCamSoru(undefined);
     setTabletCamAcik(true);
   };
   const ui: UiMode = UI_OVERRIDE ?? uiShared;
@@ -1517,6 +1521,14 @@ export default function App() {
       voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
       setTechTab(techTabSec(t));
       speakLine('İleri Teknoloji ve Otomasyon merkezi açıldı efendim.');
+      return;
+    }
+    if (!image && CANLI_GORUS_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      const anlikSoru = /(elimde|tutuyorum|buna|şuna|suna|nedir|ne\s+var)/i.test(t) ? t : undefined;
+      setTabletCamSoru(anlikSoru);
+      setTabletCamAcik(true);
+      if (!anlikSoru) speakLine('Canlı masa görüşü açıldı efendim. Gösterin, hemen inceleyeyim.');
       return;
     }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
@@ -2782,7 +2794,8 @@ export default function App() {
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
       {tabletCamAcik && (
         <CanliTabletKamerasi
-          onKapat={() => setTabletCamAcik(false)}
+          initialQuestion={tabletCamSoru}
+          onKapat={() => { setTabletCamAcik(false); setTabletCamSoru(undefined); }}
           onGonder={(soru, img) => {
             voice.unlock();
             submit(soru, img);
