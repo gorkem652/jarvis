@@ -169,6 +169,16 @@ export default function Mark2(p: Mark2Props) {
   const [srcAra, setSrcAra] = useState('');
 
   useEffect(() => {
+    const w = window as any;
+    w.__jarvisMark2Back = () => {
+      if (toolsOpen) { setToolsOpen(false); return true; }
+      if (srcAcik) { setSrcAcik(false); return true; }
+      return false;
+    };
+    return () => { delete w.__jarvisMark2Back; };
+  }, [toolsOpen, srcAcik]);
+
+  useEffect(() => {
     return onHeadPose(hp => {
       setHeadOn(hp.active);
       setHeadLocked(hp.locked);

@@ -360,6 +360,19 @@ export default function App() {
   const [deviceHubOpen, setDeviceHubOpen] = useState(false);
   const [mark9Tab, setMark9Tab] = useState<Mark9Tab | null>(null);
   const [mark10Tab, setMark10Tab] = useState<Mark10Tab | null>(null);
+  const jarvisBackRef = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    const w = window as any;
+    w.__jarvisBack = () => jarvisBackRef.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') jarvisBackRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      delete w.__jarvisBack;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
   useEffect(() => {
     void sendDeviceHeartbeat(device);
     const id = window.setInterval(() => { void sendDeviceHeartbeat(device); }, 25_000);
@@ -2431,6 +2444,45 @@ export default function App() {
   const uiHidden = wstate === 'sleep' || wstate === 'attention' || (wstate === 'waking' && phase !== 'panels');
   const showSleep = wstate === 'sleep' || wstate === 'attention' || (wstate === 'waking' && phase === 'spark');
   const demo = !!dash?.demo;
+
+  jarvisBackRef.current = () => {
+    const w = window as any;
+    if (typeof w.__jarvisMark2Back === 'function' && w.__jarvisMark2Back()) return true;
+    if (mark10Tab) { setMark10Tab(null); return true; }
+    if (mark9Tab) { setMark9Tab(null); return true; }
+    if (deviceHubOpen) { setDeviceHubOpen(false); return true; }
+    if (techTab) { setTechTab(null); return true; }
+    if (lifeTab) { setLifeTab(null); return true; }
+    if (worldTab) { setWorldTab(null); return true; }
+    if (mark7Tab) { setMark7Tab(null); return true; }
+    if (commandTab) { setCommandTab(null); return true; }
+    if (fxPlayMode) { setFxPlayMode(null); return true; }
+    if (sketchOpen) { setSketchOpen(false); return true; }
+    if (radarOpen) { setRadarOpen(false); return true; }
+    if (visorOpen) { setVisorOpen(false); return true; }
+    if (starkModel) { setStarkModel(null); return true; }
+    if (tabletCamAcik) { setTabletCamAcik(false); setTabletCamSoru(undefined); return true; }
+    if (mark6Sekme) { setMark6Sekme(null); setMark6Zihin(null); return true; }
+    if (hermesAcik) { setHermesAcik(false); return true; }
+    if (sunumModal) { setSunumModal(null); return true; }
+    if (standAcik) { setStandAcik(false); return true; }
+    if (hatirModal) { setHatirModal(null); return true; }
+    if (tahtaAcik) { setTahtaAcik(false); return true; }
+    if (ultron) { setUltron(null); return true; }
+    if (ultronSecici) { setUltronSecici(false); return true; }
+    if (sahne) { setSahne(false); return true; }
+    if (toplanti) { toplantiKapat(); return true; }
+    if (bekci) { setBekci(false); return true; }
+    if (gok) { setGok(false); return true; }
+    if (kitapligim) { setKitapligim(false); return true; }
+    if (hands) { setHands(null); return true; }
+    if (video) { setVideo(null); return true; }
+    if (homeOpen) { setHomeOpen(false); return true; }
+    if (pcOpen) { setPcOpen(false); return true; }
+    if (kurulum) { setKurulum(null); return true; }
+    if (drawer) { setDrawer(null); return true; }
+    return false;
+  };
 
   return (
     <div className={`app dev-${device} state-${core} w-${wstate}${uiHidden ? ' hide-ui' : ''}${entering ? ' ui-enter' : ''}${glow ? ' wake-glow' : ''}${bekciAlarm ? ' bekci-alarm' : ''}${atolye != null ? ` atolye a-${atolye}` : ''}`}>

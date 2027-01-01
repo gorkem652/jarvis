@@ -11,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -33,6 +34,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -49,6 +52,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONObject;
 
@@ -61,8 +66,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Jarvis · Mark VI Tam Ekran Yerel Android 17 Uygulaması (v6.2).
- * Chrome veya adres çubuğu olmadan doğrudan tam ekran Jarvis HUD olarak açılır;
+ * J.A.R.V.I.S. Tam Ekran Yerel Android 17 Uygulaması.
+ * Durum çubuğu güvenli boşluğu (WindowInsets), Android 17 akıllı Geri tuşu (modal kapat + çift geri çıkış),
  * Medya sesi kilidi (STREAM_MUSIC), kamera, mikrofon, Jarvis Lens ve Yüzen Küre yerleşik gelir.
  */
 public class MainActivity extends Activity {
@@ -83,6 +88,8 @@ public class MainActivity extends Activity {
     private PermissionRequest bekleyenWebIzin;
     private SpeechRecognizer speechRecognizer;
     private volatile String aktifUrl = "";
+    private long sonGeriBasmaMs = 0L;
+    private Object geriCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,9 +98,59 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.parseColor("#030A14"));
         getWindow().setNavigationBarColor(Color.parseColor("#030A14"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                WindowInsetsController wic = getWindow().getInsetsController();
+                if (wic != null) {
+                    // Koyu arka plan üstünde beyaz/okunaklı durum çubuğu ikonları
+                    wic.setSystemBarsAppearance(
+                            0,
+                            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                    );
+                }
+            } catch (Exception ignored) {}
+        }
+        // Android 13-17 Predictive Back: Geri tuşu önce açık pencere/modali kapatır, sonra çift basışla çıkar!
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                OnBackInvokedCallback cb = this::geriTusunuIsle;
+                geriCallback = cb;
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            } catch (Exception ignored) {}
+        }
 
         intentIsle(getIntent());
         ekraniGoster();
+    }
+
+    /**
+     * Android 15-17 zorunlu edge-to-edge düzeltmesi:
+     * WebView'ı saat / durum çubuğu ve Samsung bildirim-kontrol paneli çekme bölgesinin güvenli ALTINA alır,
+     * böylece üstteki '✕' kapat ve menü butonlarına rahatça dokunulabilir!
+     */
+    private void sistemCubuguBoslugunuUygula(View view) {
+        final int ekstraUst = dp(10);
+        view.setOnApplyWindowInsetsListener((v, insets) -> {
+            int l = 0, t = 0, r = 0, b = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()
+                );
+                l = bars.left;
+                t = bars.top;
+                r = bars.right;
+                b = bars.bottom;
+            } else {
+                l = insets.getSystemWindowInsetLeft();
+                t = insets.getSystemWindowInsetTop();
+                r = insets.getSystemWindowInsetRight();
+                b = insets.getSystemWindowInsetBottom();
+            }
+            // Durum çubuğu yüksekliği + 10dp tampon: Samsung üst kontrol/bildirim paneli kapat tuşunu çalmaz!
+            v.setPadding(l, t + ekstraUst, r, b);
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
+        });
+        view.requestApplyInsets();
     }
 
     @Override
@@ -144,6 +201,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && geriCallback instanceof OnBackInvokedCallback) {
+            try {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) geriCallback);
+            } catch (Exception ignored) {}
+            geriCallback = null;
+        }
         sesDinlemeyiDurdur();
         medyaSesModunuZorla();
         if (webView != null) {
@@ -160,7 +223,7 @@ public class MainActivity extends Activity {
             String key = data.getQueryParameter("key");
             if (key != null && key.length() >= 16) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_COMPANION, key.trim()).apply();
-                Toast.makeText(this, "✓ Jarvis bağlandı! Artık tam uygulama olarak açılıyor.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "✓ J.A.R.V.I.S. bağlandı! Artık tam uygulama olarak açılıyor.", Toast.LENGTH_SHORT).show();
                 return true;
             }
         }
@@ -212,7 +275,7 @@ public class MainActivity extends Activity {
         kart.addView(kure, kLp);
 
         TextView t1 = new TextView(this);
-        t1.setText("JARVİS · MARK VII");
+        t1.setText("J.A.R.V.I.S.");
         t1.setTextColor(Color.rgb(56, 232, 255));
         t1.setTextSize(23f);
         t1.setLetterSpacing(0.18f);
@@ -220,7 +283,7 @@ public class MainActivity extends Activity {
         kart.addView(t1);
 
         TextView t2 = new TextView(this);
-        t2.setText("Görkem Yorulmaz · Tam Ekran Android 17 Uygulaması (Mark VII)");
+        t2.setText("Görkem Yorulmaz · Tam Ekran Android 17 Uygulaması");
         t2.setTextColor(Color.argb(200, 210, 245, 255));
         t2.setTextSize(13f);
         t2.setGravity(Gravity.CENTER);
@@ -418,6 +481,7 @@ public class MainActivity extends Activity {
         kokKapsayici.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(kokKapsayici);
+        sistemCubuguBoslugunuUygula(kokKapsayici);
         webView.loadUrl(JARVIS_URL);
     }
 
@@ -470,7 +534,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        geriTusunuIsle();
+    }
+
+    /**
+     * Akıllı Geri Tuşu:
+     * 1) Tam ekran video açıksa kapatır
+     * 2) J.A.R.V.I.S. içinde açık modal / modül / kamera / çekmece varsa onu kapatır (uygulamadan ÇIKMAZ!)
+     * 3) WebView geçmişi varsa geri gider
+     * 4) Ana ekrandayken yanlışlıkla çıkışı önlemek için 2 saniye içinde 2 kez Geri'ye basılmasını ister.
+     */
+    private void geriTusunuIsle() {
         if (tamEkranVideo != null) {
             if (tamEkranCb != null) tamEkranCb.onCustomViewHidden();
             if (kokKapsayici != null) kokKapsayici.removeView(tamEkranVideo);
@@ -478,8 +554,28 @@ public class MainActivity extends Activity {
             tamEkranCb = null;
             return;
         }
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "(function(){ try { return typeof window.__jarvisBack === 'function' && !!window.__jarvisBack(); } catch(e){ return false; } })()",
+                    val -> runOnUiThread(() -> {
+                        if ("true".equals(val)) {
+                            sonGeriBasmaMs = 0L;
+                            return;
+                        }
+                        if (webView != null && webView.canGoBack()) {
+                            webView.goBack();
+                            return;
+                        }
+                        long simdi = SystemClock.uptimeMillis();
+                        if (simdi - sonGeriBasmaMs < 2200L) {
+                            sonGeriBasmaMs = 0L;
+                            moveTaskToBack(true);
+                        } else {
+                            sonGeriBasmaMs = simdi;
+                            Toast.makeText(MainActivity.this, "Çıkmak için tekrar Geri'ye bas", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+            );
             return;
         }
         moveTaskToBack(true);
