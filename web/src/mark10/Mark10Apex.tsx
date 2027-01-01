@@ -236,7 +236,7 @@ export default function Mark10Apex({
 
       setPhase('speaking');
       voice.unlock();
-      await voice.speak(d.yanit).catch(() => {});
+      await voice.speakFast(d.yanit).catch(() => {});
       if (callActiveRef.current) setPhase('listening');
       else setPhase('idle');
     } catch (e: any) {

@@ -118,7 +118,7 @@ export async function visorTara(opts: {
   let lastErr: unknown = null;
   for (const model of adaylar.slice(0, 4)) {
     try {
-      const r = await routellmStream({ model, messages, max_tokens: 900, temperature: 0.25 });
+      const r = await routellmStream({ model, messages, max_tokens: 620, temperature: 0.2, reasoning_effort: 'minimal' });
       const parsed = extractJson(r.content) as Record<string, unknown> | null;
       if (!parsed || typeof parsed !== 'object') continue;
       const metrikler = Array.isArray(parsed.metrikler)
@@ -145,7 +145,7 @@ export async function visorTara(opts: {
 }
 
 // ════════════════════════════════════════════════════════════════
-// 👁️ CANLI GÖRÜŞ · ANLIK MASA & NESNE TANIMA (Gerçek Zamanlı Jarvis Gözü)
+// 👁️ CANLI GÖRÜŞ · ANLIK MASA & NESNE TANIMA (Google Asistan / Gemini Live Hızı)
 // ════════════════════════════════════════════════════════════════
 export interface LiveVisionResult {
   nesne: string;
@@ -155,22 +155,13 @@ export interface LiveVisionResult {
   konusma: string;
 }
 
-const CANLI_SISTEM = `Sen Iron Man'deki JARVIS'in canlı kamera görüş sistemisin. Kullanıcın Görkem sana canlı kameradan elindeki nesneyi, masasını veya önündeki bir şeyi gösterip doğrudan konuşuyor.
-
-KURALLAR:
-- Görüntüye çok dikkatli bak: Özellikle kullanıcının elinde tuttuğu, kameraya yaklaştırdığı veya işaret ettiği ana nesneye odaklan.
-- Elektronik kart (Raspberry Pi, Arduino, ESP32, sensör, kablo), telefon/tablet, kitap, yiyecek, marka/model, yazı veya matematik sorusu varsa doğrudan ve net tanımla.
-- Yanıtın GERÇEK ZAMANLI SESLİ KONUŞMA için ultra kısa, akıcı ve karizmatik olsun: 1-2 cümle, Markdown yok, liste yok, doğrudan "efendim" diye hitap et. (Örn: "Elinizde küçük bir devre kartı tutuyorsunuz efendim, bir Raspberry Pi 4 veya tek kartlı bilgisayar modülüne benziyor.")
-- Kullanıcı sadece sohbet/onay cümlesi söylüyorsa ("doğru, bu bir Raspberry Pi 4") önceki konuşmayı hatırla, görüntüyü de görerek doğal devam et.
-
-SADECE geçerli JSON döndür:
-{
-  "nesne": "Kısa HUD etiketi (max 4 kelime, ör. Raspberry Pi 4)",
-  "guven": 93,
-  "box_2d": [ymin, xmin, ymax, xmax],
-  "konusma": "1-2 kısa doğal Türkçe sesli yanıt cümlesi"
-}
-Not: box_2d 0-1000 tamsayı koordinatındadır ve odak nesneyi sarar.`;
+const CANLI_SISTEM = `Sen JARVIS'in ultra hızlı canlı gözüsün. Görkem'in kamerada gösterdiği ana nesneyi/yazıyı/ekranı anında tanı.
+Kurallar:
+- Elde tutulan veya ortadaki ana nesneyi (elektronik kart, marka/model, kitap, yiyecek, yazı, soru) net tanı.
+- Sesli okunacak 1-2 kısa, doğal Türkçe cümle kur ("efendim" hitabı, Markdown/liste yok).
+SADECE tek satır JSON döndür:
+{"nesne":"max 4 kelime","guven":93,"box_2d":[ymin,xmin,ymax,xmax],"konusma":"1-2 kısa Türkçe cümle"}
+box_2d 0-1000 tamsayı koordinatındadır.`;
 
 export async function canliGorusAnaliz(opts: {
   imageBase64: string;
@@ -192,19 +183,19 @@ export async function canliGorusAnaliz(opts: {
 
   const clean = opts.imageBase64.replace(/^data:[^;]+;base64,/, '');
   const dataUrl = `data:image/jpeg;base64,${clean}`;
-  const gecmis = Array.isArray(opts.gecmis) ? opts.gecmis.slice(-6) : [];
+  const gecmis = Array.isArray(opts.gecmis) ? opts.gecmis.slice(-4) : [];
 
   const promptText = soru
     ? soru
     : opts.otoAlgila
-      ? 'Kullanıcı kameraya yeni bir nesne gösterdi. Elinde tuttuğu veya kameraya yaklaştırdığı ana nesnenin ne olduğunu 1-2 kısa cümleyle hemen söyle.'
-      : 'Şu an kamerada ne görüyorsun? Özellikle eldeki veya ortadaki ana nesneyi 1-2 cümleyle söyle.';
+      ? 'Kamerada gösterilen ana nesneyi 1-2 kısa cümleyle hemen söyle.'
+      : 'Şu an kamerada ne görüyorsun? Ana nesneyi 1-2 kısa cümleyle söyle.';
 
   const messages: ChatMessage[] = [
     { role: 'system', content: CANLI_SISTEM },
     ...gecmis.map(g => ({
       role: (g.rol === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
-      content: String(g.metin || '').slice(0, 300),
+      content: String(g.metin || '').slice(0, 220),
     })),
     {
       role: 'user',
@@ -222,7 +213,13 @@ export async function canliGorusAnaliz(opts: {
   let lastErr: unknown = null;
   for (const model of adaylar.slice(0, 4)) {
     try {
-      const r = await routellmStream({ model, messages, max_tokens: 340, temperature: 0.25 });
+      const r = await routellmStream({
+        model,
+        messages,
+        max_tokens: 180,
+        temperature: 0.15,
+        reasoning_effort: 'minimal',
+      });
       const raw = (r.content || '').trim();
       if (!raw) continue;
       const parsed = extractJson(raw) as Record<string, unknown> | null;
@@ -231,15 +228,14 @@ export async function canliGorusAnaliz(opts: {
           nesne: String(parsed.nesne ?? parsed.ad ?? 'Canlı Hedef').slice(0, 52),
           guven: Math.max(45, Math.min(99, Math.round(Number(parsed.guven) || 91))),
           kutu: normalizeBox(parsed.box_2d ?? parsed.kutu),
-          konusma: String(parsed.konusma ?? parsed.ozet ?? raw).replace(/[*#`]/g, '').slice(0, 340),
+          konusma: String(parsed.konusma ?? parsed.ozet ?? raw).replace(/[*#`]/g, '').slice(0, 320),
         };
       }
-      // JSON gelmezse bile anında metni seslendir
       return {
         nesne: 'Canlı Görüş',
         guven: 88,
         kutu: null,
-        konusma: raw.replace(/[*#`]/g, '').slice(0, 340),
+        konusma: raw.replace(/[*#`]/g, '').slice(0, 320),
       };
     } catch (e) {
       lastErr = e;
@@ -247,5 +243,99 @@ export async function canliGorusAnaliz(opts: {
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Canlı görüş analizi alınamadı.');
+}
+
+// ════════════════════════════════════════════════════════════════
+// ⚡ GOOGLE ASİSTAN HIZINDA TEK-GEÇİŞLİ HIZLI ASİSTAN & EKRAN YANITI
+// ════════════════════════════════════════════════════════════════
+const AGIR_ARAC_RE = /\b(e-?posta|mail|takvim|toplant[ıi]\s+ekle|g[öo]rev\s+(ekle|sil)|hat[ıi]rlat[ıi]c[ıi]\s+kur|alarm\s+kur|youtube|spotify|m[üu]zik\s+(a[çc]|[çc]al)|[şs]ark[ıi]\s+[çc]al|kitapl[ıi]k|telefonumu\s+(bul|[çc]ald[ıi]r)|bilgisayar[ıi]m[ıi]|cihaz|uygulama\s+a[çc]|ayarlar[ıi]\s+a[çc]|kod\s+yaz|sunum\s+haz[ıi]rla|web\s+ajan|derin\s+ara[şs]t[ıi]r|ış[ıi]klar[ıi]|lambay[ıi]|klima)\b/i;
+
+export function agirAracGerekliMi(text: string): boolean {
+  return AGIR_ARAC_RE.test(text || '');
+}
+
+const HIZLI_ASISTAN_SISTEM = `Sen JARVIS'sin — Google Asistan hızında, anlık ve keskin bir kişisel yapay zekâ asistanısın.
+Kurallar:
+- Doğrudan cevabı ver: 1-3 kısa, doğal Türkçe cümle ("efendim" hitabı, Markdown/yıldız/liste yok, doğrudan sesle okunacak).
+- Ekran görüntüsü veya ekran metni eklendiyse ekrandaki içeriği, soruyu, uygulamayı, yazıyı veya nesneyi anında okuyup doğrudan yanıtla.
+- Varsa [CANLI BİLGİ] verilerini kesin kaynak olarak kullan.`;
+
+export async function hizliAsistanYanit(opts: {
+  soru: string;
+  image?: string;
+  screenText?: string;
+  canliBilgi?: string[];
+  gecmis?: { role: string; text: string }[];
+}): Promise<{ yanit: string; ms: number; model: string }> {
+  const t0 = Date.now();
+  const soru = (opts.soru || '').trim() || 'Ekrandaki görüntüyü kısaca özetle ve önemli detayı söyle.';
+  if (MOCK) {
+    return {
+      yanit: `Hızlı asistan demo modunda efendim: "${soru.slice(0, 80)}" alındı.`,
+      ms: Date.now() - t0,
+      model: 'demo',
+    };
+  }
+
+  const nowTr = new Date().toLocaleString('tr-TR', {
+    timeZone: 'Europe/Istanbul',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  const sys =
+    HIZLI_ASISTAN_SISTEM +
+    `\n[ŞU AN (Türkiye)]: ${nowTr}` +
+    (opts.canliBilgi?.length ? `\n[CANLI BİLGİ]\n${opts.canliBilgi.join('\n')}` : '');
+
+  const userText = opts.screenText
+    ? `${soru}\n\n[Ekrandaki metin]: ${opts.screenText.slice(0, 1200)}`
+    : soru;
+
+  const userContent: ChatMessage['content'] = opts.image
+    ? [
+        { type: 'image_url', image_url: { url: opts.image } },
+        { type: 'text', text: userText },
+      ]
+    : userText;
+
+  const gecmis = Array.isArray(opts.gecmis) ? opts.gecmis.slice(-4) : [];
+  const messages: ChatMessage[] = [
+    { role: 'system', content: sys },
+    ...gecmis
+      .filter(m => m.text && (m.role === 'user' || m.role === 'assistant'))
+      .map(m => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.text.slice(0, 220),
+      })),
+    { role: 'user', content: userContent },
+  ];
+
+  const baseModel = opts.image ? (PHOTO_MODEL || CHAT_MODEL) : CHAT_MODEL;
+  const adaylar = [baseModel, ...yedekSohbetModelleri(PROVIDER, baseModel)]
+    .filter((m, i, a) => !!m && a.indexOf(m) === i && !modelBozukMu(m));
+
+  let lastErr: unknown = null;
+  for (const model of adaylar.slice(0, 4)) {
+    try {
+      const r = await routellmStream({
+        model,
+        messages,
+        max_tokens: 220,
+        temperature: 0.2,
+        reasoning_effort: 'minimal',
+      });
+      const yanit = (r.content || '').replace(/[*#`_~]/g, '').replace(/\s+/g, ' ').trim();
+      if (yanit) return { yanit, ms: Date.now() - t0, model: r.model || model };
+    } catch (e) {
+      lastErr = e;
+      if (e instanceof RouteLLMError && (e.status === 400 || e.status === 404)) modelBozukIsaretle(model);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Hızlı asistan yanıtı alınamadı.');
 }
 

@@ -165,6 +165,11 @@ export function openaiToVertexBody(body: Record<string, unknown>): Record<string
   const genCfg: Record<string, unknown> = {};
   if (typeof body.temperature === 'number') genCfg.temperature = body.temperature;
   if (typeof body.max_tokens === 'number') genCfg.maxOutputTokens = body.max_tokens;
+  if (body.reasoning_effort === 'minimal' || body.reasoning_effort === 'none') {
+    genCfg.thinkingConfig = { thinkingBudget: 0 };
+  } else if (body.reasoning_effort === 'low') {
+    genCfg.thinkingConfig = { thinkingBudget: 512 };
+  }
   if (Object.keys(genCfg).length) out.generationConfig = genCfg;
 
   if (Array.isArray(body.tools) && body.tools.length) {
@@ -225,7 +230,13 @@ export async function vertexGenerateContent(opts: {
     signal: opts.signal,
   });
   const text = await res.text();
-  if (!res.ok) return { ok: false, status: res.status, errorText: text };
+  if (!res.ok) {
+    if (res.status === 400 && opts.body.reasoning_effort && /thinking|budget|unknown name/i.test(text)) {
+      const { reasoning_effort: _drop, ...temiz } = opts.body;
+      return vertexGenerateContent({ ...opts, body: temiz });
+    }
+    return { ok: false, status: res.status, errorText: text };
+  }
   const j = JSON.parse(text);
   const { content, tool_calls, finish_reason } = vertexCandidatesToMessage(j);
   const response: ChatResponse = {
@@ -258,8 +269,8 @@ export async function vertexStreamContent(opts: {
   const vBody = openaiToVertexBody(opts.body);
 
   const ilkBaytAc = new AbortController();
-  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 8_000);
-  const timeout = AbortSignal.timeout(40_000);
+  const ilkBaytTimer = setTimeout(() => ilkBaytAc.abort(new DOMException('İlk yanıt zaman aşımı', 'TimeoutError')), 6_500);
+  const timeout = AbortSignal.timeout(35_000);
   const combined = opts.signal ? AbortSignal.any([opts.signal, timeout, ilkBaytAc.signal]) : AbortSignal.any([timeout, ilkBaytAc.signal]);
 
   let res: Response;
@@ -278,6 +289,10 @@ export async function vertexStreamContent(opts: {
   if (!res.ok || !res.body) {
     clearTimeout(ilkBaytTimer);
     const errText = await res.text();
+    if (res.status === 400 && opts.body.reasoning_effort && /thinking|budget|unknown name/i.test(errText)) {
+      const { reasoning_effort: _drop, ...temiz } = opts.body;
+      return vertexStreamContent({ ...opts, body: temiz });
+    }
     const err: any = new Error(`Vertex AI ${res.status}: ${errText.slice(0, 300)}`);
     err.status = res.status;
     err.body = errText;

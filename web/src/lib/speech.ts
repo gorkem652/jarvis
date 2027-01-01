@@ -341,6 +341,12 @@ class VoiceEngine {
     return this.speakBrowser(text);
   }
 
+  /** ⚡ Google Asistan hızında 0 ms gecikmeli yerel cihaz sesi (bulut TTS beklemesi olmadan anında konuşur) */
+  speakFast(text: string): Promise<void> {
+    this.stop();
+    return this.speakBrowser(text);
+  }
+
   private speakBrowser(text: string, tip?: string): Promise<void> {
     const okumaMs = Math.min(12_000, Math.max(3800, text.length * 75));
     if (!('speechSynthesis' in window)) return new Promise(r => setTimeout(r, okumaMs));

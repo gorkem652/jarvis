@@ -248,10 +248,11 @@ function duzeltTahtaJson(ham: any, fallbackMetin: string): TahtaCozum {
 }
 
 export function tahtaSorusuMu(metin: string, gorselVar: boolean): boolean {
-  if (gorselVar) return true;
-  const s = metin.toLocaleLowerCase('tr');
-  return /\b(çöz|coz|tahta|denklem|türev|turev|integral|limit|logaritma|polinom|kökler|kokler|faktöriyel|trigonometri|olasılık|geometri|matris|formül|formul|hesapla|ispat|adım adım|adim adim)\b/.test(s)
-    || /[=+\-*/^√∫∑]/.test(s);
+  const s = metin.toLocaleLowerCase('tr').trim();
+  if (!s) return false;
+  const soruKalibi = /\b(çöz|coz|tahta|denklem|türev|turev|integral|limit|logaritma|polinom|kökler|kokler|faktöriyel|trigonometri|olasılık|geometri|matris|formül|formul|ispat|adım adım|adim adim|şık|sik|test sorusu|sınav sorusu)\b/.test(s);
+  if (soruKalibi) return true;
+  return !gorselVar && /[=^√∫∑]/.test(s);
 }
 
 export async function tahtaCoz(opts: {

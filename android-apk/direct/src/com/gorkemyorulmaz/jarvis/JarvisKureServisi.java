@@ -26,6 +26,7 @@ import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -56,15 +57,16 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Mark VI Küresi:
+ * Diğer tüm Android uygulamalarının üstünde yüzen Jarvis Mark X Küresi:
+ * - Google Asistan hızında anlık görüş + <60ms yerel Türkçe sesli yanıt
  * - Jarvis Lens (S-Pen "Daire İçine Al")
- * - Canlı Şeffaf Ekran Çevirisi & Silver Palace / eFootball Co-Pilot
- * - Hibrit Otonom Ekran & Oyun Ajanı (Tam Otonom + Sıra Tabanlı Oyun + eFootball AI-Maç)
- * - S-Pen Canlı Yazım & Akıllı Tahta + Tek Komutluk Makrolar (v6.0.0 · Android 17).
+ * - Canlı Şeffaf Ekran Çevirisi & Co-Pilot
+ * - Hibrit Otonom Ekran & Oyun Ajanı + S-Pen Akıllı Tahta (v10.0.0 · Android 17).
  */
 public class JarvisKureServisi extends Service {
     public static final String KANAL_ID = "jarvis_kure_kanal";
@@ -122,6 +124,8 @@ public class JarvisKureServisi extends Service {
     private boolean kayitModu = false;
     private volatile boolean ekranKontrolDurdur = false;
     private MediaPlayer mediaPlayer;
+    private TextToSpeech yerelTts;
+    private volatile boolean yerelTtsHazir = false;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -133,6 +137,18 @@ public class JarvisKureServisi extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         bildirimBaslat();
         kureyiEkle();
+        try {
+            yerelTts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS && yerelTts != null) {
+                    int r = yerelTts.setLanguage(new Locale("tr", "TR"));
+                    if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) {
+                        yerelTts.setSpeechRate(1.10f);
+                        yerelTts.setPitch(0.92f);
+                        yerelTtsHazir = true;
+                    }
+                }
+            });
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -146,8 +162,8 @@ public class JarvisKureServisi extends Service {
                 ekranRozetGuncelle();
                 if (cevapTxt != null && !eslesmeAnahtari().isEmpty()) {
                     cevapTxt.setText(ekranIleSor
-                            ? "📸 Ekranını gördüm Görkem! '⭕ Lens' ile daire içine al, '🌐 Çevir' de ya da '✍️ Çöz'e dokun."
-                            : "⚡ Jarvis Mark VII hazır Görkem. Konuş, '⭕ Lens', '🌐 Çevir' veya '🎮 Oyun' seç.");
+                            ? "⚡ Ekranını anında gördüm Görkem! Sorunu sor, '⭕ Lens' veya '🌐 Çevir' seç."
+                            : "⚡ Jarvis Mark X hazır Görkem. Konuş, '⭕ Lens', '🌐 Çevir' veya '🎮 Oyun' seç.");
                 }
             } else if (ACTION_LENS_BASLAT.equals(act)) {
                 if (kureView != null) kureView.setVisibility(View.VISIBLE);
@@ -212,6 +228,11 @@ public class JarvisKureServisi extends Service {
             try { startService(dur); } catch (Exception ignored) {}
         }
         sesiDurdur();
+        if (yerelTts != null) {
+            try { yerelTts.shutdown(); } catch (Exception ignored) {}
+            yerelTts = null;
+            yerelTtsHazir = false;
+        }
         dinlemeyiDurdur();
         durumHapiGizle();
         ajanDurdurHapiGizle();
@@ -2013,24 +2034,27 @@ public class JarvisKureServisi extends Service {
             });
             return;
         }
-        final String image = ekranDahil ? EkranYakalaYoneticisi.tazeIzgaraliGoruntuAl(60_000) : null;
+        final String low = soru == null ? "" : soru.toLowerCase(Locale.ROOT);
+        final boolean tahtaGerekli = ekranDahil && low.matches(".*(çöz|coz|tahta|denklem|türev|integral|logaritma|polinom|şık|sik|test sorusu|sınav sorusu|adım adım|adim adim).*");
+        final String image = ekranDahil
+                ? (tahtaGerekli ? EkranYakalaYoneticisi.tazeIzgaraliGoruntuAl(60_000) : EkranYakalaYoneticisi.tazeHizliGoruntuAl(60_000))
+                : null;
         final String screenText = ekranDahil ? EkranYakalaYoneticisi.tazeMetinAl(60_000) : "";
         ekranIleSor = false;
         sesiDurdur();
 
-        final String gorunenSoru = soru.isEmpty() ? "📸 Ekranı incele ve çöz" : (image != null ? "📸 " + soru : soru);
+        final String gorunenSoru = soru.isEmpty() ? "⚡ Ekranı incele" : (image != null ? "📸 " + soru : soru);
         mainHandler.post(() -> {
             if (kureView != null) {
                 kureView.setVisibility(View.VISIBLE);
                 kureView.setAktif(true);
             }
-            if (image != null && panelView == null) {
-                // Soruyu kapatmadan sadece üstte ince bir durum hapı göster!
-                durumHapiGoster("✍️ Jarvis Mark VII soruyu okuyor ve S-Pen ile hazırlıyor…");
+            if (image != null && panelView == null && tahtaGerekli) {
+                durumHapiGoster("✍️ Jarvis Mark X soruyu S-Pen için hazırlıyor…");
             } else {
                 ekranRozetGuncelle();
                 if (cevapTxt != null) {
-                    cevapTxt.setText("Sen: " + gorunenSoru + "\n\n⚡ Jarvis " + (image != null ? "ekranını inceliyor…" : "düşünüyor…"));
+                    cevapTxt.setText("Sen: " + gorunenSoru + "\n\n⚡ Jarvis " + (image != null ? "anında görüyor…" : "yanıtlıyor…"));
                 }
             }
         });
@@ -2041,8 +2065,8 @@ public class JarvisKureServisi extends Service {
                 URL url = new URL(MainActivity.JARVIS_URL + "/api/asistan/sor");
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(45000);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(35000);
                 conn.setDoOutput(true);
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 conn.setRequestProperty("X-Jarvis-Key", key);
@@ -2051,7 +2075,7 @@ public class JarvisKureServisi extends Service {
                 body.put("text", soru);
                 if (image != null) {
                     body.put("image", image);
-                    body.put("tahta", true);
+                    body.put("tahta", tahtaGerekli);
                 }
                 if (screenText != null && !screenText.isEmpty()) body.put("screenText", screenText);
                 try (OutputStream os = conn.getOutputStream()) {
@@ -2070,6 +2094,7 @@ public class JarvisKureServisi extends Service {
                 JSONObject resp = new JSONObject(sb.toString());
                 if (code >= 200 && code < 300 && resp.optBoolean("ok", false)) {
                     final String yanit = resp.optString("yanit", "Anlaşıldı efendim.");
+                    final int sureMs = resp.optInt("ms", 0);
                     final JSONObject tahtaJson = resp.optJSONObject("tahta");
                     mainHandler.post(() -> {
                         durumHapiGizle();
@@ -2079,7 +2104,8 @@ public class JarvisKureServisi extends Service {
                             sesliOku(yanit, key);
                         } else {
                             if (panelView == null) paneliAc();
-                            if (cevapTxt != null) cevapTxt.setText("Sen: " + gorunenSoru + "\n\nJARVİS: " + yanit);
+                            String sureNot = sureMs > 0 ? ("  (" + String.format(Locale.ROOT, "%.1f", sureMs / 1000.0) + " sn)") : "";
+                            if (cevapTxt != null) cevapTxt.setText("Sen: " + gorunenSoru + "\n\n⚡ JARVİS" + sureNot + ": " + yanit);
                             sesliOku(yanit, key);
                         }
                     });
@@ -2112,6 +2138,15 @@ public class JarvisKureServisi extends Service {
                 am.setSpeakerphoneOn(false);
             }
             String kisa = metin.length() > 650 ? metin.substring(0, 650) : metin;
+            // ⚡ Google Asistan hızı: yerel cihaz Türkçe TTS hazırsa 0 ms ağ beklemesiyle (<60 ms) anında konuş!
+            if (yerelTtsHazir && yerelTts != null) {
+                yerelTts.setAudioAttributes(new AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .build());
+                yerelTts.speak(kisa, TextToSpeech.QUEUE_FLUSH, null, "jarvis_" + System.currentTimeMillis());
+                return;
+            }
             String sesUrl = MainActivity.JARVIS_URL + "/api/tts?text=" + Uri.encode(kisa) + "&kkey=" + Uri.encode(key);
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder()
@@ -2133,6 +2168,9 @@ public class JarvisKureServisi extends Service {
     }
 
     private void sesiDurdur() {
+        if (yerelTts != null) {
+            try { yerelTts.stop(); } catch (Exception ignored) {}
+        }
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();

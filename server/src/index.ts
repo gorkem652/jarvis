@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { runJarvis } from './agent.js';
 import { setTabletKontrolYayinci } from './tools.js';
 import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
-import { buildDashboard } from './dashboard.js';
+import { buildDashboard, getMarkets, getWeatherForCity } from './dashboard.js';
+import { getNews } from './news.js';
 import { gorselBulVeyaUret, IMG_DIR } from './imagegen.js';
 import { beyinYukle, CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
@@ -45,7 +46,7 @@ import { sunumRouter } from './sunum.js';
 import { yuzlerRouter } from './yuzler.js';
 import { tahtaCoz, tahtaSorusuMu } from './tahtaCoz.js';
 import { ekranAjanLogAl, ekranCanliCevirVeYorumla, ekranEylemiPlanla, lensAnaliz } from './ekranKontrol.js';
-import { canliGorusAnaliz, visorTara, type VisorMode } from './visorScan.js';
+import { agirAracGerekliMi, canliGorusAnaliz, hizliAsistanYanit, visorTara, type VisorMode } from './visorScan.js';
 import { radarGetir } from './radar.js';
 import { cizimiCanlandir, type SketchTarget } from './starkSketch.js';
 import { gorevleriListele, otonomGorevCalistir } from './missionControl.js';
@@ -698,7 +699,7 @@ app.use(hermesRouter({
 }));
 app.get('/api/bulut/eslestir', bulutEslestirmeYaniti);
 
-// Android Yüzen Küre & Varsayılan Asistan: tarayıcı açmadan doğrudan metin + ekran görüntüsü (Vision) + S-Pen tahta çözümü + sesli cevap
+// Android Yüzen Küre & Varsayılan Asistan: Google Asistan hızında anlık görüş + sesli yanıt (gerekirse S-Pen tahta / tam ajan)
 app.post('/api/asistan/sor', async (req, res) => {
   const hamText = hitapDuzelt(String(req.body?.text || '').trim().slice(0, 1200));
   const rawImage = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') && req.body.image.length < 8_000_000
@@ -713,7 +714,7 @@ app.post('/api/asistan/sor', async (req, res) => {
 
   const userMsg: StoredMessage = {
     role: 'user',
-    text: rawImage ? `📸 [Ekran] ${hamText || 'Ekranı incele ve çöz'}` : hamText,
+    text: rawImage ? `📸 [Ekran] ${hamText || 'Ekranı incele'}` : hamText,
     device: 'tablet',
     at: new Date().toISOString(),
   };
@@ -731,18 +732,71 @@ app.post('/api/asistan/sor', async (req, res) => {
       saveState();
       return res.json({ ok: true, yanit: tahta.konusma, tahta });
     } catch (e: any) {
-      console.warn('[asistan/tahta] hata, normal yanıta düşülüyor:', String(e?.message || e).slice(0, 140));
+      console.warn('[asistan/tahta] hata, hızlı yanıta düşülüyor:', String(e?.message || e).slice(0, 140));
     }
   }
 
-  const soru = hamText || 'Tabletimin ekranındaki görüntüyü dikkatlice incele ve net, kısa açıkla.';
+  const soru = hamText || 'Tabletimin ekranında ne görüyorsun? Kısaca ve net söyle.';
+
+  // ⚡ GOOGLE ASİSTAN TURBO YOLU: normal ekran/ses sorularında 4000-token storyboard & araç zincirini atla (~0.6-1.3 sn!)
+  if (!agirAracGerekliMi(soru)) {
+    try {
+      const low = soru.toLocaleLowerCase('tr');
+      const canliBilgi: string[] = [];
+      const jobs: Promise<void>[] = [];
+      if (/(hava|s[ıi]cakl[ıi]k|ya[ğg]mur|derece)/i.test(low)) {
+        jobs.push(
+          getWeatherForCity().then(w => {
+            if (w) canliBilgi.push(`Hava (${w.city}): ${Math.round(w.temp)}°C, ${w.description}, rüzgâr ${w.wind} km/s`);
+          }).catch(() => {}),
+        );
+      }
+      if (/(dolar|euro|sterlin|kur|piyasa)/i.test(low)) {
+        jobs.push(
+          getMarkets().then(m => {
+            if (m?.items?.length) canliBilgi.push('Kurlar: ' + m.items.map(i => `${i.code} ${i.value.toFixed(2)} TL`).join(', '));
+          }).catch(() => {}),
+        );
+      }
+      if (/(haber|g[üu]ndem|son\s+dakika)/i.test(low)) {
+        jobs.push(
+          getNews({ limit: 4 }).then(n => {
+            if (n?.items?.length) canliBilgi.push('Haberler: ' + n.items.slice(0, 3).map(h => h.title).join(' | '));
+          }).catch(() => {}),
+        );
+      }
+      if (/[\d]+\s*([+\-*/^]|usd|eur|km|mil|gb)/i.test(low)) {
+        jobs.push(
+          bilimselHesapla(soru).then(c => {
+            if (c?.ok) canliBilgi.push(`Hesap: ${c.sonuc}`);
+          }).catch(() => {}),
+        );
+      }
+      if (jobs.length) await Promise.all(jobs);
+
+      const hizli = await hizliAsistanYanit({
+        soru,
+        image: rawImage,
+        screenText,
+        canliBilgi,
+        gecmis: state.messages.slice(-4),
+      });
+      state.messages.push(userMsg);
+      state.messages.push({ role: 'assistant', text: hizli.yanit, device: 'tablet', at: new Date().toISOString() });
+      saveState();
+      return res.json({ ok: true, yanit: hizli.yanit, ms: hizli.ms, hizli: true });
+    } catch (e: any) {
+      console.warn('[asistan/hizli] hata, tam ajana düşülüyor:', String(e?.message || e).slice(0, 140));
+    }
+  }
+
   const tamSoru = screenText
     ? `${soru}\n\n[Tablet ekranındaki uygulama / metin bilgisi]\n${screenText}`
     : rawImage
       ? `${soru}\n\n[Not: Kullanıcının tablet ekranının anlık görüntüsü ekli. Ekrandaki soruları, yazıları veya uygulamayı doğrudan okuyup net, kısa ve anlaşılır yanıtla.]`
       : soru;
 
-  const history = state.messages.slice(-14);
+  const history = state.messages.slice(-10);
   state.messages.push(userMsg);
   try {
     const reply = await runJarvis({

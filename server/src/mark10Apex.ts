@@ -42,7 +42,7 @@ function writeJson(file: string, data: unknown) {
   } catch {}
 }
 
-async function llm(messages: ChatMessage[], opts?: { maxTokens?: number; temp?: number }): Promise<string> {
+async function llm(messages: ChatMessage[], opts?: { maxTokens?: number; temp?: number; fast?: boolean }): Promise<string> {
   const adaylar = [CHAT_MODEL, ...yedekSohbetModelleri(PROVIDER, CHAT_MODEL)]
     .filter((m, i, a) => !!m && a.indexOf(m) === i && !modelBozukMu(m));
   let lastErr: unknown = null;
@@ -53,6 +53,7 @@ async function llm(messages: ChatMessage[], opts?: { maxTokens?: number; temp?: 
         messages,
         max_tokens: opts?.maxTokens ?? 1800,
         temperature: opts?.temp ?? 0.35,
+        ...(opts?.fast ? { reasoning_effort: 'minimal' } : {}),
       });
       if (r.content?.trim()) return r.content.trim();
     } catch (e) {
@@ -162,7 +163,7 @@ export async function duplexSesTuru(opts: {
     { role: 'user', content: q },
   ];
 
-  const yanit = (await llm(msgs, { maxTokens: 260, temp: 0.4 }))
+  const yanit = (await llm(msgs, { maxTokens: 210, temp: 0.3, fast: true }))
     .replace(/[*#`_~]/g, '')
     .replace(/\s+/g, ' ')
     .trim();

@@ -167,12 +167,12 @@ beyinDinle(() => bozukModeller.clear());
  * derin analiz / problem çözme sorularında 'low' hızlı ama ayrıntılı muhakeme sağlar.
  */
 export function geminiReasoningEffort(model: string, derinMi = false): 'minimal' | 'low' | undefined {
-  if (PROVIDER.id !== 'gemini' || !model) return undefined;
+  if ((PROVIDER.id !== 'gemini' && PROVIDER.id !== 'vertex') || !model) return undefined;
   if (derinMi) {
-    return /^gemini-(helium|4-|3(\.\d+)?-)/i.test(model) ? 'low' : undefined;
+    return /^gemini-(helium|4-|3(\.\d+)?-|2\.5-)/i.test(model) ? 'low' : undefined;
   }
-  if (/^(gemini-helium|gemini-.*flash-lite)$/i.test(model)) return 'minimal';
-  if (/^gemini-(4-|3(\.\d+)?-)/i.test(model)) return 'low';
+  if (/^(gemini-helium|gemini-.*flash-lite|gemini-2\.5-flash)$/i.test(model)) return 'minimal';
+  if (/^gemini-(4-|3(\.\d+)?-|2\.5-)/i.test(model)) return 'minimal';
   return undefined;
 }
 
@@ -201,7 +201,7 @@ export function aktifSohbetAdaylari(tercih?: string): string[] {
 
 function geminiBodyHazirla(body: Record<string, unknown>, model?: string): Record<string, unknown> {
   const hedef = model || (typeof body.model === 'string' ? body.model : CHAT_MODEL);
-  if (PROVIDER.id !== 'gemini' || 'reasoning_effort' in body) return model ? { ...body, model } : body;
+  if ((PROVIDER.id !== 'gemini' && PROVIDER.id !== 'vertex') || 'reasoning_effort' in body) return model ? { ...body, model } : body;
   const effort = geminiReasoningEffort(hedef, false);
   return effort ? { ...body, ...(model ? { model } : {}), reasoning_effort: effort } : (model ? { ...body, model } : body);
 }
@@ -251,7 +251,7 @@ export interface StreamResult {
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
   if (PROVIDER.id === 'vertex') {
-    const b = body as Record<string, unknown>;
+    const b = geminiBodyHazirla(body as Record<string, unknown>);
     const model = String(b.model || CHAT_MODEL || 'gemini-2.5-flash');
     try {
       return await vertexStreamContent({ baseUrl: BASE_URL, apiKey: API_KEY, model, body: b, onContent, signal });

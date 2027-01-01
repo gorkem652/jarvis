@@ -27,8 +27,8 @@ public class JarvisAsistanOturumu extends VoiceInteractionSession {
         super.onShow(args, showFlags);
         EkranYakalaYoneticisi.temizle();
         acildi = false;
-        // Ekran görüntüsü ve AssistStructure gelmesi için kısa bekleme; sonra yüzen kartı aç ve oturumu kapat
-        handler.postDelayed(this::kureyiAcVeBitir, 420);
+        // Ekran görüntüsü ve AssistStructure gelmesi için ultra kısa bekleme (220ms); gelince anında açılır
+        handler.postDelayed(this::kureyiAcVeBitir, 220);
     }
 
     @Override
