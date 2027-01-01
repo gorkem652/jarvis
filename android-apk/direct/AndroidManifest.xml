@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gorkemyorulmaz.jarvis"
-    android:versionCode="22"
-    android:versionName="10.0.0 Mark X">
+    android:versionCode="23"
+    android:versionName="10.0.1">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
 
@@ -43,7 +43,7 @@
         android:resizeableActivity="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Jarvis Mark X"
+        android:label="J.A.R.V.I.S."
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -69,7 +69,7 @@
         <activity
             android:name=".AssistActivity"
             android:exported="true"
-            android:label="Jarvis Mark X"
+            android:label="J.A.R.V.I.S."
             android:icon="@mipmap/ic_launcher"
             android:taskAffinity=""
             android:launchMode="singleInstance"
@@ -101,7 +101,7 @@
             android:name=".JarvisAsistanServisi"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="Jarvis Mark X"
+            android:label="J.A.R.V.I.S."
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data
                 android:name="android.voice_interaction"
@@ -115,7 +115,7 @@
             android:name=".JarvisAsistanOturumServisi"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="Jarvis Mark X"
+            android:label="J.A.R.V.I.S."
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <!-- Android 13-17 ROLE_ASSISTANT kaydı için gereken resmi RecognitionService -->
@@ -123,7 +123,7 @@
             android:name=".JarvisTanimaServisi"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="Jarvis Mark X">
+            android:label="J.A.R.V.I.S.">
             <meta-data
                 android:name="android.speech"
                 android:resource="@xml/recognition_service" />
@@ -137,7 +137,7 @@
         <service
             android:name=".JarvisErisimServisi"
             android:exported="true"
-            android:label="Jarvis Mark X · Ekran &amp; Oyun Ajanı"
+            android:label="J.A.R.V.I.S. · Ekran &amp; Oyun Ajanı"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -168,7 +168,7 @@
             android:name=".JarvisKaroServisi"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="Jarvis Mark X"
+            android:label="J.A.R.V.I.S."
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

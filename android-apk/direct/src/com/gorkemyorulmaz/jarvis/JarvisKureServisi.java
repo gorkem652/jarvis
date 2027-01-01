@@ -163,7 +163,7 @@ public class JarvisKureServisi extends Service {
                 if (cevapTxt != null && !eslesmeAnahtari().isEmpty()) {
                     cevapTxt.setText(ekranIleSor
                             ? "⚡ Ekranını anında gördüm Görkem! Sorunu sor, '⭕ Lens' veya '🌐 Çevir' seç."
-                            : "⚡ Jarvis Mark X hazır Görkem. Konuş, '⭕ Lens', '🌐 Çevir' veya '🎮 Oyun' seç.");
+                            : "⚡ J.A.R.V.I.S. hazır Görkem. Konuş, '⭕ Lens', '🌐 Çevir' veya '🎮 Oyun' seç.");
                 }
             } else if (ACTION_LENS_BASLAT.equals(act)) {
                 if (kureView != null) kureView.setVisibility(View.VISIBLE);
@@ -268,7 +268,7 @@ public class JarvisKureServisi extends Service {
                 PendingIntent.FLAG_IMMUTABLE
         );
         Notification notif = new Notification.Builder(this, KANAL_ID)
-                .setContentTitle("Jarvis Mark VII · Lens & Ekran Ajanı Aktif")
+                .setContentTitle("J.A.R.V.I.S. · Lens & Ekran Ajanı Aktif")
                 .setContentText("Yüzen küre, S-Pen Lens, Canlı Çeviri ve Oyun Co-Pilotu hazır.")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(acIntent)
@@ -1563,7 +1563,7 @@ public class JarvisKureServisi extends Service {
     }
 
     private void erisimAyariniAc() {
-        Toast.makeText(this, "Yüklü uygulamalar → 'Jarvis Mark VII · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Yüklü uygulamalar → 'J.A.R.V.I.S. · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
         Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { startActivity(i); } catch (Exception ignored) {}
@@ -2050,7 +2050,7 @@ public class JarvisKureServisi extends Service {
                 kureView.setAktif(true);
             }
             if (image != null && panelView == null && tahtaGerekli) {
-                durumHapiGoster("✍️ Jarvis Mark X soruyu S-Pen için hazırlıyor…");
+                durumHapiGoster("✍️ J.A.R.V.I.S. soruyu S-Pen için hazırlıyor…");
             } else {
                 ekranRozetGuncelle();
                 if (cevapTxt != null) {

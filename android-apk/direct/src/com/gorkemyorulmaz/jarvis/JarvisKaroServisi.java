@@ -15,7 +15,7 @@ public class JarvisKaroServisi extends TileService {
         super.onStartListening();
         Tile t = getQsTile();
         if (t != null) {
-            t.setLabel("Jarvis Mark VII");
+            t.setLabel("J.A.R.V.I.S.");
             t.setState(JarvisKureServisi.calisiyor ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
             t.updateTile();
         }

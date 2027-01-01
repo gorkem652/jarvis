@@ -457,9 +457,9 @@ public class MainActivity extends Activity {
             dosyaSecimCb = null;
         } else if (requestCode == REQ_ROLE_ASSIST) {
             if (resultCode == RESULT_OK) {
-                Toast.makeText(this, "✓ Jarvis Mark VII artık Varsayılan Dijital Asistan! Samsung'da Yan (Güç) Tuşunu 'Dijital asistan' yap!", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "✓ J.A.R.V.I.S. artık Varsayılan Dijital Asistan! Samsung'da Yan (Güç) Tuşunu 'Dijital asistan' yap!", Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "Dijital asistan uygulaması → Jarvis Mark VII seç!", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Dijital asistan uygulaması → J.A.R.V.I.S. seç!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
                 } catch (Exception e) {
@@ -746,15 +746,15 @@ public class MainActivity extends Activity {
                     } catch (Exception ignored) {}
                 }
                 String durum = tutuyor
-                        ? "✅ Varsayılan Dijital Asistan: Jarvis Mark VII\n\n"
+                        ? "✅ Varsayılan Dijital Asistan: J.A.R.V.I.S.\n\n"
                         : "⚠️ Varsayılan Dijital Asistan henüz Jarvis değil.\n\n";
                 String aciklama = durum
                         + "ÖNEMLİ SAMSUNG NOTU:\n"
                         + "Samsung One UI, Ana Ekran tuşuna basılı tutmayı SADECE Google 'Daire İçine Al' için kilitlemiştir — hiçbir üçüncü parti asistanı oraya bağlatmaz!\n\n"
                         + "Jarvis'i gerçek asistan olarak her yerden açmak için:\n"
-                        + "1️⃣ 'Varsayılan Asistanı Jarvis Yap' → Dijital asistan uygulaması → Jarvis Mark VII seç.\n"
+                        + "1️⃣ 'Varsayılan Asistanı Jarvis Yap' → Dijital asistan uygulaması → J.A.R.V.I.S. seç.\n"
                         + "2️⃣ Ayarlar → Gelişmiş özellikler → Yan tuş → Uzun basma → 'Dijital asistan' seç (artık GÜÇ TUŞUNA basılı tutunca her yerden Jarvis açılır!).\n"
-                        + "3️⃣ İstersen üst hızlı ayar paneline 'Jarvis Mark VII' karosunu da ekleyebilirsin!";
+                        + "3️⃣ İstersen üst hızlı ayar paneline 'J.A.R.V.I.S.' karosunu da ekleyebilirsin!";
 
                 new android.app.AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle("⚡ Samsung Asistan Kurulumu → Jarvis")
@@ -793,10 +793,10 @@ public class MainActivity extends Activity {
         public void erisimAyarAc() {
             runOnUiThread(() -> {
                 if (JarvisErisimServisi.aktif()) {
-                    Toast.makeText(MainActivity.this, "✓ Jarvis Mark VII Ekran & Oyun Ajanı AKTİF!", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "✓ J.A.R.V.I.S. Ekran & Oyun Ajanı AKTİF!", Toast.LENGTH_LONG).show();
                     return;
                 }
-                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'Jarvis Mark VII · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Yüklü uygulamalar → 'J.A.R.V.I.S. · Ekran & Oyun Ajanı'nı AÇ!", Toast.LENGTH_LONG).show();
                 try {
                     startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 } catch (Exception ignored) {}
