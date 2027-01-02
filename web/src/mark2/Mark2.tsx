@@ -114,6 +114,12 @@ export interface Mark2Props {
   onMark9?: (tab?: 'cad' | 'radar' | 'tools' | 'memory') => void;
   /** ⚡ Stark Mark X Apex Edition (Canlı Söz Kesmeli Görüşme, Generative UI, SKILL.md Beceri Mağazası, Otonom Web Ajanı) */
   onMark10?: (tab?: 'duplex' | 'genui' | 'skills' | 'webagent') => void;
+  /** 🌌 J.A.R.V.I.S. Omega — 21 Yeni Yetenek (5 Süit) */
+  onOmegaIntel?: (tab?: 'mcp' | 'offline' | 'pulse' | 'rag') => void;
+  onOmegaSense?: (tab?: 'gaze' | 'emotion' | 'codraw' | 'armeasure') => void;
+  onOmegaMedia?: (tab?: 'translate' | 'music' | 'personas' | 'ytquiz') => void;
+  onOmegaLink?: (tab?: 'bridge' | 'notif' | 'clip' | 'drive') => void;
+  onOmegaCreate?: (tab?: 'game3d' | 'spatial' | 'circuit' | 'photo' | 'lifeos') => void;
   /** S-Pen Beyaz Tahta */
   onTahta?: () => void;
   /** Hatırlatıcılar & Canlı Finans Alarmları */
@@ -656,6 +662,35 @@ export default function Mark2(p: Mark2Props) {
                   <b>MODÜLLER &amp; ARAÇLAR</b>
                   <button className="m2-src-close" onClick={() => setToolsOpen(false)} aria-label="Kapat">✕</button>
                 </div>
+
+                {(p.onOmegaIntel || p.onOmegaSense || p.onOmegaMedia || p.onOmegaLink || p.onOmegaCreate) && (
+                  <div className="m2-tools-sec">
+                    <span>🌌 J.A.R.V.I.S. OMEGA · 21 YENİ YETENEK</span>
+                    <div className="m2-tools-grid">
+                      {p.onOmegaIntel && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaIntel?.('mcp'); }}><i>🔌</i><b>Evrensel MCP</b><small>Dış araç &amp; sunucu bağla</small></button>}
+                      {p.onOmegaIntel && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaIntel?.('offline'); }}><i>📶</i><b>Çevrimdışı AI</b><small>İnternetsiz yerel WebGPU</small></button>}
+                      {p.onOmegaIntel && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaIntel?.('pulse'); }}><i>📡</i><b>Sosyal Nabız</b><small>HN · Reddit · Polymarket</small></button>}
+                      {p.onOmegaIntel && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaIntel?.('rag'); }}><i>🗂️</i><b>Bilgi Grafiği</b><small>Belge &amp; notlarla sohbet</small></button>}
+                      {p.onOmegaSense && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaSense?.('gaze'); }}><i>👁️</i><b>Göz Takibi</b><small>Bakışla kaydır &amp; odak</small></button>}
+                      {p.onOmegaSense && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaSense?.('emotion'); }}><i>💓</i><b>Duygu &amp; Stres</b><small>Yüz + ses yorgunluk analizi</small></button>}
+                      {p.onOmegaSense && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaSense?.('codraw'); }}><i>✏️</i><b>S-Pen Co-Draw</b><small>Canlı ok &amp; daire çizim koçu</small></button>}
+                      {p.onOmegaSense && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaSense?.('armeasure'); }}><i>📐</i><b>AR 3B Ölçüm</b><small>Oda ölç &amp; kat planı çıkar</small></button>}
+                      {p.onOmegaMedia && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaMedia?.('translate'); }}><i>🌐</i><b>Çift Tercüman</b><small>Yüz yüze anlık çeviri</small></button>}
+                      {p.onOmegaMedia && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaMedia?.('music'); }}><i>🎵</i><b>Beat Stüdyosu</b><small>Synth + .WAV indir</small></button>}
+                      {p.onOmegaMedia && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaMedia?.('personas'); }}><i>🎙️</i><b>Karakter Odası</b><small>Özel sesli çoklu karakter</small></button>}
+                      {p.onOmegaMedia && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaMedia?.('ytquiz'); }}><i>🎬</i><b>YouTube Quiz</b><small>Zaman damgalı özet &amp; test</small></button>}
+                      {p.onOmegaLink && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaLink?.('bridge'); }}><i>💬</i><b>WA/TG/DC Köprü</b><small>Mesajla uzaktan yönet</small></button>}
+                      {p.onOmegaLink && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaLink?.('notif'); }}><i>🔔</i><b>Bildirim Kalkanı</b><small>Acil süzgeç &amp; odak modu</small></button>}
+                      {p.onOmegaLink && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaLink?.('clip'); }}><i>📋</i><b>Akıllı Pano</b><small>Dosya &amp; metin ışınla</small></button>}
+                      {p.onOmegaLink && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaLink?.('drive'); }}><i>🚗</i><b>Sürüş HUD</b><small>Dev eller-serbest mod</small></button>}
+                      {p.onOmegaCreate && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaCreate?.('game3d'); }}><i>🕹️</i><b>3B Oyun Motoru</b><small>1 cümleyle Three.js oyun</small></button>}
+                      {p.onOmegaCreate && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaCreate?.('spatial'); }}><i>🪟</i><b>3B Masaüstü</b><small>Kavisli hologram pencere</small></button>}
+                      {p.onOmegaCreate && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaCreate?.('circuit'); }}><i>⚡</i><b>Devre &amp; Mantık</b><small>Ohm yasası + logic gate</small></button>}
+                      {p.onOmegaCreate && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaCreate?.('photo'); }}><i>📸</i><b>AI Foto Lab</b><small>LUT · ışık · poster .PNG</small></button>}
+                      {p.onOmegaCreate && <button className="m2-tool-tile" onClick={() => { setToolsOpen(false); p.onOmegaCreate?.('lifeos'); }}><i>⏱️</i><b>Life OS</b><small>Günlük özet &amp; 3 öncelik</small></button>}
+                    </div>
+                  </div>
+                )}
 
                 {p.onMark10 && (
                   <div className="m2-tools-sec">

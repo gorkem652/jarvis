@@ -114,6 +114,11 @@ const TechOpsSuite = lazy(() => import('./mark8/TechOpsSuite'));
 const DeviceHubSuite = lazy(() => import('./mark8/DeviceHubSuite'));
 const Mark9Lab = lazy(() => import('./mark9/Mark9Lab'));
 const Mark10Apex = lazy(() => import('./mark10/Mark10Apex'));
+const OmegaIntelSuite = lazy(() => import('./omega/OmegaIntelSuite'));
+const OmegaSenseSuite = lazy(() => import('./omega/OmegaSenseSuite'));
+const OmegaMediaSuite = lazy(() => import('./omega/OmegaMediaSuite'));
+const OmegaLinkSuite = lazy(() => import('./omega/OmegaLinkSuite'));
+const OmegaCreateSuite = lazy(() => import('./omega/OmegaCreateSuite'));
 import type { FxModeId } from './fxplay/FxPlayground';
 import type { CommandTab } from './command/CommandCenter';
 import type { Mark7Tab } from './mark7/StarkSuite';
@@ -122,9 +127,14 @@ import type { LifeTab } from './mark8/LifeProSuite';
 import type { TechTab } from './mark8/TechOpsSuite';
 import type { Mark9Tab } from './mark9/Mark9Lab';
 import type { Mark10Tab } from './mark10/Mark10Apex';
+import type { OmegaIntelTab } from './omega/OmegaIntelSuite';
+import type { OmegaSenseTab } from './omega/OmegaSenseSuite';
+import type { OmegaMediaTab } from './omega/OmegaMediaSuite';
+import type { OmegaLinkTab } from './omega/OmegaLinkSuite';
+import type { OmegaCreateTab } from './omega/OmegaCreateSuite';
 import type { StarkModelId } from './stark/models';
 import { stopHeadTracking } from './mark2/headTracker';
-/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII, VIII, IX & X Süitleri */
+/** Sesli komutlar: Stark 3B Atölyesi, Mark VI Vizör, Canlı Gökyüzü Radarı, Stark Karalama Tahtası, Efekt Oyun Alanı, Komuta Merkezi, Mark VII, VIII, IX, X & Omega Süitleri */
 const STARK_AC = /(stark\s*at[öo]lye|3b\s*hologram|havaya\s+.*(kask|reakt[öo]r|jet|motor|kalp|dna|v8)|hologram\s+(kask|reakt[öo]r|jet|motor|kalp|dna|v8))/i;
 const VISOR_AC = /(kask\s+viz[öo]r|mark\s*6\s*viz[öo]r|viz[öo]r[üu]?\s+(a[çc]|ba[şs]lat)|ar\s+taray[ıi]c[ıi])/i;
 const RADAR_AC = /(u[çc]ak\s+radar|g[öo]ky[üu]z[üu]\s+radar|canl[ıi]\s+radar|starlink\s+radar|iss\s+nerede|tepemdeki\s+u[çc]ak)/i;
@@ -151,6 +161,47 @@ function mark10TabSec(t: string): Mark10Tab {
   if (/beceri|skill|ma[ğg]aza/.test(l)) return 'skills';
   if (/web\s+ajan|taray[ıi]c[ıi]\s+ajan/.test(l)) return 'webagent';
   return 'duplex';
+}
+const OMEGA_INTEL_AC = /(mcp\s+(istemci|sunucu|ba[ğg]la)|[çc]evrimd[ıi][şs][ıi]\s+ai|webgpu|sosyal\s+nab[ıi]z|viral\s+radar|bilgi\s+grafi[ğg]i|belge\s+sohbet)/i;
+function omegaIntelTabSec(t: string): OmegaIntelTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/çevrimdışı|cevrimdisi|webgpu|offline/.test(l)) return 'offline';
+  if (/sosyal|nabız|nabiz|viral/.test(l)) return 'pulse';
+  if (/belge|graf|rag/.test(l)) return 'rag';
+  return 'mcp';
+}
+const OMEGA_SENSE_AC = /(g[öo]z\s+takip|otomatik\s+kayd[ıi]r|duygu\s+analiz|stres\s+analiz|ortak\s+[çc]izim|co-?draw|kat\s+plan[ıi]|ar\s+[öo]l[çc][üu]m|oda\s+[öo]l[çc])/i;
+function omegaSenseTabSec(t: string): OmegaSenseTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/duygu|stres|yorgun/.test(l)) return 'emotion';
+  if (/çizim|cizim|draw/.test(l)) return 'codraw';
+  if (/ölç|olc|kat\s+plan/.test(l)) return 'armeasure';
+  return 'gaze';
+}
+const OMEGA_MEDIA_AC = /([çc]ift\s+terc[üu]man|canl[ıi]\s+terc[üu]man|beat\s+st[üu]dyo|m[üu]zik\s+st[üu]dyo|karakter\s+odas[ıi]|persona|youtube\s+quiz|video\s+quiz)/i;
+function omegaMediaTabSec(t: string): OmegaMediaTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/beat|müzik|muzik/.test(l)) return 'music';
+  if (/karakter|persona/.test(l)) return 'personas';
+  if (/youtube|video|quiz/.test(l)) return 'ytquiz';
+  return 'translate';
+}
+const OMEGA_LINK_AC = /(whatsapp\s+k[öo]pr|telegram\s+k[öo]pr|discord\s+k[öo]pr|bildirim\s+(kalkan|s[üu]zge[çc])|odak\s+kalkan|ak[ıi]ll[ıi]\s+pano|dosya\s+[ıi][şs][ıi]nla|s[üu]r[üu][şs]\s+(modu|hud))/i;
+function omegaLinkTabSec(t: string): OmegaLinkTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/bildirim|odak/.test(l)) return 'notif';
+  if (/pano|ışınla|isinla/.test(l)) return 'clip';
+  if (/sürüş|surus|drive/.test(l)) return 'drive';
+  return 'bridge';
+}
+const OMEGA_CREATE_AC = /(3b\s+oyun\s+(motor|yap|[üu]ret)|uzamsal\s+masa[üu]st[üu]|hologram\s+masa[üu]st[üu]|devre\s+(lab|sim[üu]lat[öo]r)|mant[ıi]k\s+kap[ıi]|foto[ğg]raf\s+lab|foto\s+lab|life\s*os|otomatik\s+g[üu]nl[üu]k)/i;
+function omegaCreateTabSec(t: string): OmegaCreateTab {
+  const l = t.toLocaleLowerCase('tr');
+  if (/masaüstü|masaustu|uzamsal/.test(l)) return 'spatial';
+  if (/devre|mantık|mantik/.test(l)) return 'circuit';
+  if (/foto/.test(l)) return 'photo';
+  if (/life|günlük|gunluk/.test(l)) return 'lifeos';
+  return 'game3d';
 }
 function worldTabSec(t: string): WorldTab {
   const l = t.toLocaleLowerCase('tr');
@@ -360,6 +411,11 @@ export default function App() {
   const [deviceHubOpen, setDeviceHubOpen] = useState(false);
   const [mark9Tab, setMark9Tab] = useState<Mark9Tab | null>(null);
   const [mark10Tab, setMark10Tab] = useState<Mark10Tab | null>(null);
+  const [omegaIntelTab, setOmegaIntelTab] = useState<OmegaIntelTab | null>(null);
+  const [omegaSenseTab, setOmegaSenseTab] = useState<OmegaSenseTab | null>(null);
+  const [omegaMediaTab, setOmegaMediaTab] = useState<OmegaMediaTab | null>(null);
+  const [omegaLinkTab, setOmegaLinkTab] = useState<OmegaLinkTab | null>(null);
+  const [omegaCreateTab, setOmegaCreateTab] = useState<OmegaCreateTab | null>(null);
   const jarvisBackRef = useRef<() => boolean>(() => false);
   useEffect(() => {
     const w = window as any;
@@ -1628,6 +1684,36 @@ export default function App() {
       speakLine('Stark Mark 10 Apex Edition açıldı efendim.');
       return;
     }
+    if (!image && OMEGA_INTEL_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setOmegaIntelTab(omegaIntelTabSec(t));
+      speakLine('Omega Zekâ ve İstihbarat süiti açıldı efendim.');
+      return;
+    }
+    if (!image && OMEGA_SENSE_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setOmegaSenseTab(omegaSenseTabSec(t));
+      speakLine('Omega Algı ve S-Pen süiti açıldı efendim.');
+      return;
+    }
+    if (!image && OMEGA_MEDIA_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setOmegaMediaTab(omegaMediaTabSec(t));
+      speakLine('Omega Medya ve İletişim süiti açıldı efendim.');
+      return;
+    }
+    if (!image && OMEGA_LINK_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setOmegaLinkTab(omegaLinkTabSec(t));
+      speakLine('Omega Bağlantı ve Sürüş süiti açıldı efendim.');
+      return;
+    }
+    if (!image && OMEGA_CREATE_AC.test(t)) {
+      voice.unlock(); stopHeadTracking(); setInput(''); setInterim(''); setCore('idle');
+      setOmegaCreateTab(omegaCreateTabSec(t));
+      speakLine('Omega Yaratım ve Yaşam stüdyosu açıldı efendim.');
+      return;
+    }
     if (!image && KITAPLIGIM_AC.test(t)) { voice.unlock(); setInput(''); setInterim(''); setKitapligim(true); return; }
     // Kitaplık taraması El Kontrolü'nün kamerasıyla yapılır (kapalıysa açılır)
     if (!image && KITAPLIK_TARA.test(t)) {
@@ -2448,6 +2534,11 @@ export default function App() {
   jarvisBackRef.current = () => {
     const w = window as any;
     if (typeof w.__jarvisMark2Back === 'function' && w.__jarvisMark2Back()) return true;
+    if (omegaCreateTab) { setOmegaCreateTab(null); return true; }
+    if (omegaLinkTab) { setOmegaLinkTab(null); return true; }
+    if (omegaMediaTab) { setOmegaMediaTab(null); return true; }
+    if (omegaSenseTab) { setOmegaSenseTab(null); return true; }
+    if (omegaIntelTab) { setOmegaIntelTab(null); return true; }
     if (mark10Tab) { setMark10Tab(null); return true; }
     if (mark9Tab) { setMark9Tab(null); return true; }
     if (deviceHubOpen) { setDeviceHubOpen(false); return true; }
@@ -2540,6 +2631,11 @@ export default function App() {
             onDeviceHub={() => { voice.unlock(); setDeviceHubOpen(true); }}
             onMark9={tab => { voice.unlock(); stopHeadTracking(); setMark9Tab(tab ?? 'cad'); }}
             onMark10={tab => { voice.unlock(); stopHeadTracking(); setMark10Tab(tab ?? 'duplex'); }}
+            onOmegaIntel={tab => { voice.unlock(); stopHeadTracking(); setOmegaIntelTab(tab ?? 'mcp'); }}
+            onOmegaSense={tab => { voice.unlock(); stopHeadTracking(); setOmegaSenseTab(tab ?? 'gaze'); }}
+            onOmegaMedia={tab => { voice.unlock(); stopHeadTracking(); setOmegaMediaTab(tab ?? 'translate'); }}
+            onOmegaLink={tab => { voice.unlock(); stopHeadTracking(); setOmegaLinkTab(tab ?? 'bridge'); }}
+            onOmegaCreate={tab => { voice.unlock(); stopHeadTracking(); setOmegaCreateTab(tab ?? 'game3d'); }}
             onLibrary={() => setKitapligim(true)}
             onSky={() => setGok(true)}
             onBekci={() => setBekci(true)}
@@ -3067,6 +3163,51 @@ export default function App() {
           <Mark10Apex
             initialTab={mark10Tab}
             onClose={() => setMark10Tab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {omegaIntelTab && (
+        <Suspense fallback={null}>
+          <OmegaIntelSuite
+            initialTab={omegaIntelTab}
+            onClose={() => setOmegaIntelTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {omegaSenseTab && (
+        <Suspense fallback={null}>
+          <OmegaSenseSuite
+            initialTab={omegaSenseTab}
+            onClose={() => setOmegaSenseTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {omegaMediaTab && (
+        <Suspense fallback={null}>
+          <OmegaMediaSuite
+            initialTab={omegaMediaTab}
+            onClose={() => setOmegaMediaTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {omegaLinkTab && (
+        <Suspense fallback={null}>
+          <OmegaLinkSuite
+            initialTab={omegaLinkTab}
+            onClose={() => setOmegaLinkTab(null)}
+            onSpeak={txt => speakLine(txt)}
+          />
+        </Suspense>
+      )}
+      {omegaCreateTab && (
+        <Suspense fallback={null}>
+          <OmegaCreateSuite
+            initialTab={omegaCreateTab}
+            onClose={() => setOmegaCreateTab(null)}
             onSpeak={txt => speakLine(txt)}
           />
         </Suspense>

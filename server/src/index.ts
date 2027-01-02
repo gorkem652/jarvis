@@ -108,6 +108,43 @@ import {
   otonomWebAjaniCalistir,
 } from './mark10Apex.js';
 import {
+  belgeEkle,
+  belgeSil,
+  belgeleriListele,
+  belgelereSor,
+  canliOrtakCizimAnaliz,
+  karakterOdasiKonus,
+  lifeOsKayitEkle,
+  lifeOsOzetUret,
+  mcpAracCagir,
+  mcpSunucuEkleVeKesfet,
+  mcpSunucuSil,
+  mcpSunuculariAl,
+  oyun3BUret,
+  personaDurumDegistir,
+  personaEkle,
+  personaSil,
+  personalariAl,
+  sosyalNabizTara,
+  youtubeVideoQuiz,
+} from './omegaCore.js';
+import {
+  anlikCevir,
+  arOlcumVeKatPlani,
+  bildirimDurumuAl,
+  bildirimOdakDegistir,
+  bildirimOzetOku,
+  bildirimSiniflandir,
+  kopruAyarAl,
+  kopruAyarKaydet,
+  kopruMesajGonder,
+  kopruUzaktanKomutIsle,
+  panoAiIslem,
+  panodanSil,
+  panoyaEkle,
+  panoyuAl,
+} from './omegaBridge.js';
+import {
   initSentinels,
   kocKarnesiUret,
   kocTuru,
@@ -1623,6 +1660,155 @@ app.post('/api/webagent/run', async (req, res) => {
   if (!gorev) return res.status(400).json({ ok: false, error: 'Web ajanı görevi boş.' });
   try { return res.json(await otonomWebAjaniCalistir(gorev)); }
   catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+// 🌌 J.A.R.V.I.S. OMEGA SUITE (21 Yeni Yetenek — MCP, Sosyal Nabız, Bilgi Grafiği RAG, Co-Draw, AR Ölçüm,
+//    Çift Yönlü Tercüman, Karakter Odası, YT Quiz, Telegram/Discord/WA Köprü, Bildirim Süzgeci, Akıllı Pano, 3B Oyun, Life OS)
+app.get('/api/omega/mcp/servers', (_req, res) => res.json({ ok: true, sunucular: mcpSunuculariAl() }));
+app.post('/api/omega/mcp/discover', async (req, res) => {
+  const url = String(req.body?.url || '').trim();
+  if (!url) return res.status(400).json({ ok: false, error: 'MCP sunucu URL gerekli.' });
+  try { return res.json(await mcpSunucuEkleVeKesfet({ ad: String(req.body?.ad || ''), url, authHeader: req.body?.authHeader })); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.post('/api/omega/mcp/call', async (req, res) => {
+  try { return res.json(await mcpAracCagir({ serverId: String(req.body?.serverId || ''), toolName: String(req.body?.toolName || ''), args: req.body?.args })); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.delete('/api/omega/mcp/servers/:id', (req, res) => res.json({ ok: true, sunucular: mcpSunucuSil(String(req.params.id || '')) }));
+
+app.post('/api/omega/pulse', async (req, res) => {
+  const konu = String(req.body?.konu || '').trim();
+  if (!konu) return res.status(400).json({ ok: false, error: 'Konu boş.' });
+  try { return res.json(await sosyalNabizTara(konu)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/omega/docs', (_req, res) => res.json({ ok: true, ...belgeleriListele() }));
+app.post('/api/omega/docs/add', async (req, res) => {
+  try {
+    return res.json(await belgeEkle({
+      baslik: String(req.body?.baslik || ''),
+      icerik: req.body?.icerik,
+      url: req.body?.url,
+      tur: req.body?.tur,
+    }));
+  } catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.delete('/api/omega/docs/:id', (req, res) => res.json(belgeSil(String(req.params.id || ''))));
+app.post('/api/omega/docs/ask', async (req, res) => {
+  const soru = String(req.body?.soru || '').trim();
+  if (!soru) return res.status(400).json({ ok: false, error: 'Soru boş.' });
+  try { return res.json(await belgelereSor(soru)); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/omega/codraw', async (req, res) => {
+  const img = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64.length < 5_000_000 ? req.body.imageBase64 : '';
+  if (!img) return res.status(400).json({ ok: false, error: 'Çizim görüntüsü gerekli.' });
+  try { return res.json(await canliOrtakCizimAnaliz({ imageBase64: img, hedef: req.body?.hedef })); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/omega/ar-measure', async (req, res) => {
+  const img = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64.length < 5_000_000 ? req.body.imageBase64 : '';
+  if (!img) return res.status(400).json({ ok: false, error: 'Oda/masa fotoğrafı gerekli.' });
+  try { return res.json(await arOlcumVeKatPlani({ imageBase64: img, referansCm: Number(req.body?.referansCm || 30), not: req.body?.not })); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/omega/translate', async (req, res) => {
+  const metin = String(req.body?.metin || '').trim();
+  if (!metin) return res.status(400).json({ ok: false, error: 'Metin boş.' });
+  try {
+    return res.json(await anlikCevir({
+      metin,
+      kaynakDil: String(req.body?.kaynakDil || 'Türkçe'),
+      hedefDil: String(req.body?.hedefDil || 'İngilizce'),
+    }));
+  } catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/omega/personas', (_req, res) => res.json({ ok: true, personalar: personalariAl() }));
+app.post('/api/omega/personas/add', (req, res) => {
+  const ad = String(req.body?.ad || '').trim();
+  const rol = String(req.body?.rol || '').trim();
+  if (!ad || !rol) return res.status(400).json({ ok: false, error: 'Ad ve rol gerekli.' });
+  return res.json({ ok: true, personalar: personaEkle({ ad, rol, ikon: req.body?.ikon || '🎭', renk: req.body?.renk || '#38bdf8', sesPerde: Number(req.body?.sesPerde || 1), sesHiz: Number(req.body?.sesHiz || 1.05), aktif: true }) });
+});
+app.post('/api/omega/personas/toggle', (req, res) => res.json({ ok: true, personalar: personaDurumDegistir(String(req.body?.id || ''), Boolean(req.body?.aktif)) }));
+app.delete('/api/omega/personas/:id', (req, res) => res.json({ ok: true, personalar: personaSil(String(req.params.id || '')) }));
+app.post('/api/omega/personas/chat', async (req, res) => {
+  const konu = String(req.body?.konu || '').trim();
+  if (!konu) return res.status(400).json({ ok: false, error: 'Konu boş.' });
+  try { return res.json(await karakterOdasiKonus(konu)); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/omega/yt-study', async (req, res) => {
+  const url = String(req.body?.url || '').trim();
+  if (!url) return res.status(400).json({ ok: false, error: 'YouTube linki veya konu gerekli.' });
+  try { return res.json(await youtubeVideoQuiz(url)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/omega/bridge', (_req, res) => {
+  const c = kopruAyarAl();
+  res.json({ ok: true, ayar: { ...c, telegramToken: c.telegramToken ? '••••' + c.telegramToken.slice(-6) : '' } });
+});
+app.post('/api/omega/bridge/config', (req, res) => res.json({ ok: true, ayar: kopruAyarKaydet(req.body || {}) }));
+app.post('/api/omega/bridge/send', async (req, res) => {
+  try { return res.json(await kopruMesajGonder({ kanal: req.body?.kanal || 'telegram', metin: String(req.body?.metin || '') })); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.post('/api/omega/bridge/command', async (req, res) => {
+  try { return res.json(await kopruUzaktanKomutIsle({ kanal: req.body?.kanal || 'telegram', metin: String(req.body?.metin || '') })); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/omega/notif', (_req, res) => res.json({ ok: true, durum: bildirimDurumuAl() }));
+app.post('/api/omega/notif/focus', (req, res) => res.json({ ok: true, durum: bildirimOdakDegistir(Boolean(req.body?.odakModu)) }));
+app.post('/api/omega/notif/triage', async (req, res) => {
+  try { return res.json(await bildirimSiniflandir({ uygulama: String(req.body?.uygulama || ''), baslik: String(req.body?.baslik || ''), icerik: String(req.body?.icerik || '') })); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.get('/api/omega/notif/digest', async (_req, res) => res.json(await bildirimOzetOku()));
+
+app.get('/api/omega/clip', (_req, res) => res.json({ ok: true, pano: panoyuAl() }));
+app.post('/api/omega/clip', (req, res) => {
+  try {
+    const pano = panoyaEkle({
+      tur: req.body?.tur,
+      baslik: req.body?.baslik,
+      icerik: String(req.body?.icerik || ''),
+      dosyaAdi: req.body?.dosyaAdi,
+      mime: req.body?.mime,
+      kaynakCihaz: req.body?.kaynakCihaz,
+    });
+    return res.json({ ok: true, pano });
+  } catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.delete('/api/omega/clip/:id', (req, res) => res.json({ ok: true, pano: panodanSil(String(req.params.id || '')) }));
+app.post('/api/omega/clip/ai', async (req, res) => {
+  try { return res.json(await panoAiIslem({ icerik: String(req.body?.icerik || ''), islem: req.body?.islem || 'ozetle' })); }
+  catch (e: any) { return res.status(400).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.post('/api/omega/game3d', async (req, res) => {
+  const istek = String(req.body?.istek || '').trim();
+  if (!istek) return res.status(400).json({ ok: false, error: 'Oyun fikri boş.' });
+  try { return res.json(await oyun3BUret(istek)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+
+app.get('/api/omega/lifeos', async (_req, res) => {
+  try { return res.json(await lifeOsOzetUret(state.messages)); }
+  catch (e: any) { return res.status(500).json({ ok: false, error: String(e?.message || e).slice(0, 220) }); }
+});
+app.post('/api/omega/lifeos/log', (req, res) => {
+  const metin = String(req.body?.metin || '').trim();
+  if (!metin) return res.status(400).json({ ok: false, error: 'Kayıt metni boş.' });
+  return res.json({ ok: true, kayitlar: lifeOsKayitEkle({ metin, kategori: req.body?.kategori, enerji: Number(req.body?.enerji || 8) }) });
 });
 
 // 2. ÖZELLİK: Jarvis & Friday Podcast Stüdyosu
